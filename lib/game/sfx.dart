@@ -184,4 +184,13 @@ class SoundController {
   int loadBestScore() => readWebBestScore() ?? 0;
 
   void saveBestScore(int score) => writeWebBestScore(score);
+
+  int loadTotalHearts() => readWebTotalHearts() ?? 0;
+
+  void saveTotalHearts(int hearts) => writeWebTotalHearts(hearts);
+
+  String? loadSelectedMap() => readWebSelectedMap();
+
+  void saveSelectedMap(String mapId) => writeWebSelectedMap(mapId);
 }
+

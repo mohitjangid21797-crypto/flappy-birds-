@@ -21,6 +21,18 @@ external int? _jsGetBestScore();
 @JS('flappySetBestScore')
 external void _jsSetBestScore(int score);
 
+@JS('flappyGetTotalHearts')
+external int? _jsGetTotalHearts();
+
+@JS('flappySetTotalHearts')
+external void _jsSetTotalHearts(int hearts);
+
+@JS('flappyGetSelectedMap')
+external String? _jsGetSelectedMap();
+
+@JS('flappySetSelectedMap')
+external void _jsSetSelectedMap(String mapId);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -64,3 +76,34 @@ void writeWebBestScore(int score) {
     _jsSetBestScore(score);
   } catch (_) {}
 }
+
+int? readWebTotalHearts() {
+  try {
+    return _jsGetTotalHearts();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebTotalHearts(int hearts) {
+  try {
+    _jsSetTotalHearts(hearts);
+  } catch (_) {}
+}
+
+String? readWebSelectedMap() {
+  try {
+    final String? val = _jsGetSelectedMap();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebSelectedMap(String mapId) {
+  try {
+    _jsSetSelectedMap(mapId);
+  } catch (_) {}
+}
+

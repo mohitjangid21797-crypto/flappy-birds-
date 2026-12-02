@@ -352,6 +352,35 @@
           window.localStorage.setItem('flappy_best_score', String(score));
         } catch (e) {}
       };
+
+      window.flappyGetTotalHearts = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_total_hearts');
+          return v ? parseInt(v, 10) || 0 : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetTotalHearts = function (hearts) {
+        try {
+          window.localStorage.setItem('flappy_total_hearts', String(hearts));
+        } catch (e) {}
+      };
+
+      window.flappyGetSelectedMap = function () {
+        try {
+          return window.localStorage.getItem('flappy_selected_map') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetSelectedMap = function (mapId) {
+        try {
+          window.localStorage.setItem('flappy_selected_map', String(mapId));
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

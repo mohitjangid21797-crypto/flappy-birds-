@@ -25,6 +25,7 @@ class FlappyScenePainter extends CustomPainter {
     required this.feedbacks,
     required this.flashAlpha,
     required this.shakeOffset,
+    this.gameMap = GameMap.skyPastel,
     this.bokehAlpha = 0.0,
     this.sessionDuration = 0.0,
   });
@@ -46,12 +47,14 @@ class FlappyScenePainter extends CustomPainter {
   final List<FloatingFeedback> feedbacks;
   final double flashAlpha;
   final Offset shakeOffset;
+  final GameMap gameMap;
   final double bokehAlpha;
   final double sessionDuration;
 
   static final Starfield _starfield = Starfield();
 
   double get _nightProgress {
+    if (gameMap != GameMap.skyPastel) return 0.0;
     final double raw = (sessionDuration / 60.0).clamp(0.0, 1.0);
     return raw * raw * (3.0 - 2.0 * raw);
   }
@@ -73,16 +76,22 @@ class FlappyScenePainter extends CustomPainter {
 
     final double groundTop = size.height - GamePhysics.groundHeight;
     final double nightProgress = _nightProgress;
+    final double starIntensity = gameMap == GameMap.skyPastel
+        ? (0.22 + 0.78 * nightProgress)
+        : gameMap.baseStarIntensity;
 
-    _drawDaySkyAndSun(canvas, size, groundTop, nightProgress);
+    _drawMapSkyAndCelestials(canvas, size, groundTop, nightProgress);
     _starfield.paint(
       canvas,
       size,
       groundTop,
       elapsedTime,
       worldScroll,
-      intensity: 0.22 + 0.78 * nightProgress,
+      intensity: starIntensity,
     );
+    if (gameMap == GameMap.midnightAurora) {
+      _drawAuroraRibbons(canvas, size, groundTop);
+    }
     _drawClouds(canvas, nightProgress);
     _drawGroupSkyWatermark(canvas, size, groundTop);
     _drawSkyBokehAndSparkles(canvas, size, groundTop);
@@ -103,43 +112,47 @@ class FlappyScenePainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _drawDaySkyAndSun(
+  void _drawMapSkyAndCelestials(
     Canvas canvas,
     Size size,
     double groundTop,
     double nightProgress,
   ) {
     final Rect skyRect = Rect.fromLTWH(0, 0, size.width, groundTop);
+    final List<Color> skyColors = gameMap == GameMap.skyPastel
+        ? [
+            _lerpThreeStage(
+              const Color(0xFF56C8FA),
+              const Color(0xFF304C9E),
+              const Color(0xFF0D1137),
+              nightProgress,
+            ),
+            _lerpThreeStage(
+              const Color(0xFF86DAFC),
+              const Color(0xFF4C4B9E),
+              const Color(0xFF1E1B4B),
+              nightProgress,
+            ),
+            _lerpThreeStage(
+              const Color(0xFFBCEDFF),
+              const Color(0xFF7A4FA3),
+              const Color(0xFF331859),
+              nightProgress,
+            ),
+            _lerpThreeStage(
+              const Color(0xFFE5F8FF),
+              const Color(0xFFB97FC9),
+              const Color(0xFF4C1D6E),
+              nightProgress,
+            ),
+          ]
+        : gameMap.skyBaseColors;
+
     final Paint skyPaint = Paint()
       ..shader = LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [
-          _lerpThreeStage(
-            const Color(0xFF56C8FA),
-            const Color(0xFF304C9E),
-            const Color(0xFF0D1137),
-            nightProgress,
-          ),
-          _lerpThreeStage(
-            const Color(0xFF86DAFC),
-            const Color(0xFF4C4B9E),
-            const Color(0xFF1E1B4B),
-            nightProgress,
-          ),
-          _lerpThreeStage(
-            const Color(0xFFBCEDFF),
-            const Color(0xFF7A4FA3),
-            const Color(0xFF331859),
-            nightProgress,
-          ),
-          _lerpThreeStage(
-            const Color(0xFFE5F8FF),
-            const Color(0xFFB97FC9),
-            const Color(0xFF4C1D6E),
-            nightProgress,
-          ),
-        ],
+        colors: skyColors,
         stops: const [0.0, 0.38, 0.72, 1.0],
       ).createShader(skyRect);
     canvas.drawRect(skyRect, skyPaint);
@@ -147,138 +160,247 @@ class FlappyScenePainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(skyRect);
 
-    // Sun sets smoothly down toward the horizon as night begins
-    final double sunAlpha = (1.0 - nightProgress / 0.52).clamp(0.0, 1.0);
-    if (sunAlpha > 0.01) {
-      final Offset sunCenter =
-          Offset(size.width * 0.14, 78.0 + (1.0 - sunAlpha) * 150.0);
-
-      canvas.save();
-      canvas.translate(sunCenter.dx, sunCenter.dy);
-      canvas.rotate(elapsedTime * 0.14);
-      final Paint rayPaint = Paint()
-        ..color = GameColors.sunGlow.withValues(alpha: 0.18 * sunAlpha);
-      for (int i = 0; i < 8; i++) {
-        canvas.save();
-        canvas.rotate((math.pi / 4) * i);
-        final Path ray = Path()
-          ..moveTo(-10, 0)
-          ..lineTo(-24, -145)
-          ..lineTo(24, -145)
-          ..lineTo(10, 0)
-          ..close();
-        canvas.drawPath(ray, rayPaint);
-        canvas.restore();
-      }
-      canvas.restore();
-
-      final double pulse = 1.0 + 0.06 * math.sin(elapsedTime * 2.2);
-      canvas.drawCircle(
-        sunCenter,
-        48 * pulse,
-        Paint()
-          ..color = GameColors.sunGlow.withValues(alpha: 0.30 * sunAlpha),
-      );
-      canvas.drawCircle(
-        sunCenter,
-        28,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.3, -0.3),
-            colors: [
-              Colors.white.withValues(alpha: sunAlpha),
-              GameColors.sunCore.withValues(alpha: sunAlpha),
-              GameColors.sunGlow.withValues(alpha: sunAlpha),
-            ],
-          ).createShader(Rect.fromCircle(center: sunCenter, radius: 28)),
-      );
-    }
-
-    // Luminous crescent moon rises in place of the sun during twilight and night
-    final double moonT = ((nightProgress - 0.34) / 0.44).clamp(0.0, 1.0);
-    final double moonRise = moonT * moonT * (3.0 - 2.0 * moonT);
-    if (moonRise > 0.01) {
-      final Offset moonCenter =
-          Offset(size.width * 0.14, 78.0 + (1.0 - moonRise) * 140.0);
-      const double radius = 28.0;
-      const Offset cutOffset = Offset(11.0, -6.0);
-      const double cutRadius = 23.5;
-
-      final double moonPulse = 1.0 + 0.05 * math.sin(elapsedTime * 1.8);
-      final Rect glowRect =
-          Rect.fromCircle(center: moonCenter, radius: 58.0 * moonPulse);
-      canvas.drawCircle(
-        moonCenter,
-        58.0 * moonPulse,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              const Color(0xFFE0E7FF).withValues(alpha: 0.34 * moonRise),
-              const Color(0xFFA78BFA).withValues(alpha: 0.14 * moonRise),
-              const Color(0x00A78BFA),
-            ],
-            stops: const [0.0, 0.55, 1.0],
-          ).createShader(glowRect),
-      );
-
-      // Subtle shadowed side of the moon sphere for 3D depth
-      canvas.drawCircle(
-        moonCenter,
-        radius - 0.5,
-        Paint()
-          ..color = const Color(0xFF312E81).withValues(alpha: 0.34 * moonRise),
-      );
-
-      final Path fullMoon = Path()
-        ..addOval(Rect.fromCircle(center: moonCenter, radius: radius));
-      final Path shadowCut = Path()
-        ..addOval(
-          Rect.fromCircle(center: moonCenter + cutOffset, radius: cutRadius),
+    switch (gameMap.celestialTheme) {
+      case CelestialTheme.dayNightCycle:
+        final double sunAlpha = (1.0 - nightProgress / 0.52).clamp(0.0, 1.0);
+        if (sunAlpha > 0.01) {
+          _drawSunOrb(
+            canvas,
+            Offset(size.width * 0.14, 78.0 + (1.0 - sunAlpha) * 150.0),
+            sunAlpha,
+            GameColors.sunCore,
+            GameColors.sunGlow,
+          );
+        }
+        final double moonT = ((nightProgress - 0.34) / 0.44).clamp(0.0, 1.0);
+        final double moonRise = moonT * moonT * (3.0 - 2.0 * moonT);
+        if (moonRise > 0.01) {
+          _drawCrescentMoon(
+            canvas,
+            Offset(size.width * 0.14, 78.0 + (1.0 - moonRise) * 140.0),
+            moonRise,
+          );
+        }
+      case CelestialTheme.goldenSunset:
+        _drawSunOrb(
+          canvas,
+          Offset(size.width * 0.78, math.max(96.0, groundTop * 0.34)),
+          0.96,
+          const Color(0xFFFFF3B0),
+          const Color(0xFFFB923C),
         );
-      final Path crescentPath =
-          Path.combine(PathOperation.difference, fullMoon, shadowCut);
-
-      canvas.drawPath(
-        crescentPath,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.35, -0.3),
-            colors: [
-              Colors.white.withValues(alpha: moonRise),
-              const Color(0xFFEEF2FF).withValues(alpha: moonRise),
-              const Color(0xFFC7D2FE).withValues(alpha: moonRise),
-            ],
-            stops: const [0.0, 0.6, 1.0],
-          ).createShader(Rect.fromCircle(center: moonCenter, radius: radius)),
-      );
-
-      // Delicate lunar craters clipped inside the bright crescent
-      canvas.save();
-      canvas.clipPath(crescentPath);
-      final Paint craterPaint = Paint()
-        ..color = const Color(0xFF818CF8).withValues(alpha: 0.24 * moonRise);
-      canvas.drawCircle(moonCenter + const Offset(-16, -4), 4.2, craterPaint);
-      canvas.drawCircle(moonCenter + const Offset(-11, 12), 3.0, craterPaint);
-      canvas.drawCircle(moonCenter + const Offset(-21, 8), 2.1, craterPaint);
-      canvas.restore();
+      case CelestialTheme.mintDaylight:
+        _drawSunOrb(
+          canvas,
+          Offset(size.width * 0.16, 76.0),
+          1.0,
+          const Color(0xFFECFDF5),
+          const Color(0xFF6EE7B7),
+        );
+      case CelestialTheme.auroraNight:
+        _drawCrescentMoon(
+          canvas,
+          Offset(size.width * 0.16, 78.0),
+          1.0,
+        );
+      case CelestialTheme.volcanicEclipse:
+        _drawVolcanicEclipse(
+          canvas,
+          Offset(size.width * 0.76, math.max(92.0, groundTop * 0.30)),
+        );
     }
 
     canvas.restore();
   }
 
+  void _drawSunOrb(
+    Canvas canvas,
+    Offset sunCenter,
+    double alpha,
+    Color coreColor,
+    Color glowColor,
+  ) {
+    canvas.save();
+    canvas.translate(sunCenter.dx, sunCenter.dy);
+    canvas.rotate(elapsedTime * 0.14);
+    final Paint rayPaint = Paint()
+      ..color = glowColor.withValues(alpha: 0.18 * alpha);
+    for (int i = 0; i < 8; i++) {
+      canvas.save();
+      canvas.rotate((math.pi / 4) * i);
+      final Path ray = Path()
+        ..moveTo(-10, 0)
+        ..lineTo(-24, -145)
+        ..lineTo(24, -145)
+        ..lineTo(10, 0)
+        ..close();
+      canvas.drawPath(ray, rayPaint);
+      canvas.restore();
+    }
+    canvas.restore();
+
+    final double pulse = 1.0 + 0.06 * math.sin(elapsedTime * 2.2);
+    canvas.drawCircle(
+      sunCenter,
+      48 * pulse,
+      Paint()..color = glowColor.withValues(alpha: 0.30 * alpha),
+    );
+    canvas.drawCircle(
+      sunCenter,
+      28,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: [
+            Colors.white.withValues(alpha: alpha),
+            coreColor.withValues(alpha: alpha),
+            glowColor.withValues(alpha: alpha),
+          ],
+        ).createShader(Rect.fromCircle(center: sunCenter, radius: 28)),
+    );
+  }
+
+  void _drawCrescentMoon(
+    Canvas canvas,
+    Offset moonCenter,
+    double moonRise,
+  ) {
+    const double radius = 28.0;
+    const Offset cutOffset = Offset(11.0, -6.0);
+    const double cutRadius = 23.5;
+
+    final double moonPulse = 1.0 + 0.05 * math.sin(elapsedTime * 1.8);
+    final Rect glowRect =
+        Rect.fromCircle(center: moonCenter, radius: 58.0 * moonPulse);
+    canvas.drawCircle(
+      moonCenter,
+      58.0 * moonPulse,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            const Color(0xFFE0E7FF).withValues(alpha: 0.34 * moonRise),
+            const Color(0xFFA78BFA).withValues(alpha: 0.14 * moonRise),
+            const Color(0x00A78BFA),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(glowRect),
+    );
+
+    canvas.drawCircle(
+      moonCenter,
+      radius - 0.5,
+      Paint()
+        ..color = const Color(0xFF312E81).withValues(alpha: 0.34 * moonRise),
+    );
+
+    final Path fullMoon = Path()
+      ..addOval(Rect.fromCircle(center: moonCenter, radius: radius));
+    final Path shadowCut = Path()
+      ..addOval(
+        Rect.fromCircle(center: moonCenter + cutOffset, radius: cutRadius),
+      );
+    final Path crescentPath =
+        Path.combine(PathOperation.difference, fullMoon, shadowCut);
+
+    canvas.drawPath(
+      crescentPath,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.35, -0.3),
+          colors: [
+            Colors.white.withValues(alpha: moonRise),
+            const Color(0xFFEEF2FF).withValues(alpha: moonRise),
+            const Color(0xFFC7D2FE).withValues(alpha: moonRise),
+          ],
+          stops: const [0.0, 0.6, 1.0],
+        ).createShader(Rect.fromCircle(center: moonCenter, radius: radius)),
+    );
+
+    canvas.save();
+    canvas.clipPath(crescentPath);
+    final Paint craterPaint = Paint()
+      ..color = const Color(0xFF818CF8).withValues(alpha: 0.24 * moonRise);
+    canvas.drawCircle(moonCenter + const Offset(-16, -4), 4.2, craterPaint);
+    canvas.drawCircle(moonCenter + const Offset(-11, 12), 3.0, craterPaint);
+    canvas.drawCircle(moonCenter + const Offset(-21, 8), 2.1, craterPaint);
+    canvas.restore();
+  }
+
+  void _drawVolcanicEclipse(Canvas canvas, Offset center) {
+    final double pulse = 1.0 + 0.08 * math.sin(elapsedTime * 2.5);
+    canvas.drawCircle(
+      center,
+      54 * pulse,
+      Paint()
+        ..shader = RadialGradient(
+          colors: const [
+            Color(0x88FB923C),
+            Color(0x44EF4444),
+            Color(0x00EF4444),
+          ],
+          stops: const [0.25, 0.62, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: 54 * pulse)),
+    );
+    canvas.drawCircle(
+      center,
+      27,
+      Paint()
+        ..color = const Color(0xFFFDBA74)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5,
+    );
+    canvas.drawCircle(
+      center,
+      24.5,
+      Paint()..color = const Color(0xFF1C0A12),
+    );
+  }
+
+  void _drawAuroraRibbons(Canvas canvas, Size size, double groundTop) {
+    if (groundTop <= 100) return;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, groundTop));
+    for (int band = 0; band < 2; band++) {
+      final Path ribbon = Path();
+      final double baseY = groundTop * (band == 0 ? 0.24 : 0.34);
+      ribbon.moveTo(-20, baseY);
+      for (double x = -20; x <= size.width + 20; x += 24) {
+        final double wave = math.sin(x * 0.012 + elapsedTime * 0.8 + band * 1.9) *
+            (18.0 + band * 8.0);
+        ribbon.lineTo(x, baseY + wave);
+      }
+      for (double x = size.width + 20; x >= -20; x -= 24) {
+        final double wave = math.sin(x * 0.012 + elapsedTime * 0.8 + band * 1.9) *
+            (18.0 + band * 8.0);
+        ribbon.lineTo(x, baseY + wave + 38.0);
+      }
+      ribbon.close();
+
+      final Color auroraColor = band == 0
+          ? const Color(0xFF2DD4BF).withValues(alpha: 0.22)
+          : const Color(0xFFA78BFA).withValues(alpha: 0.18);
+      canvas.drawPath(ribbon, Paint()..color = auroraColor);
+    }
+    canvas.restore();
+  }
+
   void _drawClouds(Canvas canvas, double nightProgress) {
-    final Color haloColor = _lerpThreeStage(
-      GameColors.cloudHalo,
-      const Color(0xFF796EB8),
-      const Color(0xFF3B3478),
-      nightProgress,
-    );
-    final Color fillColor = _lerpThreeStage(
-      GameColors.cloudFill,
-      const Color(0xFFE5E0FA),
-      const Color(0xFFC9C8F0),
-      nightProgress,
-    );
+    final Color haloColor = gameMap == GameMap.skyPastel
+        ? _lerpThreeStage(
+            GameColors.cloudHalo,
+            const Color(0xFF796EB8),
+            const Color(0xFF3B3478),
+            nightProgress,
+          )
+        : gameMap.cloudHalo;
+    final Color fillColor = gameMap == GameMap.skyPastel
+        ? _lerpThreeStage(
+            GameColors.cloudFill,
+            const Color(0xFFE5E0FA),
+            const Color(0xFFC9C8F0),
+            nightProgress,
+          )
+        : gameMap.cloudFill;
 
     for (final SkyCloud cloud in clouds) {
       _drawSingleCloud(
@@ -649,18 +771,22 @@ class FlappyScenePainter extends CustomPainter {
     double groundTop,
     double nightProgress,
   ) {
-    final Color backColor = _lerpThreeStage(
-      GameColors.hillBack,
-      const Color(0xFF8A639E),
-      const Color(0xFF3B215C),
-      nightProgress,
-    );
-    final Color frontColor = _lerpThreeStage(
-      GameColors.hillFront,
-      const Color(0xFF6B4387),
-      const Color(0xFF291347),
-      nightProgress,
-    );
+    final Color backColor = gameMap == GameMap.skyPastel
+        ? _lerpThreeStage(
+            GameColors.hillBack,
+            const Color(0xFF8A639E),
+            const Color(0xFF3B215C),
+            nightProgress,
+          )
+        : gameMap.hillBack;
+    final Color frontColor = gameMap == GameMap.skyPastel
+        ? _lerpThreeStage(
+            GameColors.hillFront,
+            const Color(0xFF6B4387),
+            const Color(0xFF291347),
+            nightProgress,
+          )
+        : gameMap.hillFront;
 
     _drawHillWave(
       canvas: canvas,
@@ -761,16 +887,10 @@ class FlappyScenePainter extends CustomPainter {
 
     switch (kind) {
       case ObstacleKind.emeraldCylinder:
-        gradientColors = const [
-          GameColors.pipeShadowLeft,
-          GameColors.pipeMid,
-          GameColors.pipeSpecular,
-          GameColors.pipeMid,
-          GameColors.pipeShadowRight,
-        ];
-        sideShadowColor = GameColors.pipeDarkEdge;
-        rimAccentColor = GameColors.pipeSpecular;
-        borderColor = GameColors.pipeBorder;
+        gradientColors = gameMap.primaryPillarGradient;
+        sideShadowColor = gameMap.primaryPillarSideShadow;
+        rimAccentColor = gameMap.primaryPillarRim;
+        borderColor = gameMap.primaryPillarBorder;
       case ObstacleKind.hoverPropellerGate:
         gradientColors = const [
           GameColors.gateBlueDark,
@@ -1036,12 +1156,12 @@ class FlappyScenePainter extends CustomPainter {
     const double tileWidth = 64.0;
     final double offset = worldScroll % tileWidth;
 
-    final Paint grassPaint = Paint()..color = GameColors.grassBright;
-    final Paint grassDarkPaint = Paint()..color = GameColors.grassShadow;
-    final Paint soilTopPaint = Paint()..color = GameColors.soilTop;
-    final Paint soilMidPaint = Paint()..color = GameColors.soilMid;
-    final Paint soilBottomPaint = Paint()..color = GameColors.soilBottom;
-    final Paint pebblePaint = Paint()..color = GameColors.soilPebble;
+    final Paint grassPaint = Paint()..color = gameMap.grassBright;
+    final Paint grassDarkPaint = Paint()..color = gameMap.grassShadow;
+    final Paint soilTopPaint = Paint()..color = gameMap.soilTop;
+    final Paint soilMidPaint = Paint()..color = gameMap.soilMid;
+    final Paint soilBottomPaint = Paint()..color = gameMap.soilBottom;
+    final Paint pebblePaint = Paint()..color = gameMap.soilPebble;
     final Paint dividerPaint = Paint()..color = GameColors.groundDivider;
 
     canvas.drawRect(

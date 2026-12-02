@@ -13,3 +13,12 @@ void stopWebBgm() {}
 int? readWebBestScore() => null;
 
 void writeWebBestScore(int score) {}
+
+int? readWebTotalHearts() => null;
+
+void writeWebTotalHearts(int hearts) {}
+
+String? readWebSelectedMap() => null;
+
+void writeWebSelectedMap(String mapId) {}
+

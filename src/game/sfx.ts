@@ -580,3 +580,38 @@ export function saveBestScore(score: number): void {
     // Ignore storage quota errors
   }
 }
+
+export function loadTotalHearts(): number {
+  try {
+    const raw = window.localStorage.getItem('flappy_total_hearts');
+    return raw ? parseInt(raw, 10) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveTotalHearts(hearts: number): void {
+  try {
+    window.localStorage.setItem('flappy_total_hearts', String(hearts));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadSelectedMap(): string | null {
+  try {
+    const raw = window.localStorage.getItem('flappy_selected_map');
+    return raw && raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedMap(mapId: string): void {
+  try {
+    window.localStorage.setItem('flappy_selected_map', mapId);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+

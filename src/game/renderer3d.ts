@@ -3,8 +3,11 @@ import {
   BirdSkin,
   FlapParticle,
   FloatingFeedback,
+  GAME_MAPS,
+  GameMap,
   getPipeBoundsAt,
   HeartPickup,
+  MapConfig,
   ObstacleKind,
   PHYSICS,
   PipePair,
@@ -27,6 +30,7 @@ export interface SceneRenderState {
   flapSquash: number;
   hatBounce: number;
   birdSkin: BirdSkin;
+  gameMap?: GameMap;
   invulnTimer: number;
   pipes: PipePair[];
   hearts: HeartPickup[];
@@ -50,18 +54,37 @@ export function renderFlappyScene(
   }
 
   const groundTop = s.height - PHYSICS.groundHeight;
-  const nightProgress = computeNightProgress(s.sessionDuration ?? s.elapsedTime);
+  const mapKey: GameMap = s.gameMap ?? 'skyPastel';
+  const mapCfg = GAME_MAPS[mapKey];
+  const nightProgress =
+    mapKey === 'skyPastel'
+      ? computeNightProgress(s.sessionDuration ?? s.elapsedTime)
+      : 0;
+  const starIntensity =
+    mapKey === 'skyPastel'
+      ? 0.22 + 0.78 * nightProgress
+      : mapCfg.baseStarIntensity;
 
-  drawDaySkyAndSun(ctx, s.width, groundTop, s.elapsedTime, nightProgress);
+  drawMapSkyAndCelestials(
+    ctx,
+    s.width,
+    groundTop,
+    s.elapsedTime,
+    nightProgress,
+    mapCfg
+  );
   skyStarfield.render(
     ctx,
     s.width,
     groundTop,
     s.elapsedTime,
     s.worldScroll,
-    0.22 + 0.78 * nightProgress
+    starIntensity
   );
-  drawClouds(ctx, s.clouds, nightProgress);
+  if (mapKey === 'midnightAurora') {
+    drawAuroraRibbons(ctx, s.width, groundTop, s.elapsedTime);
+  }
+  drawClouds(ctx, s.clouds, nightProgress, mapCfg);
   drawGroupSkyBrand(ctx, s.width, groundTop, s.elapsedTime, s.worldScroll);
   drawSkyBokehAndSparkles(
     ctx,
@@ -71,10 +94,10 @@ export function renderFlappyScene(
     s.worldScroll,
     s.bokehAlpha ?? 0
   );
-  drawPastelHills(ctx, s.width, groundTop, s.worldScroll, nightProgress);
-  drawPipes3D(ctx, s.pipes, groundTop, s.elapsedTime);
+  drawPastelHills(ctx, s.width, groundTop, s.worldScroll, nightProgress, mapCfg);
+  drawPipes3D(ctx, s.pipes, groundTop, s.elapsedTime, mapCfg);
   drawHearts3D(ctx, s.hearts, s.elapsedTime);
-  drawGroundTiles(ctx, s.width, groundTop, s.worldScroll);
+  drawGroundTiles(ctx, s.width, groundTop, s.worldScroll, mapCfg);
   drawParticles(ctx, s.particles);
 
   const blinkingHide =
@@ -139,30 +162,38 @@ function computeNightProgress(sessionDuration: number): number {
   return raw * raw * (3 - 2 * raw);
 }
 
-function drawDaySkyAndSun(
+function drawMapSkyAndCelestials(
   ctx: CanvasRenderingContext2D,
   width: number,
   groundTop: number,
   elapsedTime: number,
-  nightProgress: number
+  nightProgress: number,
+  mapCfg: MapConfig
 ): void {
   const skyGrad = ctx.createLinearGradient(0, 0, 0, groundTop);
-  skyGrad.addColorStop(
-    0,
-    lerpThreeStageColor('#56C8FA', '#304C9E', '#0D1137', nightProgress)
-  );
-  skyGrad.addColorStop(
-    0.38,
-    lerpThreeStageColor('#86DAFC', '#4C4B9E', '#1E1B4B', nightProgress)
-  );
-  skyGrad.addColorStop(
-    0.72,
-    lerpThreeStageColor('#BCEDFF', '#7A4FA3', '#331859', nightProgress)
-  );
-  skyGrad.addColorStop(
-    1,
-    lerpThreeStageColor('#E5F8FF', '#B97FC9', '#4C1D6E', nightProgress)
-  );
+  if (mapCfg.id === 'skyPastel') {
+    skyGrad.addColorStop(
+      0,
+      lerpThreeStageColor('#56C8FA', '#304C9E', '#0D1137', nightProgress)
+    );
+    skyGrad.addColorStop(
+      0.38,
+      lerpThreeStageColor('#86DAFC', '#4C4B9E', '#1E1B4B', nightProgress)
+    );
+    skyGrad.addColorStop(
+      0.72,
+      lerpThreeStageColor('#BCEDFF', '#7A4FA3', '#331859', nightProgress)
+    );
+    skyGrad.addColorStop(
+      1,
+      lerpThreeStageColor('#E5F8FF', '#B97FC9', '#4C1D6E', nightProgress)
+    );
+  } else {
+    skyGrad.addColorStop(0, mapCfg.skyColors[0]);
+    skyGrad.addColorStop(0.38, mapCfg.skyColors[1]);
+    skyGrad.addColorStop(0.72, mapCfg.skyColors[2]);
+    skyGrad.addColorStop(1, mapCfg.skyColors[3]);
+  }
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, groundTop);
 
@@ -171,162 +202,280 @@ function drawDaySkyAndSun(
   ctx.rect(0, 0, width, groundTop);
   ctx.clip();
 
-  // Sun sets smoothly down toward the horizon as night begins
-  const sunAlpha = Math.max(0, Math.min(1, 1 - nightProgress / 0.52));
-  if (sunAlpha > 0.01) {
-    const sunX = width * 0.14;
-    const sunY = 78 + (1 - sunAlpha) * 150;
-
-    ctx.save();
-    ctx.globalAlpha = sunAlpha;
-
-    ctx.save();
-    ctx.translate(sunX, sunY);
-    ctx.rotate(elapsedTime * 0.14);
-    ctx.fillStyle = 'rgba(255, 231, 97, 0.18)';
-    for (let i = 0; i < 8; i++) {
-      ctx.save();
-      ctx.rotate((Math.PI / 4) * i);
-      ctx.beginPath();
-      ctx.moveTo(-10, 0);
-      ctx.lineTo(-24, -145);
-      ctx.lineTo(24, -145);
-      ctx.lineTo(10, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+  if (mapCfg.celestialTheme === 'dayNightCycle') {
+    const sunAlpha = Math.max(0, Math.min(1, 1 - nightProgress / 0.52));
+    if (sunAlpha > 0.01) {
+      drawSunOrb(
+        ctx,
+        width * 0.14,
+        78 + (1 - sunAlpha) * 150,
+        sunAlpha,
+        elapsedTime,
+        '#FFF8BA',
+        '#FFE761'
+      );
     }
-    ctx.restore();
-
-    const pulse = 1 + 0.06 * Math.sin(elapsedTime * 2.2);
-    ctx.fillStyle = 'rgba(255, 231, 97, 0.30)';
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, 48 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    const sunCore = ctx.createRadialGradient(
-      sunX - 8,
-      sunY - 8,
-      2,
-      sunX,
-      sunY,
-      28
+    const moonT = Math.max(0, Math.min(1, (nightProgress - 0.34) / 0.44));
+    const moonRise = moonT * moonT * (3 - 2 * moonT);
+    if (moonRise > 0.01) {
+      drawCrescentMoon(
+        ctx,
+        width * 0.14,
+        78 + (1 - moonRise) * 140,
+        moonRise,
+        elapsedTime
+      );
+    }
+  } else if (mapCfg.celestialTheme === 'goldenSunset') {
+    drawSunOrb(
+      ctx,
+      width * 0.78,
+      Math.max(96, groundTop * 0.34),
+      0.96,
+      elapsedTime,
+      '#FFF3B0',
+      '#FB923C'
     );
-    sunCore.addColorStop(0, '#FFFFFF');
-    sunCore.addColorStop(0.5, '#FFF8BA');
-    sunCore.addColorStop(1, '#FFE761');
-    ctx.fillStyle = sunCore;
+  } else if (mapCfg.celestialTheme === 'mintDaylight') {
+    drawSunOrb(
+      ctx,
+      width * 0.16,
+      76,
+      1,
+      elapsedTime,
+      '#ECFDF5',
+      '#6EE7B7'
+    );
+  } else if (mapCfg.celestialTheme === 'auroraNight') {
+    drawCrescentMoon(ctx, width * 0.16, 78, 1, elapsedTime);
+  } else if (mapCfg.celestialTheme === 'volcanicEclipse') {
+    drawVolcanicEclipse(
+      ctx,
+      width * 0.76,
+      Math.max(92, groundTop * 0.3),
+      elapsedTime
+    );
+  }
+
+  ctx.restore();
+}
+
+function drawSunOrb(
+  ctx: CanvasRenderingContext2D,
+  sunX: number,
+  sunY: number,
+  sunAlpha: number,
+  elapsedTime: number,
+  coreColor: string,
+  glowColor: string
+): void {
+  ctx.save();
+  ctx.globalAlpha = sunAlpha;
+
+  ctx.save();
+  ctx.translate(sunX, sunY);
+  ctx.rotate(elapsedTime * 0.14);
+  ctx.globalAlpha = sunAlpha * 0.18;
+  ctx.fillStyle = glowColor;
+  for (let i = 0; i < 8; i++) {
+    ctx.save();
+    ctx.rotate((Math.PI / 4) * i);
     ctx.beginPath();
-    ctx.arc(sunX, sunY, 28, 0, Math.PI * 2);
+    ctx.moveTo(-10, 0);
+    ctx.lineTo(-24, -145);
+    ctx.lineTo(24, -145);
+    ctx.lineTo(10, 0);
+    ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
+  ctx.restore();
 
-  // Luminous crescent moon rises in place of the sun during twilight and night
-  const moonT = Math.max(0, Math.min(1, (nightProgress - 0.34) / 0.44));
-  const moonRise = moonT * moonT * (3 - 2 * moonT);
-  if (moonRise > 0.01) {
-    const moonX = width * 0.14;
-    const moonY = 78 + (1 - moonRise) * 140;
-    const R = 28;
-    const dx = 11;
-    const dy = -6;
-    const r = 23.5;
+  const pulse = 1 + 0.06 * Math.sin(elapsedTime * 2.2);
+  ctx.save();
+  ctx.globalAlpha = sunAlpha * 0.3;
+  ctx.fillStyle = glowColor;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 48 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 
-    ctx.save();
-    ctx.globalAlpha = moonRise;
+  const sunCore = ctx.createRadialGradient(
+    sunX - 8,
+    sunY - 8,
+    2,
+    sunX,
+    sunY,
+    28
+  );
+  sunCore.addColorStop(0, '#FFFFFF');
+  sunCore.addColorStop(0.5, coreColor);
+  sunCore.addColorStop(1, glowColor);
+  ctx.fillStyle = sunCore;
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
-    // Soft layered moonlight glow
-    const moonPulse = 1 + 0.05 * Math.sin(elapsedTime * 1.8);
-    const outerGlow = ctx.createRadialGradient(
-      moonX,
-      moonY,
-      R * 0.4,
-      moonX,
-      moonY,
-      58 * moonPulse
-    );
-    outerGlow.addColorStop(0, 'rgba(224, 231, 255, 0.34)');
-    outerGlow.addColorStop(0.55, 'rgba(167, 139, 250, 0.14)');
-    outerGlow.addColorStop(1, 'rgba(167, 139, 250, 0)');
-    ctx.fillStyle = outerGlow;
+function drawCrescentMoon(
+  ctx: CanvasRenderingContext2D,
+  moonX: number,
+  moonY: number,
+  moonRise: number,
+  elapsedTime: number
+): void {
+  const R = 28;
+  const dx = 11;
+  const dy = -6;
+  const r = 23.5;
+
+  ctx.save();
+  ctx.globalAlpha = moonRise;
+
+  const moonPulse = 1 + 0.05 * Math.sin(elapsedTime * 1.8);
+  const outerGlow = ctx.createRadialGradient(
+    moonX,
+    moonY,
+    R * 0.4,
+    moonX,
+    moonY,
+    58 * moonPulse
+  );
+  outerGlow.addColorStop(0, 'rgba(224, 231, 255, 0.34)');
+  outerGlow.addColorStop(0.55, 'rgba(167, 139, 250, 0.14)');
+  outerGlow.addColorStop(1, 'rgba(167, 139, 250, 0)');
+  ctx.fillStyle = outerGlow;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 58 * moonPulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(49, 46, 129, 0.34)';
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, R - 0.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const d = Math.hypot(dx, dy);
+  const theta = Math.atan2(dy, dx);
+  const a1 = Math.acos((R * R + d * d - r * r) / (2 * R * d));
+  const ang1 = theta + a1;
+  const ang2 = theta - a1;
+  const b1 = Math.atan2(R * Math.sin(ang1) - dy, R * Math.cos(ang1) - dx);
+  const b2 = Math.atan2(R * Math.sin(ang2) - dy, R * Math.cos(ang2) - dx);
+
+  const crescentPath = new Path2D();
+  crescentPath.arc(moonX, moonY, R, ang1, ang2, false);
+  crescentPath.arc(moonX + dx, moonY + dy, r, b2, b1, true);
+  crescentPath.closePath();
+
+  const moonGrad = ctx.createRadialGradient(
+    moonX - 10,
+    moonY - 8,
+    2,
+    moonX - 4,
+    moonY,
+    R * 1.15
+  );
+  moonGrad.addColorStop(0, '#FFFFFF');
+  moonGrad.addColorStop(0.6, '#EEF2FF');
+  moonGrad.addColorStop(1, '#C7D2FE');
+  ctx.fillStyle = moonGrad;
+  ctx.fill(crescentPath);
+
+  ctx.save();
+  ctx.clip(crescentPath);
+  ctx.fillStyle = 'rgba(129, 140, 248, 0.24)';
+  const craters: Array<[number, number, number]> = [
+    [-16, -4, 4.2],
+    [-11, 12, 3.0],
+    [-21, 8, 2.1],
+  ];
+  for (const [cx, cy, cr] of craters) {
     ctx.beginPath();
-    ctx.arc(moonX, moonY, 58 * moonPulse, 0, Math.PI * 2);
+    ctx.arc(moonX + cx, moonY + cy, cr, 0, Math.PI * 2);
     ctx.fill();
-
-    // Subtle shadowed side of the moon sphere for 3D depth
-    ctx.fillStyle = 'rgba(49, 46, 129, 0.34)';
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, R - 0.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Exact geometric crescent path (Circle(0,0,R) minus Circle(dx,dy,r))
-    const d = Math.hypot(dx, dy);
-    const theta = Math.atan2(dy, dx);
-    const a1 = Math.acos((R * R + d * d - r * r) / (2 * R * d));
-    const ang1 = theta + a1;
-    const ang2 = theta - a1;
-    const b1 = Math.atan2(R * Math.sin(ang1) - dy, R * Math.cos(ang1) - dx);
-    const b2 = Math.atan2(R * Math.sin(ang2) - dy, R * Math.cos(ang2) - dx);
-
-    const crescentPath = new Path2D();
-    crescentPath.arc(moonX, moonY, R, ang1, ang2, false);
-    crescentPath.arc(moonX + dx, moonY + dy, r, b2, b1, true);
-    crescentPath.closePath();
-
-    const moonGrad = ctx.createRadialGradient(
-      moonX - 10,
-      moonY - 8,
-      2,
-      moonX - 4,
-      moonY,
-      R * 1.15
-    );
-    moonGrad.addColorStop(0, '#FFFFFF');
-    moonGrad.addColorStop(0.6, '#EEF2FF');
-    moonGrad.addColorStop(1, '#C7D2FE');
-    ctx.fillStyle = moonGrad;
-    ctx.fill(crescentPath);
-
-    // Delicate lunar craters clipped inside the bright crescent
-    ctx.save();
-    ctx.clip(crescentPath);
-    ctx.fillStyle = 'rgba(129, 140, 248, 0.24)';
-    const craters: Array<[number, number, number]> = [
-      [-16, -4, 4.2],
-      [-11, 12, 3.0],
-      [-21, 8, 2.1],
-    ];
-    for (const [cx, cy, cr] of craters) {
-      ctx.beginPath();
-      ctx.arc(moonX + cx, moonY + cy, cr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    ctx.restore();
   }
+  ctx.restore();
 
+  ctx.restore();
+}
+
+function drawVolcanicEclipse(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  elapsedTime: number
+): void {
+  const pulse = 1 + 0.08 * Math.sin(elapsedTime * 2.5);
+  const glow = ctx.createRadialGradient(cx, cy, 12, cx, cy, 54 * pulse);
+  glow.addColorStop(0.25, 'rgba(251, 146, 60, 0.55)');
+  glow.addColorStop(0.62, 'rgba(239, 68, 68, 0.26)');
+  glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 54 * pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#FDBA74';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 27, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#1C0A12';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 24.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawAuroraRibbons(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  groundTop: number,
+  elapsedTime: number
+): void {
+  if (groundTop <= 100) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, groundTop);
+  ctx.clip();
+
+  for (let band = 0; band < 2; band++) {
+    const baseY = groundTop * (band === 0 ? 0.24 : 0.34);
+    ctx.beginPath();
+    ctx.moveTo(-20, baseY);
+    for (let x = -20; x <= width + 20; x += 24) {
+      const wave =
+        Math.sin(x * 0.012 + elapsedTime * 0.8 + band * 1.9) * (18 + band * 8);
+      ctx.lineTo(x, baseY + wave);
+    }
+    for (let x = width + 20; x >= -20; x -= 24) {
+      const wave =
+        Math.sin(x * 0.012 + elapsedTime * 0.8 + band * 1.9) * (18 + band * 8);
+      ctx.lineTo(x, baseY + wave + 38);
+    }
+    ctx.closePath();
+    ctx.fillStyle =
+      band === 0 ? 'rgba(45, 212, 191, 0.22)' : 'rgba(167, 139, 250, 0.18)';
+    ctx.fill();
+  }
   ctx.restore();
 }
 
 function drawClouds(
   ctx: CanvasRenderingContext2D,
   clouds: SkyCloud[],
-  nightProgress: number
+  nightProgress: number,
+  mapCfg: MapConfig
 ): void {
-  const haloColor = lerpThreeStageColor(
-    '#B8E6FA',
-    '#796EB8',
-    '#3B3478',
-    nightProgress
-  );
-  const fillColor = lerpThreeStageColor(
-    '#FFFFFF',
-    '#E5E0FA',
-    '#C9C8F0',
-    nightProgress
-  );
+  const haloColor =
+    mapCfg.id === 'skyPastel'
+      ? lerpThreeStageColor('#B8E6FA', '#796EB8', '#3B3478', nightProgress)
+      : mapCfg.cloudHalo;
+  const fillColor =
+    mapCfg.id === 'skyPastel'
+      ? lerpThreeStageColor('#FFFFFF', '#E5E0FA', '#C9C8F0', nightProgress)
+      : mapCfg.cloudFill;
 
   for (const c of clouds) {
     ctx.save();
@@ -619,20 +768,17 @@ function drawPastelHills(
   width: number,
   groundTop: number,
   worldScroll: number,
-  nightProgress: number
+  nightProgress: number,
+  mapCfg: MapConfig
 ): void {
-  const backColor = lerpThreeStageColor(
-    '#FADDE6',
-    '#8A639E',
-    '#3B215C',
-    nightProgress
-  );
-  const frontColor = lerpThreeStageColor(
-    '#F5C3D3',
-    '#6B4387',
-    '#291347',
-    nightProgress
-  );
+  const backColor =
+    mapCfg.id === 'skyPastel'
+      ? lerpThreeStageColor('#FADDE6', '#8A639E', '#3B215C', nightProgress)
+      : mapCfg.hillBack;
+  const frontColor =
+    mapCfg.id === 'skyPastel'
+      ? lerpThreeStageColor('#F5C3D3', '#6B4387', '#291347', nightProgress)
+      : mapCfg.hillFront;
   drawHillWave(ctx, width, groundTop, 152, 52, 480, worldScroll * 0.16, backColor);
   drawHillWave(
     ctx,
@@ -676,7 +822,8 @@ function drawPipes3D(
   ctx: CanvasRenderingContext2D,
   pipes: PipePair[],
   groundTop: number,
-  elapsedTime: number
+  elapsedTime: number,
+  mapCfg: MapConfig
 ): void {
   for (const pipe of pipes) {
     const { topBottom, bottomTop } = getPipeBoundsAt(pipe, elapsedTime);
@@ -689,7 +836,8 @@ function drawPipes3D(
         true,
         pipe.kind,
         pipe.phase,
-        elapsedTime
+        elapsedTime,
+        mapCfg
       );
     }
     if (bottomTop < groundTop) {
@@ -701,7 +849,8 @@ function drawPipes3D(
         false,
         pipe.kind,
         pipe.phase,
-        elapsedTime
+        elapsedTime,
+        mapCfg
       );
     }
   }
@@ -715,7 +864,8 @@ function drawSingle3DObstacle(
   capAtBottom: boolean,
   kind: ObstacleKind,
   phase: number,
-  elapsedTime: number
+  elapsedTime: number,
+  mapCfg: MapConfig
 ): void {
   const w = PHYSICS.pipeWidth;
   const overhang = PHYSICS.pipeCapOverhang;
@@ -729,10 +879,10 @@ function drawSingle3DObstacle(
   let borderColor: string;
 
   if (kind === 'emeraldCylinder') {
-    colors = ['#47721E', '#7FB836', '#DCFA8E', '#7FB836', '#365915'];
-    sideShadow = '#2B4D12';
-    rimAccent = '#DCFA8E';
-    borderColor = '#1A2D0C';
+    colors = [...mapCfg.pillarGradient];
+    sideShadow = mapCfg.pillarSideShadow;
+    rimAccent = mapCfg.pillarRim;
+    borderColor = mapCfg.pillarBorder;
   } else if (kind === 'hoverPropellerGate') {
     colors = ['#1D4ED8', '#3B82F6', '#93C5FD', '#3B82F6', '#1D4ED8'];
     sideShadow = '#172554';
@@ -980,16 +1130,17 @@ function drawGroundTiles(
   ctx: CanvasRenderingContext2D,
   width: number,
   groundTop: number,
-  worldScroll: number
+  worldScroll: number,
+  mapCfg: MapConfig
 ): void {
   const tileWidth = 64;
   const offset = worldScroll % tileWidth;
 
-  ctx.fillStyle = '#8C5D32';
+  ctx.fillStyle = mapCfg.soilTop;
   ctx.fillRect(0, groundTop + 18, width, 16);
-  ctx.fillStyle = '#CFA774';
+  ctx.fillStyle = mapCfg.soilMid;
   ctx.fillRect(0, groundTop + 34, width, 24);
-  ctx.fillStyle = '#6B421D';
+  ctx.fillStyle = mapCfg.soilBottom;
   ctx.fillRect(0, groundTop + 58, width, PHYSICS.groundHeight - 58);
 
   for (let x = -offset - tileWidth; x < width + tileWidth; x += tileWidth) {
@@ -1010,13 +1161,13 @@ function drawGroundTiles(
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = '#18CA00';
+    ctx.fillStyle = mapCfg.grassBright;
     ctx.fill();
 
-    ctx.fillStyle = '#0A8F00';
+    ctx.fillStyle = mapCfg.grassShadow;
     ctx.fillRect(x + 2, groundTop + 2, tileWidth - 4, 4);
 
-    ctx.fillStyle = '#472A10';
+    ctx.fillStyle = mapCfg.soilPebble;
     ctx.beginPath();
     ctx.arc(x + 16, groundTop + 67, 2.5, 0, Math.PI * 2);
     ctx.arc(x + 34, groundTop + 73, 2, 0, Math.PI * 2);

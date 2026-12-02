@@ -3,23 +3,41 @@ import {
   OfflineIndicator,
   PWAInstallButton,
 } from './components/PWAInstallButton';
-import { loadBestScore, saveBestScore, soundEngine } from './game/sfx';
+import {
+  loadBestScore,
+  loadSelectedMap,
+  loadTotalHearts,
+  saveBestScore,
+  saveSelectedMap,
+  saveTotalHearts,
+  soundEngine,
+} from './game/sfx';
 import { drawCool3DBird, renderFlappyScene } from './game/renderer3d';
 import {
   BIRD_SKINS,
   BirdSkin,
   FlapParticle,
   FloatingFeedback,
+  GAME_MAP_ORDER,
+  GAME_MAPS,
   GAME_MODES,
+  GameMap,
   GameMode,
   GamePhase,
   getMedalFromScore,
   getPipeBoundsAt,
   HeartPickup,
+  heartsIntoCurrentLevel,
+  heartsSpanForCurrentLevel,
+  isMapUnlocked,
+  levelFromTotalHearts,
+  mapUnlockedAtLevel,
+  nextLockedMap,
   ObstacleKind,
   PHYSICS,
   PipePair,
   SkyCloud,
+  totalHeartsForLevel,
 } from './game/types';
 
 function BirdThumbnail({ skin }: { skin: BirdSkin }) {
@@ -59,14 +77,32 @@ function BirdThumbnail({ skin }: { skin: BirdSkin }) {
   );
 }
 
+function getInitialSelectedMap(totalHearts: number): GameMap {
+  const lvl = levelFromTotalHearts(totalHearts);
+  const saved = loadSelectedMap();
+  if (saved && saved in GAME_MAPS) {
+    const mapKey = saved as GameMap;
+    if (isMapUnlocked(mapKey, lvl)) return mapKey;
+  }
+  return 'skyPastel';
+}
+
 interface UiSnapshot {
   phase: GamePhase;
   mode: GameMode;
   skin: BirdSkin;
+  gameMap: GameMap;
   score: number;
   bestScore: number;
   heartsRemaining: number;
   heartsCollected: number;
+  totalHearts: number;
+  playerLevel: number;
+  levelBannerTimer: number;
+  bannerLevel: number;
+  bannerUnlockedMap: GameMap | null;
+  runUnlockedMap: GameMap | null;
+  lockedMapHint: string | null;
   isNewBest: boolean;
   muted: boolean;
   speedMultiplier: number;
@@ -80,14 +116,27 @@ export function App() {
   const [mutePopping, setMutePopping] = useState(false);
   const mutePopTimerRef = useRef<number | null>(null);
 
+  const initialTotalHearts = useRef<number>(loadTotalHearts());
+  const initialMap = useRef<GameMap>(
+    getInitialSelectedMap(initialTotalHearts.current)
+  );
+
   const [ui, setUi] = useState<UiSnapshot>(() => ({
     phase: 'ready',
     mode: 'heartRun',
     skin: 'skyCap',
+    gameMap: initialMap.current,
     score: 0,
     bestScore: loadBestScore(),
     heartsRemaining: 1,
     heartsCollected: 0,
+    totalHearts: initialTotalHearts.current,
+    playerLevel: levelFromTotalHearts(initialTotalHearts.current),
+    levelBannerTimer: 0,
+    bannerLevel: 1,
+    bannerUnlockedMap: null,
+    runUnlockedMap: null,
+    lockedMapHint: null,
     isNewBest: false,
     muted: false,
     speedMultiplier: 1,
@@ -102,6 +151,7 @@ export function App() {
     phase: 'ready' as GamePhase,
     mode: 'heartRun' as GameMode,
     skin: 'skyCap' as BirdSkin,
+    gameMap: initialMap.current,
     birdY: 240,
     birdVelocity: 0,
     birdAngle: 0,
@@ -113,6 +163,13 @@ export function App() {
     bestScore: loadBestScore(),
     heartsRemaining: 1,
     heartsCollected: 0,
+    totalHearts: initialTotalHearts.current,
+    levelBannerTimer: 0,
+    bannerLevel: 1,
+    bannerUnlockedMap: null as GameMap | null,
+    runUnlockedMap: null as GameMap | null,
+    lockedMapHint: null as string | null,
+    lockedMapHintTimer: 0,
     pipesSpawnedCount: 0,
     isNewBest: false,
     invulnTimer: 0,
@@ -146,10 +203,18 @@ export function App() {
       phase: s.phase,
       mode: s.mode,
       skin: s.skin,
+      gameMap: s.gameMap,
       score: s.score,
       bestScore: s.bestScore,
       heartsRemaining: s.heartsRemaining,
       heartsCollected: s.heartsCollected,
+      totalHearts: s.totalHearts,
+      playerLevel: levelFromTotalHearts(s.totalHearts),
+      levelBannerTimer: s.levelBannerTimer,
+      bannerLevel: s.bannerLevel,
+      bannerUnlockedMap: s.bannerUnlockedMap,
+      runUnlockedMap: s.runUnlockedMap,
+      lockedMapHint: s.lockedMapHint,
       isNewBest: s.isNewBest,
       muted: soundEngine.muted,
       speedMultiplier: currentSpeed / cfg.pipeSpeed,
@@ -229,6 +294,10 @@ export function App() {
     s.hatBounce = 0;
     s.scorePop = 0;
     s.isNewBest = false;
+    s.runUnlockedMap = null;
+    s.levelBannerTimer = 0;
+    s.lockedMapHint = null;
+    s.lockedMapHintTimer = 0;
     s.pipes = [];
     s.hearts = [];
     s.particles = [];
@@ -267,6 +336,10 @@ export function App() {
       s.pipesSpawnedCount = 0;
       s.invulnTimer = 0;
       s.isNewBest = false;
+      s.runUnlockedMap = null;
+      s.levelBannerTimer = 0;
+      s.lockedMapHint = null;
+      s.lockedMapHintTimer = 0;
       s.pipes = [];
       s.hearts = [];
       s.feedbacks = [];
@@ -553,6 +626,17 @@ export function App() {
           s.scorePop = Math.max(0, s.scorePop - dt * 4.5);
           syncUi();
         }
+        if (s.levelBannerTimer > 0) {
+          s.levelBannerTimer = Math.max(0, s.levelBannerTimer - dt);
+          if (s.levelBannerTimer === 0) syncUi();
+        }
+        if (s.lockedMapHintTimer > 0) {
+          s.lockedMapHintTimer = Math.max(0, s.lockedMapHintTimer - dt);
+          if (s.lockedMapHintTimer === 0) {
+            s.lockedMapHint = null;
+            syncUi();
+          }
+        }
         if (s.flashAlpha > 0) s.flashAlpha = Math.max(0, s.flashAlpha - dt * 5);
         if (s.shakeTimer > 0) {
           s.shakeTimer = Math.max(0, s.shakeTimer - dt);
@@ -733,8 +817,12 @@ export function App() {
               const dy = hy - s.birdY;
               if (dx * dx + dy * dy <= 33 * 33) {
                 h.collected = true;
+                const prevLevel = levelFromTotalHearts(s.totalHearts);
                 s.heartsCollected += 1;
-                soundEngine.play('heart');
+                s.totalHearts += 1;
+                saveTotalHearts(s.totalHearts);
+                const newLevel = levelFromTotalHearts(s.totalHearts);
+
                 if (s.heartsRemaining < PHYSICS.maxHearts) {
                   s.heartsRemaining += 1;
                   s.feedbacks.push({
@@ -756,6 +844,50 @@ export function App() {
                     maxLife: 0.95,
                   });
                 }
+
+                if (newLevel > prevLevel) {
+                  const unlocked = mapUnlockedAtLevel(newLevel);
+                  s.bannerLevel = newLevel;
+                  s.bannerUnlockedMap = unlocked;
+                  if (unlocked) {
+                    s.runUnlockedMap = unlocked;
+                  }
+                  s.levelBannerTimer = 3.2;
+                  s.flashAlpha = Math.max(s.flashAlpha, 0.35);
+                  soundEngine.play('milestone');
+                  s.feedbacks.push({
+                    x: birdX,
+                    y: s.birdY - 38,
+                    text: unlocked
+                      ? `LV ${newLevel} · ${GAME_MAPS[unlocked].label} UNLOCKED!`
+                      : `LEVEL UP! LV ${newLevel}`,
+                    color: '#F59E0B',
+                    life: 1.5,
+                    maxLife: 1.5,
+                  });
+                  for (let i = 0; i < 18; i++) {
+                    const a = ((Math.PI * 2) / 18) * i;
+                    const spd = 95 + Math.random() * 115;
+                    s.particles.push({
+                      x: birdX,
+                      y: s.birdY,
+                      vx: Math.cos(a) * spd,
+                      vy: Math.sin(a) * spd - 45,
+                      size: 6 + Math.random() * 3.5,
+                      life: 0.65,
+                      maxLife: 0.65,
+                      color:
+                        i % 3 === 0
+                          ? '#F59E0B'
+                          : i % 3 === 1
+                            ? '#FF8096'
+                            : '#FFFFFF',
+                    });
+                  }
+                } else {
+                  soundEngine.play('heart');
+                }
+
                 for (let i = 0; i < 12; i++) {
                   const a = ((Math.PI * 2) / 12) * i;
                   const spd = 70 + Math.random() * 85;
@@ -926,6 +1058,7 @@ export function App() {
             flapSquash: s.flapSquash,
             hatBounce: s.hatBounce,
             birdSkin: s.skin,
+            gameMap: s.gameMap,
             invulnTimer: s.invulnTimer,
             pipes: s.pipes,
             hearts: s.hearts,
@@ -949,12 +1082,21 @@ export function App() {
   }, [spawnPipe, syncUi]);
 
   const activeModeCfg = GAME_MODES[ui.mode];
+  const activeMapCfg = GAME_MAPS[ui.gameMap];
   const medal = getMedalFromScore(ui.score);
+  const heartsIntoLvl = heartsIntoCurrentLevel(ui.totalHearts);
+  const heartsSpanLvl = heartsSpanForCurrentLevel(ui.totalHearts);
+  const levelProgressPct = Math.min(
+    100,
+    Math.round((heartsIntoLvl / heartsSpanLvl) * 100)
+  );
+  const upcomingMap = nextLockedMap(ui.playerLevel);
 
   return (
     <div
       ref={containerRef}
-      className="relative w-screen h-screen overflow-hidden select-none bg-[#56C8FA]"
+      style={{ backgroundColor: activeMapCfg.skyColors[0] }}
+      className="relative w-screen h-screen overflow-hidden select-none"
     >
       <canvas
         ref={canvasRef}
@@ -968,9 +1110,12 @@ export function App() {
       {(ui.phase === 'playing' ||
         ui.phase === 'dying' ||
         ui.phase === 'paused') && (
-        <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.16)]">
-          <span className="text-[13px] font-extrabold text-[#15325B]">
-            {activeModeCfg.label}
+        <div className="pointer-events-none absolute top-4 left-4 flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.16)]">
+          <span className="px-1.5 py-0.5 rounded-md bg-[#15325B] text-white text-[11px] font-black">
+            LV {ui.playerLevel}
+          </span>
+          <span className="text-[12.5px] font-extrabold text-[#15325B]">
+            {activeModeCfg.label} · {activeMapCfg.label}
           </span>
           {activeModeCfg.accelerates && (
             <span className="text-xs font-black text-[#0EA5E9] tabular-nums">
@@ -1003,6 +1148,23 @@ export function App() {
           )}
         </div>
       )}
+
+      {/* Live Level-Up / Map Unlock Toast Banner */}
+      {(ui.phase === 'playing' ||
+        ui.phase === 'dying' ||
+        ui.phase === 'paused') &&
+        ui.levelBannerTimer > 0 && (
+          <div className="pointer-events-none absolute top-[88px] inset-x-4 flex justify-center">
+            <div className="px-4 py-2 rounded-2xl bg-[#15325B]/95 border-2 border-[#F59E0B] shadow-[0_4px_0_rgba(15,39,68,0.28)] flex items-center gap-2 text-white text-xs sm:text-[13px] font-black tracking-wide">
+              <span className="text-[#F59E0B]">★</span>
+              <span>
+                {ui.bannerUnlockedMap
+                  ? `LEVEL ${ui.bannerLevel}! Unlocked ${GAME_MAPS[ui.bannerUnlockedMap].label}!`
+                  : `LEVEL UP! Reached Lv ${ui.bannerLevel}`}
+              </span>
+            </div>
+          </div>
+        )}
 
       {/* Top-Center 3D Popping Crimson Score */}
       {(ui.phase === 'playing' ||
@@ -1101,14 +1263,36 @@ export function App() {
               </h1>
             </div>
 
+            <div className="mt-2 px-3 py-1.5 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_3px_0_rgba(15,39,68,0.12)] min-w-[260px] max-w-[340px]">
+              <div className="flex items-center justify-between gap-3 text-[11px] font-extrabold text-[#15325B]">
+                <span className="flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white text-[10px] font-black">
+                    LV {ui.playerLevel}
+                  </span>
+                  <span className="text-[#E5253A]">♥ {ui.totalHearts}</span>
+                </span>
+                <span className="text-[#475569]">
+                  {upcomingMap
+                    ? `${heartsIntoLvl}/${heartsSpanLvl} ♥ · ${GAME_MAPS[upcomingMap].label} (Lv ${GAME_MAPS[upcomingMap].unlockLevel})`
+                    : `${heartsIntoLvl}/${heartsSpanLvl} ♥ · All Maps Unlocked`}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#E5253A] transition-all duration-300"
+                  style={{ width: `${levelProgressPct}%` }}
+                />
+              </div>
+            </div>
+
             {ui.bestScore > 0 && (
-              <p className="mt-2 text-xs sm:text-sm font-extrabold text-[#15325B]">
+              <p className="mt-1.5 text-xs sm:text-sm font-extrabold text-[#15325B]">
                 All-Time Best · {ui.bestScore}
               </p>
             )}
           </div>
 
-          <div className="absolute bottom-[94px] inset-x-4 flex flex-col items-center gap-2">
+          <div className="absolute bottom-[90px] inset-x-4 flex flex-col items-center gap-1.5">
             {/* Bird Skin Selector */}
             <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-2xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]">
               {(Object.keys(BIRD_SKINS) as BirdSkin[]).map((skinKey) => {
@@ -1136,6 +1320,66 @@ export function App() {
               })}
             </div>
 
+            {/* Unlockable Map Selector */}
+            <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]">
+              {GAME_MAP_ORDER.map((mapKey) => {
+                const map = GAME_MAPS[mapKey];
+                const unlocked = isMapUnlocked(mapKey, ui.playerLevel);
+                const active = unlocked && ui.gameMap === mapKey;
+                return (
+                  <button
+                    key={mapKey}
+                    type="button"
+                    onClick={() => {
+                      if (!unlocked) {
+                        const need = Math.max(
+                          1,
+                          totalHeartsForLevel(map.unlockLevel) - ui.totalHearts
+                        );
+                        soundEngine.play('swoosh');
+                        stateRef.current.lockedMapHint = `Collect ${need} more ♥ to reach Lv ${map.unlockLevel} & unlock ${map.label}`;
+                        stateRef.current.lockedMapHintTimer = 2.8;
+                        syncUi();
+                        return;
+                      }
+                      soundEngine.play('swoosh');
+                      saveSelectedMap(mapKey);
+                      stateRef.current.gameMap = mapKey;
+                      stateRef.current.lockedMapHint = null;
+                      stateRef.current.lockedMapHintTimer = 0;
+                      syncUi();
+                    }}
+                    className={`flex items-center gap-1.5 px-2.5 py-1.5 min-h-9 rounded-lg text-[11.5px] font-extrabold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#15325B] text-white'
+                        : unlocked
+                          ? 'text-[#15325B] hover:bg-[#15325B]/5'
+                          : 'bg-[#F1F5F9] text-[#64748B]'
+                    }`}
+                  >
+                    <span
+                      className="w-3.5 h-3.5 rounded-full border border-white shrink-0"
+                      style={{
+                        background: `linear-gradient(135deg, ${map.swatchPrimary}, ${map.swatchSecondary})`,
+                      }}
+                    />
+                    <span>{map.label}</span>
+                    {!unlocked && (
+                      <span className="text-[10px] font-black text-[#64748B]">
+                        🔒Lv{map.unlockLevel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {ui.lockedMapHint && (
+              <div className="pointer-events-none px-3 py-1 rounded-lg bg-[#15325B]/92 text-white text-[11px] font-bold text-center">
+                {ui.lockedMapHint}
+              </div>
+            )}
+
             {/* Game Mode Selector */}
             <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]">
               {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
@@ -1161,11 +1405,11 @@ export function App() {
               })}
             </div>
 
-            <p className="pointer-events-none text-xs font-bold text-[#15325B] text-center">
+            <p className="pointer-events-none text-[11.5px] font-bold text-[#15325B] text-center">
               {activeModeCfg.subtitle}
             </p>
 
-            <div className="pointer-events-none px-5 py-2.5 rounded-xl bg-[#15325B] text-white text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
+            <div className="pointer-events-none px-5 py-2 rounded-xl bg-[#15325B] text-white text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
               TAP OR PRESS SPACE TO FLY
             </div>
           </div>
@@ -1271,13 +1515,56 @@ export function App() {
 
                 {activeModeCfg.heartsEnabled && (
                   <span className="mt-1 text-xs font-bold text-[#E5253A]">
-                    Hearts Collected · {ui.heartsCollected}
+                    Hearts Collected · +{ui.heartsCollected}
                   </span>
                 )}
               </div>
             </div>
 
-            <div className="mt-5 flex gap-2.5">
+            {/* Heart Level Progress Bar */}
+            <div className="mt-4 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15">
+              <div className="flex items-center justify-between text-[11px] font-extrabold text-[#15325B]">
+                <span className="flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white text-[10px] font-black">
+                    LV {ui.playerLevel}
+                  </span>
+                  <span className="text-[#E5253A]">♥ {ui.totalHearts}</span>
+                </span>
+                <span className="text-[#475569]">
+                  {upcomingMap
+                    ? `${heartsIntoLvl}/${heartsSpanLvl} ♥ · ${GAME_MAPS[upcomingMap].label} (Lv ${GAME_MAPS[upcomingMap].unlockLevel})`
+                    : `${heartsIntoLvl}/${heartsSpanLvl} ♥ · All Maps Unlocked`}
+                </span>
+              </div>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-[#E5253A] transition-all duration-300"
+                  style={{ width: `${levelProgressPct}%` }}
+                />
+              </div>
+            </div>
+
+            {ui.runUnlockedMap && (
+              <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-[#92400E]">
+                  🔓 Unlocked: {GAME_MAPS[ui.runUnlockedMap].label}!
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const unlocked = ui.runUnlockedMap!;
+                    saveSelectedMap(unlocked);
+                    stateRef.current.gameMap = unlocked;
+                    startNewRunImmediately();
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#15325B] text-white text-[11px] font-extrabold cursor-pointer"
+                >
+                  Play Map
+                </button>
+              </div>
+            )}
+
+            <div className="mt-4 flex gap-2.5">
               <button
                 type="button"
                 onClick={startNewRunImmediately}

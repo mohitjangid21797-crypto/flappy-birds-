@@ -158,3 +158,67 @@ class FlapParticle {
 
   double get alpha => (life / maxLife).clamp(0.0, 1.0);
 }
+
+class HeartProgression {
+  static const List<int> _levelThresholds = <int>[0, 3, 7, 12, 18];
+
+  static int totalHeartsForLevel(int level) {
+    if (level <= 1) return 0;
+    if (level <= _levelThresholds.length) {
+      return _levelThresholds[level - 1];
+    }
+    return _levelThresholds.last + (level - _levelThresholds.length) * 7;
+  }
+
+  static int levelFromTotalHearts(int totalHearts) {
+    if (totalHearts <= 0) return 1;
+    for (int lvl = _levelThresholds.length; lvl >= 1; lvl--) {
+      if (totalHearts >= _levelThresholds[lvl - 1]) {
+        if (lvl == _levelThresholds.length && totalHearts > _levelThresholds.last) {
+          return _levelThresholds.length +
+              ((totalHearts - _levelThresholds.last) ~/ 7);
+        }
+        return lvl;
+      }
+    }
+    return 1;
+  }
+
+  static int heartsIntoCurrentLevel(int totalHearts) {
+    final int lvl = levelFromTotalHearts(totalHearts);
+    return math.max(0, totalHearts - totalHeartsForLevel(lvl));
+  }
+
+  static int heartsSpanForCurrentLevel(int totalHearts) {
+    final int lvl = levelFromTotalHearts(totalHearts);
+    return math.max(1, totalHeartsForLevel(lvl + 1) - totalHeartsForLevel(lvl));
+  }
+
+  static double progressInCurrentLevel(int totalHearts) {
+    final int into = heartsIntoCurrentLevel(totalHearts);
+    final int span = heartsSpanForCurrentLevel(totalHearts);
+    return (into / span).clamp(0.0, 1.0);
+  }
+
+  static int heartsRemainingToNextLevel(int totalHearts) {
+    final int lvl = levelFromTotalHearts(totalHearts);
+    return math.max(0, totalHeartsForLevel(lvl + 1) - totalHearts);
+  }
+
+  static bool isMapUnlocked(GameMap map, int level) => level >= map.unlockLevel;
+
+  static GameMap? mapUnlockedAtLevel(int level) {
+    for (final GameMap map in GameMap.values) {
+      if (map.unlockLevel == level) return map;
+    }
+    return null;
+  }
+
+  static GameMap? nextLockedMap(int level) {
+    for (final GameMap map in GameMap.values) {
+      if (map.unlockLevel > level) return map;
+    }
+    return null;
+  }
+}
+

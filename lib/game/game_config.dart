@@ -102,6 +102,248 @@ enum ObstacleKind {
   beaconTower,
 }
 
+enum CelestialTheme {
+  dayNightCycle,
+  goldenSunset,
+  mintDaylight,
+  auroraNight,
+  volcanicEclipse,
+}
+
+enum GameMap {
+  skyPastel,
+  sunsetCanyon,
+  emeraldForest,
+  midnightAurora,
+  volcanicEmber,
+}
+
+extension GameMapConfig on GameMap {
+  String get label => switch (this) {
+        GameMap.skyPastel => 'Sunny Sky',
+        GameMap.sunsetCanyon => 'Sunset Canyon',
+        GameMap.emeraldForest => 'Emerald Canopy',
+        GameMap.midnightAurora => 'Aurora Night',
+        GameMap.volcanicEmber => 'Ember Peaks',
+      };
+
+  int get unlockLevel => switch (this) {
+        GameMap.skyPastel => 1,
+        GameMap.sunsetCanyon => 2,
+        GameMap.emeraldForest => 3,
+        GameMap.midnightAurora => 4,
+        GameMap.volcanicEmber => 5,
+      };
+
+  Color get swatchPrimary => switch (this) {
+        GameMap.skyPastel => const Color(0xFF56C8FA),
+        GameMap.sunsetCanyon => const Color(0xFFFF7E5F),
+        GameMap.emeraldForest => const Color(0xFF10B981),
+        GameMap.midnightAurora => const Color(0xFF4F46E5),
+        GameMap.volcanicEmber => const Color(0xFFDC2626),
+      };
+
+  Color get swatchSecondary => switch (this) {
+        GameMap.skyPastel => const Color(0xFFF5C3D3),
+        GameMap.sunsetCanyon => const Color(0xFFFFD166),
+        GameMap.emeraldForest => const Color(0xFFA7F3D0),
+        GameMap.midnightAurora => const Color(0xFF2DD4BF),
+        GameMap.volcanicEmber => const Color(0xFFF97316),
+      };
+
+  CelestialTheme get celestialTheme => switch (this) {
+        GameMap.skyPastel => CelestialTheme.dayNightCycle,
+        GameMap.sunsetCanyon => CelestialTheme.goldenSunset,
+        GameMap.emeraldForest => CelestialTheme.mintDaylight,
+        GameMap.midnightAurora => CelestialTheme.auroraNight,
+        GameMap.volcanicEmber => CelestialTheme.volcanicEclipse,
+      };
+
+  List<Color> get skyBaseColors => switch (this) {
+        GameMap.skyPastel => const [
+            Color(0xFF56C8FA),
+            Color(0xFF86DAFC),
+            Color(0xFFBCEDFF),
+            Color(0xFFE5F8FF),
+          ],
+        GameMap.sunsetCanyon => const [
+            Color(0xFF7C3AED),
+            Color(0xFFE1646B),
+            Color(0xFFFB923C),
+            Color(0xFFFDE68A),
+          ],
+        GameMap.emeraldForest => const [
+            Color(0xFF0EA5E9),
+            Color(0xFF34D399),
+            Color(0xFFA7F3D0),
+            Color(0xFFECFDF5),
+          ],
+        GameMap.midnightAurora => const [
+            Color(0xFF06081F),
+            Color(0xFF151946),
+            Color(0xFF271B5B),
+            Color(0xFF3B1F6E),
+          ],
+        GameMap.volcanicEmber => const [
+            Color(0xFF1E0A14),
+            Color(0xFF6B1426),
+            Color(0xFFC2410C),
+            Color(0xFFFDBA74),
+          ],
+      };
+
+  Color get hillBack => switch (this) {
+        GameMap.skyPastel => GameColors.hillBack,
+        GameMap.sunsetCanyon => const Color(0xFFE07A5F),
+        GameMap.emeraldForest => const Color(0xFF6EE7B7),
+        GameMap.midnightAurora => const Color(0xFF312E81),
+        GameMap.volcanicEmber => const Color(0xFF581C2C),
+      };
+
+  Color get hillFront => switch (this) {
+        GameMap.skyPastel => GameColors.hillFront,
+        GameMap.sunsetCanyon => const Color(0xFFB5493A),
+        GameMap.emeraldForest => const Color(0xFF10B981),
+        GameMap.midnightAurora => const Color(0xFF1E1B4B),
+        GameMap.volcanicEmber => const Color(0xFF320E19),
+      };
+
+  Color get cloudHalo => switch (this) {
+        GameMap.skyPastel => GameColors.cloudHalo,
+        GameMap.sunsetCanyon => const Color(0xFFFDBA74),
+        GameMap.emeraldForest => const Color(0xFFA7F3D0),
+        GameMap.midnightAurora => const Color(0xFF4338CA),
+        GameMap.volcanicEmber => const Color(0xFF9A3412),
+      };
+
+  Color get cloudFill => switch (this) {
+        GameMap.skyPastel => GameColors.cloudFill,
+        GameMap.sunsetCanyon => const Color(0xFFFFEDD5),
+        GameMap.emeraldForest => const Color(0xFFF0FDF4),
+        GameMap.midnightAurora => const Color(0xFFC7D2FE),
+        GameMap.volcanicEmber => const Color(0xFFFED7AA),
+      };
+
+  Color get grassBright => switch (this) {
+        GameMap.skyPastel => GameColors.grassBright,
+        GameMap.sunsetCanyon => const Color(0xFFF59E0B),
+        GameMap.emeraldForest => const Color(0xFF10B981),
+        GameMap.midnightAurora => const Color(0xFF2DD4BF),
+        GameMap.volcanicEmber => const Color(0xFFEA580C),
+      };
+
+  Color get grassShadow => switch (this) {
+        GameMap.skyPastel => GameColors.grassShadow,
+        GameMap.sunsetCanyon => const Color(0xFFB45309),
+        GameMap.emeraldForest => const Color(0xFF047857),
+        GameMap.midnightAurora => const Color(0xFF0F766E),
+        GameMap.volcanicEmber => const Color(0xFF9A3412),
+      };
+
+  Color get soilTop => switch (this) {
+        GameMap.skyPastel => GameColors.soilTop,
+        GameMap.sunsetCanyon => const Color(0xFF9A3412),
+        GameMap.emeraldForest => const Color(0xFF5C4033),
+        GameMap.midnightAurora => const Color(0xFF312E81),
+        GameMap.volcanicEmber => const Color(0xFF3F1D2B),
+      };
+
+  Color get soilMid => switch (this) {
+        GameMap.skyPastel => GameColors.soilMid,
+        GameMap.sunsetCanyon => const Color(0xFFD97706),
+        GameMap.emeraldForest => const Color(0xFF8B5E3C),
+        GameMap.midnightAurora => const Color(0xFF4338CA),
+        GameMap.volcanicEmber => const Color(0xFF572638),
+      };
+
+  Color get soilBottom => switch (this) {
+        GameMap.skyPastel => GameColors.soilBottom,
+        GameMap.sunsetCanyon => const Color(0xFF7C2D12),
+        GameMap.emeraldForest => const Color(0xFF3E2723),
+        GameMap.midnightAurora => const Color(0xFF1E1B4B),
+        GameMap.volcanicEmber => const Color(0xFF260E17),
+      };
+
+  Color get soilPebble => switch (this) {
+        GameMap.skyPastel => GameColors.soilPebble,
+        GameMap.sunsetCanyon => const Color(0xFF431407),
+        GameMap.emeraldForest => const Color(0xFF271812),
+        GameMap.midnightAurora => const Color(0xFF6366F1),
+        GameMap.volcanicEmber => const Color(0xFFFB923C),
+      };
+
+  List<Color> get primaryPillarGradient => switch (this) {
+        GameMap.skyPastel => const [
+            GameColors.pipeShadowLeft,
+            GameColors.pipeMid,
+            GameColors.pipeSpecular,
+            GameColors.pipeMid,
+            GameColors.pipeShadowRight,
+          ],
+        GameMap.sunsetCanyon => const [
+            Color(0xFF9A3412),
+            Color(0xFFEA580C),
+            Color(0xFFFED7AA),
+            Color(0xFFEA580C),
+            Color(0xFF7C2D12),
+          ],
+        GameMap.emeraldForest => const [
+            Color(0xFF065F46),
+            Color(0xFF059669),
+            Color(0xFF6EE7B7),
+            Color(0xFF059669),
+            Color(0xFF064E3B),
+          ],
+        GameMap.midnightAurora => const [
+            Color(0xFF115E59),
+            Color(0xFF14B8A6),
+            Color(0xFF99F6E4),
+            Color(0xFF14B8A6),
+            Color(0xFF134E4A),
+          ],
+        GameMap.volcanicEmber => const [
+            Color(0xFF3F1D2B),
+            Color(0xFF7F1D1D),
+            Color(0xFFFCA5A5),
+            Color(0xFF7F1D1D),
+            Color(0xFF270F1B),
+          ],
+      };
+
+  Color get primaryPillarSideShadow => switch (this) {
+        GameMap.skyPastel => GameColors.pipeDarkEdge,
+        GameMap.sunsetCanyon => const Color(0xFF431407),
+        GameMap.emeraldForest => const Color(0xFF022C22),
+        GameMap.midnightAurora => const Color(0xFF042F2E),
+        GameMap.volcanicEmber => const Color(0xFF180810),
+      };
+
+  Color get primaryPillarRim => switch (this) {
+        GameMap.skyPastel => GameColors.pipeSpecular,
+        GameMap.sunsetCanyon => const Color(0xFFFDE68A),
+        GameMap.emeraldForest => const Color(0xFFA7F3D0),
+        GameMap.midnightAurora => const Color(0xFF5EEAD4),
+        GameMap.volcanicEmber => const Color(0xFFFDBA74),
+      };
+
+  Color get primaryPillarBorder => switch (this) {
+        GameMap.skyPastel => GameColors.pipeBorder,
+        GameMap.sunsetCanyon => const Color(0xFF2A0C04),
+        GameMap.emeraldForest => const Color(0xFF052E16),
+        GameMap.midnightAurora => const Color(0xFF082F49),
+        GameMap.volcanicEmber => const Color(0xFF1F0910),
+      };
+
+  double get baseStarIntensity => switch (this) {
+        GameMap.skyPastel => 0.22,
+        GameMap.sunsetCanyon => 0.45,
+        GameMap.emeraldForest => 0.14,
+        GameMap.midnightAurora => 1.0,
+        GameMap.volcanicEmber => 0.65,
+      };
+}
+
+
 class GameColors {
   // Daytime Pastel Sky & Hills
   static const Color skyTop = Color(0xFF56C8FA);

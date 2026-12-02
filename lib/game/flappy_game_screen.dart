@@ -37,6 +37,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   BirdSkin get _birdSkin => _selectedSkin ?? BirdSkin.skyCap;
   set _birdSkin(BirdSkin value) => _selectedSkin = value;
 
+  GameMap? _selectedMapVal;
+  GameMap get _selectedMap => _selectedMapVal ?? GameMap.skyPastel;
+  set _selectedMap(GameMap value) => _selectedMapVal = value;
+
   Size _viewport = const Size(800, 600);
   double _birdY = 240.0;
   double _birdVelocity = 0.0;
@@ -60,6 +64,17 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   int _score = 0;
   int _bestScore = 0;
+  int _totalHeartsCollected = 0;
+
+  int get _playerLevel =>
+      HeartProgression.levelFromTotalHearts(_totalHeartsCollected);
+
+  double _levelBannerTimer = 0.0;
+  int _bannerLevel = 1;
+  GameMap? _bannerUnlockedMap;
+  GameMap? _runUnlockedMap;
+  String? _lockedMapHint;
+  double _lockedMapHintTimer = 0.0;
 
   int? _heartsRemainingVal;
   int get _heartsRemaining => _heartsRemainingVal ?? 1;
@@ -108,6 +123,17 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _bestScore = _sfx.loadBestScore();
+    _totalHeartsCollected = _sfx.loadTotalHearts();
+    final String? savedMapName = _sfx.loadSelectedMap();
+    if (savedMapName != null) {
+      for (final GameMap m in GameMap.values) {
+        if (m.name == savedMapName &&
+            HeartProgression.isMapUnlocked(m, _playerLevel)) {
+          _selectedMap = m;
+          break;
+        }
+      }
+    }
     _sfx.init();
     _cloudsList = _createDefaultClouds();
     _ticker = createTicker(_onTick)..start();
@@ -189,6 +215,17 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
     if (_scorePop > 0) {
       _scorePop = math.max(0.0, _scorePop - dt * 4.5);
+    }
+
+    if (_levelBannerTimer > 0) {
+      _levelBannerTimer = math.max(0.0, _levelBannerTimer - dt);
+    }
+
+    if (_lockedMapHintTimer > 0) {
+      _lockedMapHintTimer = math.max(0.0, _lockedMapHintTimer - dt);
+      if (_lockedMapHintTimer == 0) {
+        _lockedMapHint = null;
+      }
     }
 
     if (_flashAlpha > 0) {
@@ -458,8 +495,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   void _collectHeart(HeartPickup heart, double hy) {
     heart.collected = true;
+    final int previousLevel = _playerLevel;
     _heartsCollected += 1;
-    _sfx.play(GameSfx.heart);
+    _totalHeartsCollected += 1;
+    _sfx.saveTotalHearts(_totalHeartsCollected);
+    final int newLevel = _playerLevel;
 
     if (_heartsRemaining < GamePhysics.maxHearts) {
       _heartsRemaining += 1;
@@ -485,6 +525,51 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           maxLife: 0.95,
         ),
       );
+    }
+
+    if (newLevel > previousLevel) {
+      final GameMap? unlockedMap =
+          HeartProgression.mapUnlockedAtLevel(newLevel);
+      _bannerLevel = newLevel;
+      _bannerUnlockedMap = unlockedMap;
+      if (unlockedMap != null) {
+        _runUnlockedMap = unlockedMap;
+      }
+      _levelBannerTimer = 3.2;
+      _flashAlpha = math.max(_flashAlpha, 0.35);
+      _sfx.play(GameSfx.milestone);
+      _feedbacks.add(
+        FloatingFeedback(
+          x: _birdX,
+          y: _birdY - 38,
+          text: unlockedMap != null
+              ? 'LV $newLevel · ${unlockedMap.label} UNLOCKED!'
+              : 'LEVEL UP! LV $newLevel',
+          color: GameColors.accentGold,
+          life: 1.5,
+          maxLife: 1.5,
+        ),
+      );
+      for (int i = 0; i < 18; i++) {
+        final double a = (math.pi * 2 / 18) * i;
+        final double spd = 95 + _rng.nextDouble() * 115;
+        _particles.add(
+          FlapParticle(
+            x: _birdX,
+            y: _birdY,
+            vx: math.cos(a) * spd,
+            vy: math.sin(a) * spd - 45,
+            size: 6 + _rng.nextDouble() * 3.5,
+            life: 0.65,
+            maxLife: 0.65,
+            color: i % 3 == 0
+                ? GameColors.accentGold
+                : (i % 3 == 1 ? GameColors.heartBright : Colors.white),
+          ),
+        );
+      }
+    } else {
+      _sfx.play(GameSfx.heart);
     }
 
     for (int i = 0; i < 12; i++) {
@@ -731,6 +816,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _pipesSpawnedCount = 0;
         _invulnTimer = 0.0;
         _isNewBest = false;
+        _runUnlockedMap = null;
+        _levelBannerTimer = 0.0;
+        _lockedMapHint = null;
+        _lockedMapHintTimer = 0.0;
         _pipes.clear();
         _hearts.clear();
         _feedbacks.clear();
@@ -809,6 +898,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _hatBounce = 0.0;
       _scorePop = 0.0;
       _isNewBest = false;
+      _runUnlockedMap = null;
+      _levelBannerTimer = 0.0;
+      _lockedMapHint = null;
+      _lockedMapHintTimer = 0.0;
       _pipes.clear();
       _hearts.clear();
       _particles.clear();
@@ -884,7 +977,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: GameColors.skyTop,
+      backgroundColor: _selectedMap.skyBaseColors.first,
       body: Focus(
         focusNode: _focusNode,
         autofocus: true,
@@ -921,6 +1014,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       feedbacks: _feedbacks,
                       flashAlpha: _flashAlpha,
                       shakeOffset: _shakeOffset,
+                      gameMap: _selectedMap,
                       bokehAlpha: _bokehAlpha,
                       sessionDuration: _elapsedTime,
                     ),
@@ -957,11 +1051,30 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: GameColors.brandNavy,
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: Text(
+                                  'LV $_playerLevel',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
                               Text(
-                                _mode.label,
+                                '${_mode.label} · ${_selectedMap.label}',
                                 style: const TextStyle(
                                   color: GameColors.brandNavy,
-                                  fontSize: 13,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -1010,6 +1123,62 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                   ),
                                 ),
                               ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                if ((_phase == GamePhase.playing ||
+                        _phase == GamePhase.dying ||
+                        _phase == GamePhase.paused) &&
+                    _levelBannerTimer > 0)
+                  Positioned(
+                    top: 88,
+                    left: 16,
+                    right: 16,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: GameColors.brandNavy.withValues(alpha: 0.94),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: GameColors.accentGold,
+                              width: 2,
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x400F2744),
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.auto_awesome_rounded,
+                                color: GameColors.accentGold,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _bannerUnlockedMap != null
+                                    ? 'LEVEL $_bannerLevel! Unlocked ${_bannerUnlockedMap!.label}!'
+                                    : 'LEVEL UP! Reached Lv $_bannerLevel',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.4,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -1148,8 +1317,13 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         ],
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    _LevelProgressBadge(
+                      level: _playerLevel,
+                      totalHearts: _totalHeartsCollected,
+                    ),
                     if (_bestScore > 0) ...[
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 4),
                       Text(
                         'All-Time Best · $_bestScore',
                         style: const TextStyle(
@@ -1166,7 +1340,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           ),
 
           Positioned(
-            bottom: GamePhysics.groundHeight + 12,
+            bottom: GamePhysics.groundHeight + 10,
             left: 16,
             right: 16,
             child: Column(
@@ -1188,7 +1362,61 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     _focusNode.requestFocus();
                   },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
+                _MapSelector(
+                  selected: _selectedMap,
+                  playerLevel: _playerLevel,
+                  onSelected: (GameMap map) {
+                    if (!HeartProgression.isMapUnlocked(map, _playerLevel)) {
+                      final int need = math.max(
+                        1,
+                        HeartProgression.totalHeartsForLevel(map.unlockLevel) -
+                            _totalHeartsCollected,
+                      );
+                      _sfx.play(GameSfx.swoosh);
+                      setState(() {
+                        _lockedMapHint =
+                            'Collect $need more ♥ to reach Lv ${map.unlockLevel} & unlock ${map.label}';
+                        _lockedMapHintTimer = 2.8;
+                      });
+                      _focusNode.requestFocus();
+                      return;
+                    }
+                    _sfx.play(GameSfx.swoosh);
+                    _sfx.saveSelectedMap(map.name);
+                    setState(() {
+                      _selectedMap = map;
+                      _lockedMapHint = null;
+                      _lockedMapHintTimer = 0.0;
+                    });
+                    _focusNode.requestFocus();
+                  },
+                ),
+                if (_lockedMapHint != null) ...[
+                  const SizedBox(height: 5),
+                  IgnorePointer(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: GameColors.brandNavy.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        _lockedMapHint!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 6),
                 _ModeSelector(
                   selected: _mode,
                   onSelected: (GameMode mode) {
@@ -1199,24 +1427,24 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     _focusNode.requestFocus();
                   },
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 IgnorePointer(
                   child: Text(
                     _mode.subtitle,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: GameColors.brandNavy,
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 IgnorePointer(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 22,
-                      vertical: 10,
+                      vertical: 9,
                     ),
                     decoration: BoxDecoration(
                       color: GameColors.brandNavy,
@@ -1434,7 +1662,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           if (_mode.heartsEnabled) ...[
                             const SizedBox(height: 4),
                             Text(
-                              'Hearts Collected · $_heartsCollected',
+                              'Hearts Collected · +$_heartsCollected',
                               style: const TextStyle(
                                 color: GameColors.heartRed,
                                 fontSize: 12,
@@ -1447,7 +1675,78 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
+                _LevelProgressBadge(
+                  level: _playerLevel,
+                  totalHearts: _totalHeartsCollected,
+                  fullWidth: true,
+                ),
+                if (_runUnlockedMap != null) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: GameColors.accentGold,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.lock_open_rounded,
+                          color: Color(0xFFB45309),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'New Map Unlocked: ${_runUnlockedMap!.label}!',
+                            style: const TextStyle(
+                              color: Color(0xFF92400E),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            final GameMap unlocked = _runUnlockedMap!;
+                            _sfx.saveSelectedMap(unlocked.name);
+                            setState(() {
+                              _selectedMap = unlocked;
+                            });
+                            _startNewRunImmediately();
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: GameColors.brandNavy,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: const Text(
+                            'Play Map',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
@@ -1909,3 +2208,235 @@ class _MedalBadge extends StatelessWidget {
     );
   }
 }
+
+class _LevelProgressBadge extends StatelessWidget {
+  const _LevelProgressBadge({
+    required this.level,
+    required this.totalHearts,
+    this.fullWidth = false,
+  });
+
+  final int level;
+  final int totalHearts;
+  final bool fullWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final int intoLevel = HeartProgression.heartsIntoCurrentLevel(totalHearts);
+    final int span = HeartProgression.heartsSpanForCurrentLevel(totalHearts);
+    final double progress = HeartProgression.progressInCurrentLevel(totalHearts);
+    final GameMap? nextMap = HeartProgression.nextLockedMap(level);
+
+    return Container(
+      width: fullWidth ? double.infinity : null,
+      constraints: fullWidth ? null : const BoxConstraints(maxWidth: 340),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: GameColors.panelBorder.withValues(alpha: 0.18),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1E0F2744),
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: fullWidth ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: GameColors.brandNavy,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'LV $level',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  const Icon(
+                    Icons.favorite_rounded,
+                    color: GameColors.heartRed,
+                    size: 14,
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    '$totalHearts ♥',
+                    style: const TextStyle(
+                      color: GameColors.brandNavy,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  nextMap != null
+                      ? '$intoLevel/$span ♥ · ${nextMap.label} (Lv ${nextMap.unlockLevel})'
+                      : '$intoLevel/$span ♥ · All Maps Unlocked',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    color: Color(0xFF475569),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFE2E8F0),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                GameColors.heartRed,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MapSelector extends StatelessWidget {
+  const _MapSelector({
+    required this.selected,
+    required this.playerLevel,
+    required this.onSelected,
+  });
+
+  final GameMap selected;
+  final int playerLevel;
+  final ValueChanged<GameMap> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(
+          color: GameColors.panelBorder.withValues(alpha: 0.18),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x220F2744),
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
+        children: GameMap.values.map((GameMap map) {
+          final bool unlocked =
+              HeartProgression.isMapUnlocked(map, playerLevel);
+          final bool active = unlocked && map == selected;
+          return Material(
+            color: active
+                ? GameColors.brandNavy
+                : (unlocked
+                    ? Colors.transparent
+                    : const Color(0xFFF1F5F9)),
+            borderRadius: BorderRadius.circular(9),
+            child: InkWell(
+              onTap: () => onSelected(map),
+              borderRadius: BorderRadius.circular(9),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 36),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 14,
+                      height: 14,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            map.swatchPrimary,
+                            map.swatchSecondary,
+                          ],
+                        ),
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      map.label,
+                      style: TextStyle(
+                        color: active
+                            ? Colors.white
+                            : (unlocked
+                                ? GameColors.brandNavy
+                                : const Color(0xFF64748B)),
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (!unlocked) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.lock_rounded,
+                        size: 12,
+                        color: Color(0xFF64748B),
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        'Lv${map.unlockLevel}',
+                        style: const TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
