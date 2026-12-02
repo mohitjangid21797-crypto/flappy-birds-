@@ -395,6 +395,20 @@
           window.localStorage.setItem('flappy_difficulty', String(difficulty));
         } catch (e) {}
       };
+
+      window.flappyGetDailyStorage = function () {
+        try {
+          return window.localStorage.getItem('flappy_daily_leaderboard_v1') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetDailyStorage = function (json) {
+        try {
+          window.localStorage.setItem('flappy_daily_leaderboard_v1', String(json));
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

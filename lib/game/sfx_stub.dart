@@ -26,3 +26,7 @@ String? readWebDifficulty() => null;
 
 void writeWebDifficulty(String difficulty) {}
 
+String? readWebDailyStorage() => null;
+
+void writeWebDailyStorage(String json) {}
+

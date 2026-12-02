@@ -1,6 +1,6 @@
 export type GamePhase = 'ready' | 'playing' | 'paused' | 'dying' | 'gameOver';
 
-export type GameMode = 'heartRun' | 'classic' | 'speedUp';
+export type GameMode = 'heartRun' | 'classic' | 'speedUp' | 'dailyChallenge';
 
 export type DifficultyLevel = 'easy' | 'normal' | 'hard';
 
@@ -65,7 +65,7 @@ export const BASE_GAME_MODES: Record<GameMode, ModeConfig> = {
   heartRun: {
     id: 'heartRun',
     label: 'Heart Run',
-    subtitle: '3D moving gates & collectible hearts for extra shield lives',
+    subtitle: '3D moving gates & collectible hearts (Max ♥♥♥ every 10 pts)',
     pipeSpeed: 215,
     pipeGap: 156,
     pipeSpacing: 268,
@@ -85,12 +85,22 @@ export const BASE_GAME_MODES: Record<GameMode, ModeConfig> = {
   speedUp: {
     id: 'speedUp',
     label: 'Speed Up',
-    subtitle: 'Speed ramps up with every point + collectible shield hearts',
+    subtitle: 'Speed ramps up every point + shield hearts (Max ♥♥♥ every 10 pts)',
     pipeSpeed: 210,
     pipeGap: 152,
     pipeSpacing: 262,
     heartsEnabled: true,
     accelerates: true,
+  },
+  dailyChallenge: {
+    id: 'dailyChallenge',
+    label: 'Daily Challenge',
+    subtitle: 'Fixed 24h seeded layout — compare your daily scores',
+    pipeSpeed: 220,
+    pipeGap: 148,
+    pipeSpacing: 256,
+    heartsEnabled: true,
+    accelerates: false,
   },
 };
 
@@ -98,6 +108,7 @@ export const GAME_MODES: Record<GameMode, ModeConfig> = {
   heartRun: { ...BASE_GAME_MODES.heartRun },
   classic: { ...BASE_GAME_MODES.classic },
   speedUp: { ...BASE_GAME_MODES.speedUp },
+  dailyChallenge: { ...BASE_GAME_MODES.dailyChallenge },
 };
 
 export function getModeConfig(
@@ -105,6 +116,9 @@ export function getModeConfig(
   difficulty: DifficultyLevel
 ): ModeConfig {
   const base = BASE_GAME_MODES[mode];
+  if (mode === 'dailyChallenge') {
+    return { ...base };
+  }
   const diff = DIFFICULTIES[difficulty];
   return {
     ...base,
@@ -116,6 +130,11 @@ export function getModeConfig(
 export function applyDifficultyToGameModes(difficulty: DifficultyLevel): void {
   const diff = DIFFICULTIES[difficulty];
   for (const modeKey of Object.keys(BASE_GAME_MODES) as GameMode[]) {
+    if (modeKey === 'dailyChallenge') {
+      GAME_MODES[modeKey].pipeSpeed = BASE_GAME_MODES[modeKey].pipeSpeed;
+      GAME_MODES[modeKey].pipeGap = BASE_GAME_MODES[modeKey].pipeGap;
+      continue;
+    }
     GAME_MODES[modeKey].pipeSpeed =
       BASE_GAME_MODES[modeKey].pipeSpeed + diff.speedDelta;
     GAME_MODES[modeKey].pipeGap =
@@ -175,6 +194,7 @@ export const PHYSICS = {
   obstacle3dDepth: 12,
   skyDroneHitRadius: 24,
   maxHearts: 3,
+  maxHeartsMilestoneScore: 10,
 };
 
 export interface PipePair {

@@ -4,6 +4,16 @@ import {
   PWAInstallButton,
 } from './components/PWAInstallButton';
 import {
+  buildDailyLeaderboard,
+  createSeededRng,
+  DailyChallengeStorage,
+  getCountdownToReset,
+  getDailyCourseProfile,
+  getDailyDateKey,
+  loadDailyStorage,
+  recordDailyRun,
+} from './game/daily';
+import {
   loadBestScore,
   loadDifficulty,
   loadSelectedMap,
@@ -119,9 +129,13 @@ interface UiSnapshot {
   levelBannerTimer: number;
   bannerLevel: number;
   bannerUnlockedMap: GameMap | null;
+  maxHeartsBannerTimer: number;
+  bannerMilestoneScore: number;
   runUnlockedMap: GameMap | null;
   lockedMapHint: string | null;
   isNewBest: boolean;
+  isNewDailyBest: boolean;
+  dailyStorage: DailyChallengeStorage;
   muted: boolean;
   speedMultiplier: number;
   scorePop: number;
@@ -132,6 +146,10 @@ export function App() {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [mutePopping, setMutePopping] = useState(false);
+  const [showDailyBoard, setShowDailyBoard] = useState(false);
+  const [dailyCountdown, setDailyCountdown] = useState(() =>
+    getCountdownToReset()
+  );
   const mutePopTimerRef = useRef<number | null>(null);
 
   const initialTotalHearts = useRef<number>(loadTotalHearts());
@@ -139,6 +157,10 @@ export function App() {
     getInitialSelectedMap(initialTotalHearts.current)
   );
   const initialDifficulty = useRef<DifficultyLevel>(getInitialDifficulty());
+  const initialDailyDateKey = useRef<string>(getDailyDateKey());
+  const initialDailyStorage = useRef<DailyChallengeStorage>(
+    loadDailyStorage(initialDailyDateKey.current)
+  );
 
   const [ui, setUi] = useState<UiSnapshot>(() => ({
     phase: 'ready',
@@ -155,9 +177,13 @@ export function App() {
     levelBannerTimer: 0,
     bannerLevel: 1,
     bannerUnlockedMap: null,
+    maxHeartsBannerTimer: 0,
+    bannerMilestoneScore: 0,
     runUnlockedMap: null,
     lockedMapHint: null,
     isNewBest: false,
+    isNewDailyBest: false,
+    dailyStorage: initialDailyStorage.current,
     muted: false,
     speedMultiplier: 1,
     scorePop: 0,
@@ -188,11 +214,19 @@ export function App() {
     levelBannerTimer: 0,
     bannerLevel: 1,
     bannerUnlockedMap: null as GameMap | null,
+    maxHeartsBannerTimer: 0,
+    bannerMilestoneScore: 0,
     runUnlockedMap: null as GameMap | null,
     lockedMapHint: null as string | null,
     lockedMapHintTimer: 0,
     pipesSpawnedCount: 0,
     isNewBest: false,
+    isNewDailyBest: false,
+    dailyDateKey: initialDailyDateKey.current,
+    dailyStorage: initialDailyStorage.current,
+    dailyRng: createSeededRng(
+      getDailyCourseProfile(initialDailyDateKey.current).seed
+    ),
     invulnTimer: 0,
     gameOverCooldown: 0,
     flashAlpha: 0,
@@ -217,9 +251,13 @@ export function App() {
   const syncUi = useCallback(() => {
     const s = stateRef.current;
     const cfg = GAME_MODES[s.mode];
+    const baseSpeed =
+      s.mode === 'dailyChallenge'
+        ? getDailyCourseProfile(s.dailyDateKey).pipeSpeed
+        : cfg.pipeSpeed;
     const currentSpeed = cfg.accelerates
-      ? cfg.pipeSpeed + Math.min(120, s.score * 4)
-      : cfg.pipeSpeed;
+      ? baseSpeed + Math.min(120, s.score * 4)
+      : baseSpeed;
     setUi({
       phase: s.phase,
       mode: s.mode,
@@ -235,14 +273,32 @@ export function App() {
       levelBannerTimer: s.levelBannerTimer,
       bannerLevel: s.bannerLevel,
       bannerUnlockedMap: s.bannerUnlockedMap,
+      maxHeartsBannerTimer: s.maxHeartsBannerTimer,
+      bannerMilestoneScore: s.bannerMilestoneScore,
       runUnlockedMap: s.runUnlockedMap,
       lockedMapHint: s.lockedMapHint,
       isNewBest: s.isNewBest,
+      isNewDailyBest: s.isNewDailyBest,
+      dailyStorage: s.dailyStorage,
       muted: soundEngine.muted,
-      speedMultiplier: currentSpeed / cfg.pipeSpeed,
+      speedMultiplier: currentSpeed / baseSpeed,
       scorePop: s.scorePop,
     });
   }, []);
+
+  useEffect(() => {
+    if (!showDailyBoard && ui.mode !== 'dailyChallenge') return;
+    const id = window.setInterval(() => {
+      const todayKey = getDailyDateKey();
+      if (stateRef.current.dailyDateKey !== todayKey) {
+        stateRef.current.dailyDateKey = todayKey;
+        stateRef.current.dailyStorage = loadDailyStorage(todayKey);
+        syncUi();
+      }
+      setDailyCountdown(getCountdownToReset());
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [showDailyBoard, syncUi, ui.mode]);
 
   const getGroundTop = (h: number) => Math.max(220, h - PHYSICS.groundHeight);
   const getBirdX = (w: number) => Math.max(84, Math.min(220, w * 0.26));
@@ -250,6 +306,11 @@ export function App() {
   const spawnPipe = useCallback((x: number) => {
     const s = stateRef.current;
     const cfg = GAME_MODES[s.mode];
+    const isDaily = s.mode === 'dailyChallenge';
+    const dailyProfile = isDaily
+      ? getDailyCourseProfile(s.dailyDateKey)
+      : null;
+    const rand = isDaily ? s.dailyRng : Math.random;
     const groundTop = getGroundTop(s.height);
 
     s.pipesSpawnedCount += 1;
@@ -263,7 +324,9 @@ export function App() {
         'beaconTower',
         'emeraldCylinder',
       ];
-      kind = rotation[(s.pipesSpawnedCount - 2) % rotation.length];
+      kind = isDaily
+        ? rotation[Math.floor(rand() * rotation.length)]
+        : rotation[(s.pipesSpawnedCount - 2) % rotation.length];
     }
 
     const hoverAmplitude =
@@ -278,7 +341,8 @@ export function App() {
       kind === 'crystalSpire' ? 1.9 : kind === 'skyDrone' ? 2.0 : 2.2;
     const gapPulseAmplitude = kind === 'teslaCoil' ? 18 : 0;
     const gapPulseSpeed = kind === 'teslaCoil' ? 2.6 : 0;
-    const gap = kind === 'teslaCoil' ? cfg.pipeGap + 18 : cfg.pipeGap;
+    const baseGap = dailyProfile ? dailyProfile.pipeGap : cfg.pipeGap;
+    const gap = kind === 'teslaCoil' ? baseGap + 18 : baseGap;
     const margin =
       kind === 'skyDrone'
         ? Math.min(120, groundTop * 0.28)
@@ -288,16 +352,16 @@ export function App() {
 
     let gapY: number;
     if (s.lastGapY === null) {
-      gapY = minY + Math.random() * (maxY - minY);
+      gapY = minY + rand() * (maxY - minY);
     } else {
       const maxDelta = 155;
       const lo = Math.max(minY, s.lastGapY - maxDelta);
       const hi = Math.min(maxY, s.lastGapY + maxDelta);
-      gapY = lo + Math.random() * Math.max(1, hi - lo);
+      gapY = lo + rand() * Math.max(1, hi - lo);
     }
     s.lastGapY = gapY;
 
-    const phase = Math.random() * Math.PI * 2;
+    const phase = rand() * Math.PI * 2;
     s.pipes.push({
       x,
       baseGapCenterY: gapY,
@@ -325,7 +389,7 @@ export function App() {
       s.hearts.push({
         x: x + PHYSICS.pipeWidth / 2,
         baseY: heartY,
-        phase: Math.random() * Math.PI * 2,
+        phase: rand() * Math.PI * 2,
         collected: false,
       });
     }
@@ -335,6 +399,11 @@ export function App() {
     const s = stateRef.current;
     const cfg = GAME_MODES[s.mode];
     const groundTop = getGroundTop(s.height);
+    const todayKey = getDailyDateKey();
+    if (s.dailyDateKey !== todayKey) {
+      s.dailyDateKey = todayKey;
+      s.dailyStorage = loadDailyStorage(todayKey);
+    }
     soundEngine.stopBgm();
     soundEngine.play('swoosh');
 
@@ -348,8 +417,11 @@ export function App() {
     s.hatBounce = 0;
     s.scorePop = 0;
     s.isNewBest = false;
+    s.isNewDailyBest = false;
     s.runUnlockedMap = null;
     s.levelBannerTimer = 0;
+    s.maxHeartsBannerTimer = 0;
+    s.bannerMilestoneScore = 0;
     s.lockedMapHint = null;
     s.lockedMapHintTimer = 0;
     s.pipes = [];
@@ -365,11 +437,13 @@ export function App() {
     s.bokehAlpha = 0;
     s.flashAlpha = 0;
     s.shakeTimer = 0;
+    setShowDailyBoard(false);
     syncUi();
   }, [syncUi]);
 
   const flap = useCallback(() => {
     const s = stateRef.current;
+    if (showDailyBoard) return;
     if (s.phase === 'paused' || s.phase === 'dying') return;
 
     if (s.phase === 'gameOver') {
@@ -383,6 +457,14 @@ export function App() {
     const cfg = GAME_MODES[s.mode];
 
     if (s.phase === 'ready') {
+      const todayKey = getDailyDateKey();
+      if (s.dailyDateKey !== todayKey) {
+        s.dailyDateKey = todayKey;
+        s.dailyStorage = loadDailyStorage(todayKey);
+      }
+      if (s.mode === 'dailyChallenge') {
+        s.dailyRng = createSeededRng(getDailyCourseProfile(todayKey).seed);
+      }
       s.phase = 'playing';
       s.score = 0;
       s.heartsCollected = 0;
@@ -390,8 +472,11 @@ export function App() {
       s.pipesSpawnedCount = 0;
       s.invulnTimer = 0;
       s.isNewBest = false;
+      s.isNewDailyBest = false;
       s.runUnlockedMap = null;
       s.levelBannerTimer = 0;
+      s.maxHeartsBannerTimer = 0;
+      s.bannerMilestoneScore = 0;
       s.lockedMapHint = null;
       s.lockedMapHintTimer = 0;
       s.pipes = [];
@@ -454,7 +539,7 @@ export function App() {
 
     soundEngine.play('flap');
     syncUi();
-  }, [spawnPipe, startNewRunImmediately, syncUi]);
+  }, [showDailyBoard, spawnPipe, startNewRunImmediately, syncUi]);
 
   const togglePause = useCallback(() => {
     const s = stateRef.current;
@@ -561,18 +646,71 @@ export function App() {
       const s = stateRef.current;
       s.phase = 'gameOver';
       s.gameOverCooldown = 0.35;
+      if (s.mode === 'dailyChallenge') {
+        const todayKey = getDailyDateKey();
+        const { storage, isNewDailyBest } = recordDailyRun(
+          {
+            score: s.score,
+            heartsCollected: s.heartsCollected,
+            skin: s.skin,
+          },
+          todayKey
+        );
+        s.dailyDateKey = todayKey;
+        s.dailyStorage = storage;
+        s.isNewDailyBest = isNewDailyBest;
+      }
       soundEngine.stopBgm();
       syncUi();
     };
 
     const incrementScore = (points: number) => {
       const s = stateRef.current;
+      const cfg = GAME_MODES[s.mode];
+      const prevScore = s.score;
       s.score += points;
       s.scorePop = 1;
       if (s.score > s.bestScore) {
         s.bestScore = s.score;
         s.isNewBest = true;
         saveBestScore(s.bestScore);
+      }
+
+      const milestoneStep = PHYSICS.maxHeartsMilestoneScore;
+      const prevTier = Math.floor(prevScore / milestoneStep);
+      const newTier = Math.floor(s.score / milestoneStep);
+      if (cfg.heartsEnabled && newTier > prevTier && s.score >= milestoneStep) {
+        const birdX = getBirdX(s.width);
+        s.heartsRemaining = PHYSICS.maxHearts;
+        s.bannerMilestoneScore = newTier * milestoneStep;
+        s.maxHeartsBannerTimer = 2.8;
+        s.flashAlpha = Math.max(s.flashAlpha, 0.35);
+        s.feedbacks.push({
+          x: birdX,
+          y: s.birdY - 34,
+          text: 'MAX HEARTS! ♥♥♥',
+          color: '#E5253A',
+          life: 1.4,
+          maxLife: 1.4,
+        });
+        for (let i = 0; i < 14; i++) {
+          const a = ((Math.PI * 2) / 14) * i;
+          const spd = 85 + Math.random() * 105;
+          s.particles.push({
+            x: birdX,
+            y: s.birdY,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd - 35,
+            size: 5.5 + Math.random() * 3,
+            life: 0.6,
+            maxLife: 0.6,
+            color:
+              i % 3 === 0 ? '#E5253A' : i % 3 === 1 ? '#F59E0B' : '#FFFFFF',
+          });
+        }
+        if (s.score % milestoneStep !== 0) {
+          soundEngine.play('heart');
+        }
       }
     };
 
@@ -665,8 +803,12 @@ export function App() {
       const cfg = GAME_MODES[s.mode];
       const groundTop = getGroundTop(s.height);
       const birdX = getBirdX(s.width);
-      const baseSpeed = cfg.pipeSpeed;
-      const spacing = cfg.pipeSpacing;
+      const dailyProfile =
+        s.mode === 'dailyChallenge'
+          ? getDailyCourseProfile(s.dailyDateKey)
+          : null;
+      const baseSpeed = dailyProfile ? dailyProfile.pipeSpeed : cfg.pipeSpeed;
+      const spacing = dailyProfile ? dailyProfile.pipeSpacing : cfg.pipeSpacing;
 
       if (s.phase !== 'paused') {
         s.elapsedTime += dt;
@@ -683,6 +825,10 @@ export function App() {
         if (s.levelBannerTimer > 0) {
           s.levelBannerTimer = Math.max(0, s.levelBannerTimer - dt);
           if (s.levelBannerTimer === 0) syncUi();
+        }
+        if (s.maxHeartsBannerTimer > 0) {
+          s.maxHeartsBannerTimer = Math.max(0, s.maxHeartsBannerTimer - dt);
+          if (s.maxHeartsBannerTimer === 0) syncUi();
         }
         if (s.lockedMapHintTimer > 0) {
           s.lockedMapHintTimer = Math.max(0, s.lockedMapHintTimer - dt);
@@ -1204,7 +1350,19 @@ export function App() {
     return () => cancelAnimationFrame(rafId);
   }, [spawnPipe, syncUi]);
 
-  const activeModeCfg = getModeConfig(ui.mode, ui.difficulty);
+  const baseModeCfg = getModeConfig(ui.mode, ui.difficulty);
+  const dailyCourse = getDailyCourseProfile(ui.dailyStorage.dateKey);
+  const activeModeCfg =
+    ui.mode === 'dailyChallenge'
+      ? {
+          ...baseModeCfg,
+          pipeSpeed: dailyCourse.pipeSpeed,
+          pipeGap: dailyCourse.pipeGap,
+          pipeSpacing: dailyCourse.pipeSpacing,
+        }
+      : baseModeCfg;
+  const dailyLeaderboard = buildDailyLeaderboard(ui.dailyStorage);
+  const playerBestDailyRow = dailyLeaderboard.find((r) => r.isPlayerBest);
   const activeDifficultyCfg = DIFFICULTIES[ui.difficulty];
   const activeMapCfg = GAME_MAPS[ui.gameMap];
   const medal = getMedalFromScore(ui.score);
@@ -1239,7 +1397,9 @@ export function App() {
             LV {ui.playerLevel}
           </span>
           <span className="text-[12.5px] font-extrabold text-[#15325B]">
-            {activeModeCfg.label} · {activeDifficultyCfg.label} · {activeMapCfg.label}
+            {ui.mode === 'dailyChallenge'
+              ? `${activeModeCfg.label} · ${dailyCourse.title} · ${activeMapCfg.label}`
+              : `${activeModeCfg.label} · ${activeDifficultyCfg.label} · ${activeMapCfg.label}`}
           </span>
           {activeModeCfg.accelerates && (
             <span className="text-xs font-black text-[#0EA5E9] tabular-nums">
@@ -1273,20 +1433,30 @@ export function App() {
         </div>
       )}
 
-      {/* Live Level-Up / Map Unlock Toast Banner */}
+      {/* Live Level-Up / Max Hearts Toast Banner */}
       {(ui.phase === 'playing' ||
         ui.phase === 'dying' ||
         ui.phase === 'paused') &&
-        ui.levelBannerTimer > 0 && (
-          <div className="pointer-events-none absolute top-[88px] inset-x-4 flex justify-center">
-            <div className="px-4 py-2 rounded-2xl bg-[#15325B]/95 border-2 border-[#F59E0B] shadow-[0_4px_0_rgba(15,39,68,0.28)] flex items-center gap-2 text-white text-xs sm:text-[13px] font-black tracking-wide">
-              <span className="text-[#F59E0B]">★</span>
-              <span>
-                {ui.bannerUnlockedMap
-                  ? `LEVEL ${ui.bannerLevel}! Unlocked ${GAME_MAPS[ui.bannerUnlockedMap].label}!`
-                  : `LEVEL UP! Reached Lv ${ui.bannerLevel}`}
-              </span>
-            </div>
+        (ui.levelBannerTimer > 0 || ui.maxHeartsBannerTimer > 0) && (
+          <div className="pointer-events-none absolute top-[88px] inset-x-4 flex flex-col items-center gap-1.5">
+            {ui.levelBannerTimer > 0 && (
+              <div className="px-4 py-2 rounded-2xl bg-[#15325B]/95 border-2 border-[#F59E0B] shadow-[0_4px_0_rgba(15,39,68,0.28)] flex items-center gap-2 text-white text-xs sm:text-[13px] font-black tracking-wide">
+                <span className="text-[#F59E0B]">★</span>
+                <span>
+                  {ui.bannerUnlockedMap
+                    ? `LEVEL ${ui.bannerLevel}! Unlocked ${GAME_MAPS[ui.bannerUnlockedMap].label}!`
+                    : `LEVEL UP! Reached Lv ${ui.bannerLevel}`}
+                </span>
+              </div>
+            )}
+            {ui.maxHeartsBannerTimer > 0 && (
+              <div className="px-4 py-1.5 rounded-2xl bg-[#E5253A]/95 border-2 border-white shadow-[0_4px_0_rgba(15,39,68,0.24)] flex items-center gap-2 text-white text-xs sm:text-[13px] font-black tracking-wide">
+                <span>♥♥♥</span>
+                <span>
+                  {ui.bannerMilestoneScore} PTS MILESTONE · MAX HEARTS RESTORED!
+                </span>
+              </div>
+            )}
           </div>
         )}
 
@@ -1520,7 +1690,9 @@ export function App() {
                       }}
                       className={`px-3 py-2 min-h-10 rounded-lg text-[12.5px] font-extrabold transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#0EA5E9] text-white'
+                          ? modeKey === 'dailyChallenge'
+                            ? 'bg-[#F59E0B] text-white'
+                            : 'bg-[#0EA5E9] text-white'
                           : 'text-[#15325B] hover:bg-[#0EA5E9]/10'
                       }`}
                     >
@@ -1530,45 +1702,65 @@ export function App() {
                 })}
               </div>
 
-              <div
-                aria-label="Difficulty"
-                className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]"
-              >
-                {DIFFICULTY_ORDER.map((diffKey) => {
-                  const diffCfg = DIFFICULTIES[diffKey];
-                  const active = ui.difficulty === diffKey;
-                  return (
-                    <button
-                      key={diffKey}
-                      type="button"
-                      onClick={() => {
-                        soundEngine.play('swoosh');
-                        saveDifficulty(diffKey);
-                        applyDifficultyToGameModes(diffKey);
-                        stateRef.current.difficulty = diffKey;
-                        syncUi();
-                      }}
-                      style={
-                        active
-                          ? { backgroundColor: diffCfg.accentColor }
-                          : undefined
-                      }
-                      className={`px-2.5 py-2 min-h-10 rounded-lg text-[12px] font-extrabold transition-colors cursor-pointer ${
-                        active
-                          ? 'text-white'
-                          : 'text-[#15325B] hover:bg-[#15325B]/5'
-                      }`}
-                    >
-                      {diffCfg.label}
-                    </button>
-                  );
-                })}
-              </div>
+              {ui.mode === 'dailyChallenge' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('swoosh');
+                    setDailyCountdown(getCountdownToReset());
+                    setShowDailyBoard(true);
+                  }}
+                  className="px-3.5 py-2 min-h-10 rounded-xl bg-[#15325B] text-white border border-[#1E3A5F]/20 shadow-[0_4px_0_#0A1B36] text-[12.5px] font-extrabold hover:bg-[#1E3A5F] active:translate-y-0.5 cursor-pointer flex items-center gap-1.5"
+                >
+                  <span>Daily Board</span>
+                  {ui.dailyStorage.bestScore > 0 && (
+                    <span className="px-1.5 py-0.5 rounded bg-[#F59E0B] text-[10px] font-black text-white">
+                      Best {ui.dailyStorage.bestScore}
+                    </span>
+                  )}
+                </button>
+              ) : (
+                <div
+                  aria-label="Difficulty"
+                  className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]"
+                >
+                  {DIFFICULTY_ORDER.map((diffKey) => {
+                    const diffCfg = DIFFICULTIES[diffKey];
+                    const active = ui.difficulty === diffKey;
+                    return (
+                      <button
+                        key={diffKey}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.play('swoosh');
+                          saveDifficulty(diffKey);
+                          applyDifficultyToGameModes(diffKey);
+                          stateRef.current.difficulty = diffKey;
+                          syncUi();
+                        }}
+                        style={
+                          active
+                            ? { backgroundColor: diffCfg.accentColor }
+                            : undefined
+                        }
+                        className={`px-2.5 py-2 min-h-10 rounded-lg text-[12px] font-extrabold transition-colors cursor-pointer ${
+                          active
+                            ? 'text-white'
+                            : 'text-[#15325B] hover:bg-[#15325B]/5'
+                        }`}
+                      >
+                        {diffCfg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <p className="pointer-events-none text-[11.5px] font-bold text-[#15325B] text-center">
-              {activeDifficultyCfg.label} ({Math.round(activeModeCfg.pipeSpeed)} px/s ·{' '}
-              {Math.round(activeModeCfg.pipeGap)}px gap) — {activeModeCfg.subtitle}
+              {ui.mode === 'dailyChallenge'
+                ? `${dailyCourse.title} (${Math.round(dailyCourse.pipeSpeed)} px/s · ${Math.round(dailyCourse.pipeGap)}px gap) · Seed #${dailyCourse.seed.toString(16).toUpperCase().slice(0, 6)} · Reset ${dailyCountdown}`
+                : `${activeDifficultyCfg.label} (${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap) — ${activeModeCfg.subtitle}`}
             </p>
 
             <div className="pointer-events-none px-5 py-2 rounded-xl bg-[#15325B] text-white text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
@@ -1619,10 +1811,11 @@ export function App() {
           </h2>
 
           <div className="w-[348px] max-w-full p-5 rounded-[20px] bg-[#FCFDFF] border-2 border-[#1E3A5F]/20 shadow-[0_7px_0_rgba(15,39,68,0.25),0_14px_24px_rgba(15,39,68,0.2)]">
-            <div className="flex items-center justify-between text-xs font-extrabold">
+            <div className="mt-4 flex items-center justify-between text-xs font-extrabold">
               <span className="text-[#0EA5E9]">
-                {activeModeCfg.label} · {activeDifficultyCfg.label} ·{' '}
-                {BIRD_SKINS[ui.skin].label}
+                {ui.mode === 'dailyChallenge'
+                  ? `${activeModeCfg.label} · ${dailyCourse.title} · ${BIRD_SKINS[ui.skin].label}`
+                  : `${activeModeCfg.label} · ${activeDifficultyCfg.label} · ${BIRD_SKINS[ui.skin].label}`}
               </span>
               <span className="text-[#64748B]">2130 Group</span>
             </div>
@@ -1684,6 +1877,39 @@ export function App() {
               </div>
             </div>
 
+            {ui.mode === 'dailyChallenge' && (
+              <div className="mt-3 px-3 py-2 rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/60 flex items-center justify-between gap-2">
+                <div className="text-left">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] font-black text-[#92400E]">
+                      {dailyCourse.title} ({dailyCourse.dateKey})
+                    </span>
+                    {ui.isNewDailyBest && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#F59E0B] text-white text-[9.5px] font-black">
+                        DAILY BEST
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-bold text-[#78350F]">
+                    Today&apos;s Best: {ui.dailyStorage.bestScore} · Rank #
+                    {playerBestDailyRow?.rank ?? '-'} · {ui.dailyStorage.attempts}{' '}
+                    runs
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('swoosh');
+                    setDailyCountdown(getCountdownToReset());
+                    setShowDailyBoard(true);
+                  }}
+                  className="px-2.5 py-1.5 rounded-lg bg-[#15325B] text-white text-[11px] font-extrabold cursor-pointer shrink-0"
+                >
+                  Daily Board
+                </button>
+              </div>
+            )}
+
             {/* Heart Level Progress Bar */}
             <div className="mt-4 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15">
               <div className="flex items-center justify-between text-[11px] font-extrabold text-[#15325B]">
@@ -1734,6 +1960,116 @@ export function App() {
                 className="flex-1 h-12 rounded-[14px] bg-[#E53E3E] text-white font-black text-base tracking-wide shadow-[0_4px_0_#B91C1C] active:translate-y-0.5 cursor-pointer"
               >
                 Play Again
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Daily Challenge Score Comparison Modal */}
+      {showDailyBoard && (
+        <div className="absolute inset-0 z-20 bg-[#15325B]/45 flex items-center justify-center p-4">
+          <div className="w-[380px] max-w-full max-h-[88vh] overflow-y-auto p-5 rounded-[20px] bg-[#FCFDFF] border-2 border-[#1E3A5F]/20 shadow-[0_7px_0_rgba(15,39,68,0.25),0_14px_24px_rgba(15,39,68,0.2)]">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-extrabold tracking-widest text-[#F59E0B] uppercase">
+                  Daily Challenge · {dailyCourse.dateKey}
+                </p>
+                <h2 className="text-xl font-black text-[#15325B]">
+                  {dailyCourse.title}
+                </h2>
+                <p className="text-[11px] font-bold text-[#64748B]">
+                  Seed #{dailyCourse.seed.toString(16).toUpperCase()} · Reset in{' '}
+                  {dailyCountdown}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDailyBoard(false)}
+                className="px-2.5 py-1.5 rounded-lg bg-[#F1F5F9] text-[#15325B] text-xs font-extrabold hover:bg-[#E2E8F0] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div className="p-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15">
+                <div className="text-[10px] font-extrabold text-[#64748B]">
+                  DAILY BEST
+                </div>
+                <div className="text-lg font-black text-[#15325B] tabular-nums">
+                  {ui.dailyStorage.bestScore}
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15">
+                <div className="text-[10px] font-extrabold text-[#64748B]">
+                  YOUR RANK
+                </div>
+                <div className="text-lg font-black text-[#0EA5E9] tabular-nums">
+                  {playerBestDailyRow ? `#${playerBestDailyRow.rank}` : '—'}
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15">
+                <div className="text-[10px] font-extrabold text-[#64748B]">
+                  ATTEMPTS
+                </div>
+                <div className="text-lg font-black text-[#15325B] tabular-nums">
+                  {ui.dailyStorage.attempts}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-3 space-y-1.5">
+              {dailyLeaderboard.map((row) => (
+                <div
+                  key={row.id}
+                  className={`flex items-center justify-between px-3 py-2 rounded-xl border ${
+                    row.isPlayerBest
+                      ? 'bg-[#FEF3C7] border-[#F59E0B]'
+                      : row.isPlayer
+                        ? 'bg-[#E0F2FE] border-[#0EA5E9]/50'
+                        : 'bg-[#F8FAFC] border-[#1E3A5F]/10'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
+                        row.rank === 1
+                          ? 'bg-[#F59E0B] text-white'
+                          : row.isPlayer
+                            ? 'bg-[#0EA5E9] text-white'
+                            : 'bg-[#E2E8F0] text-[#475569]'
+                      }`}
+                    >
+                      {row.rank}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-[#15325B] truncate">
+                        {row.name}
+                      </div>
+                      <div className="text-[10.5px] font-bold text-[#64748B] truncate">
+                        {row.subtitle}
+                        {row.skin ? ` · ${BIRD_SKINS[row.skin].label}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="text-base font-black text-[#15325B] tabular-nums ml-2">
+                    {row.score}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  stateRef.current.mode = 'dailyChallenge';
+                  startNewRunImmediately();
+                }}
+                className="flex-1 h-11 rounded-[12px] bg-[#0EA5E9] text-white font-black text-sm shadow-[0_3px_0_#0369A1] active:translate-y-0.5 cursor-pointer"
+              >
+                Play Today&apos;s Seed
               </button>
             </div>
           </div>

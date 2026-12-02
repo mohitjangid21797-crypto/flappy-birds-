@@ -39,6 +39,12 @@ external String? _jsGetDifficulty();
 @JS('flappySetDifficulty')
 external void _jsSetDifficulty(String difficulty);
 
+@JS('flappyGetDailyStorage')
+external String? _jsGetDailyStorage();
+
+@JS('flappySetDailyStorage')
+external void _jsSetDailyStorage(String json);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -126,6 +132,22 @@ String? readWebDifficulty() {
 void writeWebDifficulty(String difficulty) {
   try {
     _jsSetDifficulty(difficulty);
+  } catch (_) {}
+}
+
+String? readWebDailyStorage() {
+  try {
+    final String? val = _jsGetDailyStorage();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebDailyStorage(String json) {
+  try {
+    _jsSetDailyStorage(json);
   } catch (_) {}
 }
 

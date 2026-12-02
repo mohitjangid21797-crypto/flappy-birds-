@@ -196,5 +196,9 @@ class SoundController {
   String? loadDifficulty() => readWebDifficulty();
 
   void saveDifficulty(String difficulty) => writeWebDifficulty(difficulty);
+
+  String? loadDailyStorageJson() => readWebDailyStorage();
+
+  void saveDailyStorageJson(String json) => writeWebDailyStorage(json);
 }
 

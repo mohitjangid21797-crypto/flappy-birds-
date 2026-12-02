@@ -203,6 +203,41 @@ class DailyChallengeService {
     );
   }
 
+  static ({DailyChallengeStorage storage, bool isNewDailyBest}) recordRun({
+    required DailyChallengeStorage current,
+    required int score,
+    required int heartsCollected,
+    required BirdSkin skin,
+    String? dateKey,
+  }) {
+    final String key = dateKey ?? getDailyDateKey();
+    final DailyChallengeStorage base = current.dateKey == key
+        ? current
+        : DailyChallengeStorage.empty(key);
+    final int nowMs = DateTime.now().millisecondsSinceEpoch;
+    final DailyRunEntry newRun = DailyRunEntry(
+      id: '${nowMs}_${base.attempts + 1}',
+      score: score,
+      heartsCollected: heartsCollected,
+      skin: skin,
+      timestampMs: nowMs,
+    );
+    final List<DailyRunEntry> updatedRuns = [newRun, ...base.runs]
+      ..sort((a, b) {
+        final int byScore = b.score.compareTo(a.score);
+        if (byScore != 0) return byScore;
+        return b.timestampMs.compareTo(a.timestampMs);
+      });
+    final bool isNewDailyBest = score > base.bestScore;
+    final DailyChallengeStorage updated = DailyChallengeStorage(
+      dateKey: key,
+      bestScore: score > base.bestScore ? score : base.bestScore,
+      attempts: base.attempts + 1,
+      runs: updatedRuns.take(10).toList(),
+    );
+    return (storage: updated, isNewDailyBest: isNewDailyBest);
+  }
+
   static List<DailyLeaderboardRow> buildLeaderboard(
       DailyChallengeStorage storage) {
     final SeededRng rng = SeededRng(hashDateKey(storage.dateKey) ^ 0x9E3779B9);

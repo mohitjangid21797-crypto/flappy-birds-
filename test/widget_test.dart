@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:flappy_birds_game/game/daily_challenge.dart';
 import 'package:flappy_birds_game/game/game_config.dart';
 import 'package:flappy_birds_game/game/game_state.dart';
 import 'package:flappy_birds_game/main.dart';
@@ -66,8 +67,42 @@ void main() {
     );
   });
 
+  test('Daily Challenge assigns fixed 24h seed and ranks player runs', () {
+    final DailyCourseProfile p1 =
+        DailyChallengeService.getCourseProfile('2026-12-01');
+    final DailyCourseProfile p2 =
+        DailyChallengeService.getCourseProfile('2026-12-01');
+    final DailyCourseProfile otherDay =
+        DailyChallengeService.getCourseProfile('2026-12-02');
+
+    expect(p1.seed, p2.seed);
+    expect(p1.pipeSpeed, p2.pipeSpeed);
+    expect(p1.pipeGap, p2.pipeGap);
+    expect(p1.seed, isNot(otherDay.seed));
+
+    final SeededRng rngA = SeededRng(p1.seed);
+    final SeededRng rngB = SeededRng(p1.seed);
+    expect(rngA.nextDouble(), closeTo(rngB.nextDouble(), 1e-12));
+    expect(rngA.nextDouble(), closeTo(rngB.nextDouble(), 1e-12));
+
+    final result = DailyChallengeService.recordRun(
+      current: DailyChallengeStorage.empty('2026-12-01'),
+      score: 25,
+      heartsCollected: 2,
+      skin: BirdSkin.skyCap,
+      dateKey: '2026-12-01',
+    );
+    expect(result.isNewDailyBest, isTrue);
+    expect(result.storage.bestScore, 25);
+    final rows = DailyChallengeService.buildLeaderboard(result.storage);
+    expect(rows.any((r) => r.isPlayerBest && r.score == 25), isTrue);
+
+    expect(GamePhysics.maxHeartsMilestoneScore, 10);
+    expect(GameMode.dailyChallenge.heartsEnabled, isTrue);
+  });
+
   testWidgets(
-      '2130 Group 3D Flappy Bird works offline without Daily Board, shows maps, and starts game',
+      '2130 Group 3D Flappy Bird shows Daily Challenge, maps, and starts game',
       (WidgetTester tester) async {
     await tester.pumpWidget(const FlappyBirdApp());
     await tester.pump();
@@ -77,13 +112,17 @@ void main() {
     expect(find.text('Heart Run'), findsOneWidget);
     expect(find.text('Classic'), findsOneWidget);
     expect(find.text('Speed Up'), findsOneWidget);
+    expect(find.text('Daily Challenge'), findsOneWidget);
     expect(find.text('Easy'), findsOneWidget);
     expect(find.text('Normal'), findsOneWidget);
     expect(find.text('Hard'), findsOneWidget);
     expect(find.text('Sunny Sky'), findsOneWidget);
     expect(find.text('Sunset Canyon'), findsOneWidget);
     expect(find.text('Daily Board'), findsNothing);
-    expect(find.text('Daily Challenge'), findsNothing);
+
+    await tester.tap(find.text('Daily Challenge'));
+    await tester.pump();
+    expect(find.text('Daily Board'), findsOneWidget);
 
     await tester.tapAt(const Offset(120, 200));
     await tester.pump(const Duration(milliseconds: 50));
@@ -92,4 +131,5 @@ void main() {
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
   });
 }
+
 

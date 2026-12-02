@@ -36,6 +36,7 @@ enum GameMode {
   heartRun,
   classic,
   speedUp,
+  dailyChallenge,
 }
 
 extension GameModeConfig on GameMode {
@@ -43,50 +44,62 @@ extension GameModeConfig on GameMode {
         GameMode.heartRun => 'Heart Run',
         GameMode.classic => 'Classic',
         GameMode.speedUp => 'Speed Up',
+        GameMode.dailyChallenge => 'Daily Challenge',
       };
 
   String get subtitle => switch (this) {
         GameMode.heartRun =>
-          '3D moving gates & collectible hearts for extra shield lives',
+          '3D moving gates & collectible hearts (Max ♥♥♥ every 10 pts)',
         GameMode.classic => 'Pure 1-life arcade run through 3D sky pillars',
         GameMode.speedUp =>
-          'Speed ramps up with every point + collectible shield hearts',
+          'Speed ramps up every point + shield hearts (Max ♥♥♥ every 10 pts)',
+        GameMode.dailyChallenge =>
+          'Fixed 24h seeded layout — compare your daily scores',
       };
 
   double get pipeSpeed => switch (this) {
         GameMode.heartRun => 215.0,
         GameMode.classic => 220.0,
         GameMode.speedUp => 210.0,
+        GameMode.dailyChallenge => 220.0,
       };
 
   double get pipeGap => switch (this) {
         GameMode.heartRun => 156.0,
         GameMode.classic => 148.0,
         GameMode.speedUp => 152.0,
+        GameMode.dailyChallenge => 148.0,
       };
 
   double pipeSpeedFor(DifficultyLevel difficulty) =>
-      pipeSpeed + difficulty.speedDelta;
+      this == GameMode.dailyChallenge
+          ? pipeSpeed
+          : pipeSpeed + difficulty.speedDelta;
 
   double pipeGapFor(DifficultyLevel difficulty) =>
-      pipeGap + difficulty.gapDelta;
+      this == GameMode.dailyChallenge
+          ? pipeGap
+          : pipeGap + difficulty.gapDelta;
 
   double get pipeSpacing => switch (this) {
         GameMode.heartRun => 268.0,
         GameMode.classic => 256.0,
         GameMode.speedUp => 262.0,
+        GameMode.dailyChallenge => 256.0,
       };
 
   bool get heartsEnabled => switch (this) {
         GameMode.heartRun => true,
         GameMode.classic => false,
         GameMode.speedUp => true,
+        GameMode.dailyChallenge => true,
       };
 
   bool get accelerates => switch (this) {
         GameMode.heartRun => false,
         GameMode.classic => false,
         GameMode.speedUp => true,
+        GameMode.dailyChallenge => false,
       };
 }
 
@@ -478,4 +491,5 @@ class GamePhysics {
   static const double pipeCapHeight = 28.0;
   static const double obstacle3dDepth = 12.0;
   static const int maxHearts = 3;
+  static const int maxHeartsMilestoneScore = 10;
 }
