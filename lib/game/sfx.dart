@@ -192,5 +192,9 @@ class SoundController {
   String? loadSelectedMap() => readWebSelectedMap();
 
   void saveSelectedMap(String mapId) => writeWebSelectedMap(mapId);
+
+  String? loadDifficulty() => readWebDifficulty();
+
+  void saveDifficulty(String difficulty) => writeWebDifficulty(difficulty);
 }
 

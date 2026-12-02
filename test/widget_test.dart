@@ -46,6 +46,26 @@ void main() {
     );
   });
 
+  test('Difficulty levels adjust pipe speed and gap size', () {
+    const GameMode mode = GameMode.heartRun;
+    expect(
+      mode.pipeSpeedFor(DifficultyLevel.easy),
+      lessThan(mode.pipeSpeedFor(DifficultyLevel.normal)),
+    );
+    expect(
+      mode.pipeSpeedFor(DifficultyLevel.hard),
+      greaterThan(mode.pipeSpeedFor(DifficultyLevel.normal)),
+    );
+    expect(
+      mode.pipeGapFor(DifficultyLevel.easy),
+      greaterThan(mode.pipeGapFor(DifficultyLevel.normal)),
+    );
+    expect(
+      mode.pipeGapFor(DifficultyLevel.hard),
+      lessThan(mode.pipeGapFor(DifficultyLevel.normal)),
+    );
+  });
+
   testWidgets(
       '2130 Group 3D Flappy Bird works offline without Daily Board, shows maps, and starts game',
       (WidgetTester tester) async {
@@ -57,6 +77,9 @@ void main() {
     expect(find.text('Heart Run'), findsOneWidget);
     expect(find.text('Classic'), findsOneWidget);
     expect(find.text('Speed Up'), findsOneWidget);
+    expect(find.text('Easy'), findsOneWidget);
+    expect(find.text('Normal'), findsOneWidget);
+    expect(find.text('Hard'), findsOneWidget);
     expect(find.text('Sunny Sky'), findsOneWidget);
     expect(find.text('Sunset Canyon'), findsOneWidget);
     expect(find.text('Daily Board'), findsNothing);

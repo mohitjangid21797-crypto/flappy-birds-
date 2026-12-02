@@ -41,6 +41,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   GameMap get _selectedMap => _selectedMapVal ?? GameMap.skyPastel;
   set _selectedMap(GameMap value) => _selectedMapVal = value;
 
+  DifficultyLevel? _selectedDifficultyVal;
+  DifficultyLevel get _difficulty =>
+      _selectedDifficultyVal ?? DifficultyLevel.normal;
+  set _difficulty(DifficultyLevel value) => _selectedDifficultyVal = value;
+
   Size _viewport = const Size(800, 600);
   double _birdY = 240.0;
   double _birdVelocity = 0.0;
@@ -134,6 +139,15 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         }
       }
     }
+    final String? savedDifficultyName = _sfx.loadDifficulty();
+    if (savedDifficultyName != null) {
+      for (final DifficultyLevel d in DifficultyLevel.values) {
+        if (d.name == savedDifficultyName) {
+          _difficulty = d;
+          break;
+        }
+      }
+    }
     _sfx.init();
     _cloudsList = _createDefaultClouds();
     _ticker = createTicker(_onTick)..start();
@@ -170,7 +184,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   double get _birdX => (_viewport.width * 0.26).clamp(84.0, 220.0);
 
-  double get _baseSpeed => _mode.pipeSpeed;
+  double get _baseSpeed => _mode.pipeSpeedFor(_difficulty);
 
   double get _pipeSpacing => _mode.pipeSpacing;
 
@@ -675,9 +689,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         kind == ObstacleKind.teslaCoil ? 18.0 : 0.0;
     final double gapPulseSpeed = kind == ObstacleKind.teslaCoil ? 2.6 : 0.0;
 
-    final double gap = kind == ObstacleKind.teslaCoil
-        ? _mode.pipeGap + 18.0
-        : _mode.pipeGap;
+    final double baseGap = _mode.pipeGapFor(_difficulty);
+    final double gap =
+        kind == ObstacleKind.teslaCoil ? baseGap + 18.0 : baseGap;
     final double margin = kind == ObstacleKind.skyDrone
         ? math.min(120.0, _groundTop * 0.28)
         : 68.0 + gap / 2 + hoverAmplitude + gapPulseAmplitude / 2;
@@ -1154,7 +1168,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                '${_mode.label} · ${_selectedMap.label}',
+                                '${_mode.label} · ${_difficulty.label} · ${_selectedMap.label}',
                                 style: const TextStyle(
                                   color: GameColors.brandNavy,
                                   fontSize: 12.5,
@@ -1500,20 +1514,38 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   ),
                 ],
                 const SizedBox(height: 6),
-                _ModeSelector(
-                  selected: _mode,
-                  onSelected: (GameMode mode) {
-                    _sfx.play(GameSfx.swoosh);
-                    setState(() {
-                      _mode = mode;
-                    });
-                    _focusNode.requestFocus();
-                  },
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    _ModeSelector(
+                      selected: _mode,
+                      onSelected: (GameMode mode) {
+                        _sfx.play(GameSfx.swoosh);
+                        setState(() {
+                          _mode = mode;
+                        });
+                        _focusNode.requestFocus();
+                      },
+                    ),
+                    _DifficultySelector(
+                      selected: _difficulty,
+                      onSelected: (DifficultyLevel difficulty) {
+                        _sfx.play(GameSfx.swoosh);
+                        _sfx.saveDifficulty(difficulty.name);
+                        setState(() {
+                          _difficulty = difficulty;
+                        });
+                        _focusNode.requestFocus();
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 5),
                 IgnorePointer(
                   child: Text(
-                    _mode.subtitle,
+                    '${_difficulty.label} (${_mode.pipeSpeedFor(_difficulty).round()} px/s · ${_mode.pipeGapFor(_difficulty).round()}px gap) — ${_mode.subtitle}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: GameColors.brandNavy,
@@ -1630,7 +1662,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '${_mode.label} · ${_birdSkin.label}',
+                      '${_mode.label} · ${_difficulty.label} · ${_birdSkin.label}',
                       style: const TextStyle(
                         color: GameColors.accentSky,
                         fontSize: 12,
@@ -2126,6 +2158,66 @@ class _ModeSelector extends StatelessWidget {
                   style: TextStyle(
                     color: active ? Colors.white : GameColors.brandNavy,
                     fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+}
+
+class _DifficultySelector extends StatelessWidget {
+  const _DifficultySelector({
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final DifficultyLevel selected;
+  final ValueChanged<DifficultyLevel> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: GameColors.panelBorder.withValues(alpha: 0.18),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x220F2744),
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 4,
+        runSpacing: 4,
+        children: DifficultyLevel.values.map((DifficultyLevel diff) {
+          final bool active = diff == selected;
+          return Material(
+            color: active ? diff.accentColor : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              onTap: () => onSelected(diff),
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 40),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Text(
+                  diff.label,
+                  style: TextStyle(
+                    color: active ? Colors.white : GameColors.brandNavy,
+                    fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
                 ),

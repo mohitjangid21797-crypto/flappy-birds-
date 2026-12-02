@@ -615,3 +615,20 @@ export function saveSelectedMap(mapId: string): void {
   }
 }
 
+export function loadDifficulty(): string | null {
+  try {
+    const raw = window.localStorage.getItem('flappy_difficulty');
+    return raw && raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveDifficulty(difficulty: string): void {
+  try {
+    window.localStorage.setItem('flappy_difficulty', difficulty);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+

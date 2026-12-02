@@ -5,17 +5,23 @@ import {
 } from './components/PWAInstallButton';
 import {
   loadBestScore,
+  loadDifficulty,
   loadSelectedMap,
   loadTotalHearts,
   saveBestScore,
+  saveDifficulty,
   saveSelectedMap,
   saveTotalHearts,
   soundEngine,
 } from './game/sfx';
 import { drawCool3DBird, renderFlappyScene } from './game/renderer3d';
 import {
+  applyDifficultyToGameModes,
   BIRD_SKINS,
   BirdSkin,
+  DIFFICULTIES,
+  DIFFICULTY_ORDER,
+  DifficultyLevel,
   FlapParticle,
   FloatingFeedback,
   GAME_MAP_ORDER,
@@ -25,6 +31,7 @@ import {
   GameMode,
   GamePhase,
   getMedalFromScore,
+  getModeConfig,
   getPipeBoundsAt,
   HeartPickup,
   heartsIntoCurrentLevel,
@@ -87,9 +94,20 @@ function getInitialSelectedMap(totalHearts: number): GameMap {
   return 'skyPastel';
 }
 
+function getInitialDifficulty(): DifficultyLevel {
+  const saved = loadDifficulty();
+  if (saved === 'easy' || saved === 'normal' || saved === 'hard') {
+    applyDifficultyToGameModes(saved);
+    return saved;
+  }
+  applyDifficultyToGameModes('normal');
+  return 'normal';
+}
+
 interface UiSnapshot {
   phase: GamePhase;
   mode: GameMode;
+  difficulty: DifficultyLevel;
   skin: BirdSkin;
   gameMap: GameMap;
   score: number;
@@ -120,10 +138,12 @@ export function App() {
   const initialMap = useRef<GameMap>(
     getInitialSelectedMap(initialTotalHearts.current)
   );
+  const initialDifficulty = useRef<DifficultyLevel>(getInitialDifficulty());
 
   const [ui, setUi] = useState<UiSnapshot>(() => ({
     phase: 'ready',
     mode: 'heartRun',
+    difficulty: initialDifficulty.current,
     skin: 'skyCap',
     gameMap: initialMap.current,
     score: 0,
@@ -150,6 +170,7 @@ export function App() {
     worldScroll: 0,
     phase: 'ready' as GamePhase,
     mode: 'heartRun' as GameMode,
+    difficulty: initialDifficulty.current,
     skin: 'skyCap' as BirdSkin,
     gameMap: initialMap.current,
     birdY: 240,
@@ -202,6 +223,7 @@ export function App() {
     setUi({
       phase: s.phase,
       mode: s.mode,
+      difficulty: s.difficulty,
       skin: s.skin,
       gameMap: s.gameMap,
       score: s.score,
@@ -1182,7 +1204,8 @@ export function App() {
     return () => cancelAnimationFrame(rafId);
   }, [spawnPipe, syncUi]);
 
-  const activeModeCfg = GAME_MODES[ui.mode];
+  const activeModeCfg = getModeConfig(ui.mode, ui.difficulty);
+  const activeDifficultyCfg = DIFFICULTIES[ui.difficulty];
   const activeMapCfg = GAME_MAPS[ui.gameMap];
   const medal = getMedalFromScore(ui.score);
   const heartsIntoLvl = heartsIntoCurrentLevel(ui.totalHearts);
@@ -1216,7 +1239,7 @@ export function App() {
             LV {ui.playerLevel}
           </span>
           <span className="text-[12.5px] font-extrabold text-[#15325B]">
-            {activeModeCfg.label} · {activeMapCfg.label}
+            {activeModeCfg.label} · {activeDifficultyCfg.label} · {activeMapCfg.label}
           </span>
           {activeModeCfg.accelerates && (
             <span className="text-xs font-black text-[#0EA5E9] tabular-nums">
@@ -1481,33 +1504,71 @@ export function App() {
               </div>
             )}
 
-            {/* Game Mode Selector */}
-            <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]">
-              {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
-                const active = ui.mode === modeKey;
-                return (
-                  <button
-                    key={modeKey}
-                    type="button"
-                    onClick={() => {
-                      soundEngine.play('swoosh');
-                      stateRef.current.mode = modeKey;
-                      syncUi();
-                    }}
-                    className={`px-3 py-2 min-h-10 rounded-lg text-[12.5px] font-extrabold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[#0EA5E9] text-white'
-                        : 'text-[#15325B] hover:bg-[#0EA5E9]/10'
-                    }`}
-                  >
-                    {GAME_MODES[modeKey].label}
-                  </button>
-                );
-              })}
+            {/* Game Mode & Difficulty Selectors */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]">
+                {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
+                  const active = ui.mode === modeKey;
+                  return (
+                    <button
+                      key={modeKey}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.play('swoosh');
+                        stateRef.current.mode = modeKey;
+                        syncUi();
+                      }}
+                      className={`px-3 py-2 min-h-10 rounded-lg text-[12.5px] font-extrabold transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-[#0EA5E9] text-white'
+                          : 'text-[#15325B] hover:bg-[#0EA5E9]/10'
+                      }`}
+                    >
+                      {GAME_MODES[modeKey].label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div
+                aria-label="Difficulty"
+                className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white/92 border border-[#1E3A5F]/20 shadow-[0_4px_0_rgba(15,39,68,0.14)]"
+              >
+                {DIFFICULTY_ORDER.map((diffKey) => {
+                  const diffCfg = DIFFICULTIES[diffKey];
+                  const active = ui.difficulty === diffKey;
+                  return (
+                    <button
+                      key={diffKey}
+                      type="button"
+                      onClick={() => {
+                        soundEngine.play('swoosh');
+                        saveDifficulty(diffKey);
+                        applyDifficultyToGameModes(diffKey);
+                        stateRef.current.difficulty = diffKey;
+                        syncUi();
+                      }}
+                      style={
+                        active
+                          ? { backgroundColor: diffCfg.accentColor }
+                          : undefined
+                      }
+                      className={`px-2.5 py-2 min-h-10 rounded-lg text-[12px] font-extrabold transition-colors cursor-pointer ${
+                        active
+                          ? 'text-white'
+                          : 'text-[#15325B] hover:bg-[#15325B]/5'
+                      }`}
+                    >
+                      {diffCfg.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <p className="pointer-events-none text-[11.5px] font-bold text-[#15325B] text-center">
-              {activeModeCfg.subtitle}
+              {activeDifficultyCfg.label} ({Math.round(activeModeCfg.pipeSpeed)} px/s ·{' '}
+              {Math.round(activeModeCfg.pipeGap)}px gap) — {activeModeCfg.subtitle}
             </p>
 
             <div className="pointer-events-none px-5 py-2 rounded-xl bg-[#15325B] text-white text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
@@ -1560,7 +1621,8 @@ export function App() {
           <div className="w-[348px] max-w-full p-5 rounded-[20px] bg-[#FCFDFF] border-2 border-[#1E3A5F]/20 shadow-[0_7px_0_rgba(15,39,68,0.25),0_14px_24px_rgba(15,39,68,0.2)]">
             <div className="flex items-center justify-between text-xs font-extrabold">
               <span className="text-[#0EA5E9]">
-                {activeModeCfg.label} · {BIRD_SKINS[ui.skin].label}
+                {activeModeCfg.label} · {activeDifficultyCfg.label} ·{' '}
+                {BIRD_SKINS[ui.skin].label}
               </span>
               <span className="text-[#64748B]">2130 Group</span>
             </div>

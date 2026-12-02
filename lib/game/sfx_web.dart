@@ -33,6 +33,12 @@ external String? _jsGetSelectedMap();
 @JS('flappySetSelectedMap')
 external void _jsSetSelectedMap(String mapId);
 
+@JS('flappyGetDifficulty')
+external String? _jsGetDifficulty();
+
+@JS('flappySetDifficulty')
+external void _jsSetDifficulty(String difficulty);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -104,6 +110,22 @@ String? readWebSelectedMap() {
 void writeWebSelectedMap(String mapId) {
   try {
     _jsSetSelectedMap(mapId);
+  } catch (_) {}
+}
+
+String? readWebDifficulty() {
+  try {
+    final String? val = _jsGetDifficulty();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebDifficulty(String difficulty) {
+  try {
+    _jsSetDifficulty(difficulty);
   } catch (_) {}
 }
 

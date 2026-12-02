@@ -1,5 +1,37 @@
 import 'dart:ui';
 
+enum DifficultyLevel {
+  easy,
+  normal,
+  hard,
+}
+
+extension DifficultyLevelConfig on DifficultyLevel {
+  String get label => switch (this) {
+        DifficultyLevel.easy => 'Easy',
+        DifficultyLevel.normal => 'Normal',
+        DifficultyLevel.hard => 'Hard',
+      };
+
+  double get speedDelta => switch (this) {
+        DifficultyLevel.easy => -30.0,
+        DifficultyLevel.normal => 0.0,
+        DifficultyLevel.hard => 38.0,
+      };
+
+  double get gapDelta => switch (this) {
+        DifficultyLevel.easy => 24.0,
+        DifficultyLevel.normal => 0.0,
+        DifficultyLevel.hard => -22.0,
+      };
+
+  Color get accentColor => switch (this) {
+        DifficultyLevel.easy => const Color(0xFF10B981),
+        DifficultyLevel.normal => const Color(0xFF0EA5E9),
+        DifficultyLevel.hard => const Color(0xFFE53E3E),
+      };
+}
+
 enum GameMode {
   heartRun,
   classic,
@@ -32,6 +64,12 @@ extension GameModeConfig on GameMode {
         GameMode.classic => 148.0,
         GameMode.speedUp => 152.0,
       };
+
+  double pipeSpeedFor(DifficultyLevel difficulty) =>
+      pipeSpeed + difficulty.speedDelta;
+
+  double pipeGapFor(DifficultyLevel difficulty) =>
+      pipeGap + difficulty.gapDelta;
 
   double get pipeSpacing => switch (this) {
         GameMode.heartRun => 268.0,

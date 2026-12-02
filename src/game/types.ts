@@ -2,6 +2,42 @@ export type GamePhase = 'ready' | 'playing' | 'paused' | 'dying' | 'gameOver';
 
 export type GameMode = 'heartRun' | 'classic' | 'speedUp';
 
+export type DifficultyLevel = 'easy' | 'normal' | 'hard';
+
+export interface DifficultyConfig {
+  id: DifficultyLevel;
+  label: string;
+  speedDelta: number;
+  gapDelta: number;
+  accentColor: string;
+}
+
+export const DIFFICULTIES: Record<DifficultyLevel, DifficultyConfig> = {
+  easy: {
+    id: 'easy',
+    label: 'Easy',
+    speedDelta: -30,
+    gapDelta: 24,
+    accentColor: '#10B981',
+  },
+  normal: {
+    id: 'normal',
+    label: 'Normal',
+    speedDelta: 0,
+    gapDelta: 0,
+    accentColor: '#0EA5E9',
+  },
+  hard: {
+    id: 'hard',
+    label: 'Hard',
+    speedDelta: 38,
+    gapDelta: -22,
+    accentColor: '#E53E3E',
+  },
+};
+
+export const DIFFICULTY_ORDER: DifficultyLevel[] = ['easy', 'normal', 'hard'];
+
 export type BirdSkin = 'skyCap' | 'solarAce' | 'emeraldJet';
 
 export type ObstacleKind =
@@ -25,7 +61,7 @@ export interface ModeConfig {
   accelerates: boolean;
 }
 
-export const GAME_MODES: Record<GameMode, ModeConfig> = {
+export const BASE_GAME_MODES: Record<GameMode, ModeConfig> = {
   heartRun: {
     id: 'heartRun',
     label: 'Heart Run',
@@ -57,6 +93,35 @@ export const GAME_MODES: Record<GameMode, ModeConfig> = {
     accelerates: true,
   },
 };
+
+export const GAME_MODES: Record<GameMode, ModeConfig> = {
+  heartRun: { ...BASE_GAME_MODES.heartRun },
+  classic: { ...BASE_GAME_MODES.classic },
+  speedUp: { ...BASE_GAME_MODES.speedUp },
+};
+
+export function getModeConfig(
+  mode: GameMode,
+  difficulty: DifficultyLevel
+): ModeConfig {
+  const base = BASE_GAME_MODES[mode];
+  const diff = DIFFICULTIES[difficulty];
+  return {
+    ...base,
+    pipeSpeed: base.pipeSpeed + diff.speedDelta,
+    pipeGap: base.pipeGap + diff.gapDelta,
+  };
+}
+
+export function applyDifficultyToGameModes(difficulty: DifficultyLevel): void {
+  const diff = DIFFICULTIES[difficulty];
+  for (const modeKey of Object.keys(BASE_GAME_MODES) as GameMode[]) {
+    GAME_MODES[modeKey].pipeSpeed =
+      BASE_GAME_MODES[modeKey].pipeSpeed + diff.speedDelta;
+    GAME_MODES[modeKey].pipeGap =
+      BASE_GAME_MODES[modeKey].pipeGap + diff.gapDelta;
+  }
+}
 
 export interface SkinPalette {
   id: BirdSkin;

@@ -381,6 +381,20 @@
           window.localStorage.setItem('flappy_selected_map', String(mapId));
         } catch (e) {}
       };
+
+      window.flappyGetDifficulty = function () {
+        try {
+          return window.localStorage.getItem('flappy_difficulty') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetDifficulty = function (difficulty) {
+        try {
+          window.localStorage.setItem('flappy_difficulty', String(difficulty));
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

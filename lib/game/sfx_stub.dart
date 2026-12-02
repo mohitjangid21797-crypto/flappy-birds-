@@ -22,3 +22,7 @@ String? readWebSelectedMap() => null;
 
 void writeWebSelectedMap(String mapId) {}
 
+String? readWebDifficulty() => null;
+
+void writeWebDifficulty(String difficulty) {}
+
