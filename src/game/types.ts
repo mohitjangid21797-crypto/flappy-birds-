@@ -7,7 +7,10 @@ export type BirdSkin = 'skyCap' | 'solarAce' | 'emeraldJet';
 export type ObstacleKind =
   | 'emeraldCylinder'
   | 'hoverPropellerGate'
-  | 'beaconTower';
+  | 'beaconTower'
+  | 'crystalSpire'
+  | 'teslaCoil'
+  | 'skyDrone';
 
 export type MedalTier = 'NONE' | 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
 
@@ -105,6 +108,7 @@ export const PHYSICS = {
   pipeCapOverhang: 6,
   pipeCapHeight: 28,
   obstacle3dDepth: 12,
+  skyDroneHitRadius: 24,
   maxHearts: 3,
 };
 
@@ -116,6 +120,8 @@ export interface PipePair {
   hoverAmplitude: number;
   hoverSpeed: number;
   phase: number;
+  gapPulseAmplitude?: number;
+  gapPulseSpeed?: number;
   passed: boolean;
 }
 
@@ -169,11 +175,18 @@ export function getPipeBoundsAt(
       ? Math.sin(elapsedTime * pipe.hoverSpeed + pipe.phase) *
         pipe.hoverAmplitude
       : 0;
+  const gapPulseAmp = pipe.gapPulseAmplitude ?? 0;
+  const gapPulseSpd = pipe.gapPulseSpeed ?? 0;
+  const gapDelta =
+    gapPulseAmp > 0.01
+      ? Math.sin(elapsedTime * gapPulseSpd + pipe.phase) * gapPulseAmp
+      : 0;
   const gapCenterY = pipe.baseGapCenterY + offset;
+  const halfGap = (pipe.gapHeight + gapDelta) / 2;
   return {
     gapCenterY,
-    topBottom: gapCenterY - pipe.gapHeight / 2,
-    bottomTop: gapCenterY + pipe.gapHeight / 2,
+    topBottom: gapCenterY - halfGap,
+    bottomTop: gapCenterY + halfGap,
   };
 }
 

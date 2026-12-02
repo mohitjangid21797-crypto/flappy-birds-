@@ -232,15 +232,35 @@ export function App() {
 
     s.pipesSpawnedCount += 1;
     let kind: ObstacleKind = 'emeraldCylinder';
-    if (s.pipesSpawnedCount >= 3 && s.pipesSpawnedCount % 3 === 0) {
-      kind = 'hoverPropellerGate';
-    } else if (s.pipesSpawnedCount >= 4 && s.pipesSpawnedCount % 4 === 0) {
-      kind = 'beaconTower';
+    if (s.pipesSpawnedCount > 1) {
+      const rotation: ObstacleKind[] = [
+        'crystalSpire',
+        'hoverPropellerGate',
+        'skyDrone',
+        'teslaCoil',
+        'beaconTower',
+        'emeraldCylinder',
+      ];
+      kind = rotation[(s.pipesSpawnedCount - 2) % rotation.length];
     }
 
-    const hoverAmplitude = kind === 'hoverPropellerGate' ? 20 : 0;
-    const gap = cfg.pipeGap;
-    const margin = 68 + gap / 2 + hoverAmplitude;
+    const hoverAmplitude =
+      kind === 'hoverPropellerGate'
+        ? 20
+        : kind === 'crystalSpire'
+          ? 12
+          : kind === 'skyDrone'
+            ? 34
+            : 0;
+    const hoverSpeed =
+      kind === 'crystalSpire' ? 1.9 : kind === 'skyDrone' ? 2.0 : 2.2;
+    const gapPulseAmplitude = kind === 'teslaCoil' ? 18 : 0;
+    const gapPulseSpeed = kind === 'teslaCoil' ? 2.6 : 0;
+    const gap = kind === 'teslaCoil' ? cfg.pipeGap + 18 : cfg.pipeGap;
+    const margin =
+      kind === 'skyDrone'
+        ? Math.min(120, groundTop * 0.28)
+        : 68 + gap / 2 + hoverAmplitude + gapPulseAmplitude / 2;
     const minY = margin;
     const maxY = Math.max(minY + 10, groundTop - margin);
 
@@ -262,15 +282,27 @@ export function App() {
       gapHeight: gap,
       kind,
       hoverAmplitude,
-      hoverSpeed: 2.2,
+      hoverSpeed,
       phase,
+      gapPulseAmplitude,
+      gapPulseSpeed,
       passed: false,
     });
 
     if (cfg.heartsEnabled && s.pipesSpawnedCount % 2 === 1) {
+      const heartY =
+        kind === 'skyDrone'
+          ? Math.max(
+              58,
+              Math.min(
+                groundTop - 58,
+                gapY > groundTop * 0.5 ? gapY - 76 : gapY + 76
+              )
+            )
+          : gapY;
       s.hearts.push({
         x: x + PHYSICS.pipeWidth / 2,
-        baseY: gapY,
+        baseY: heartY,
         phase: Math.random() * Math.PI * 2,
         collected: false,
       });
@@ -931,6 +963,19 @@ export function App() {
             let hitPipe = false;
             const r = PHYSICS.birdHitRadius;
             for (const pipe of s.pipes) {
+              if (pipe.kind === 'skyDrone') {
+                const { gapCenterY } = getPipeBoundsAt(pipe, s.elapsedTime);
+                const droneX = pipe.x + PHYSICS.pipeWidth / 2;
+                const dx = birdX - droneX;
+                const dy = s.birdY - gapCenterY;
+                const combinedR = r + PHYSICS.skyDroneHitRadius;
+                if (dx * dx + dy * dy < combinedR * combinedR) {
+                  hitPipe = true;
+                  break;
+                }
+                continue;
+              }
+
               if (
                 pipe.x - PHYSICS.pipeCapOverhang > birdX + r ||
                 pipe.x + PHYSICS.pipeWidth + PHYSICS.pipeCapOverhang <
@@ -942,6 +987,62 @@ export function App() {
                 pipe,
                 s.elapsedTime
               );
+              if (pipe.kind === 'crystalSpire') {
+                if (topBottom > 0) {
+                  const tipH = Math.min(34, (topBottom + 12) * 0.45);
+                  if (
+                    circleIntersectsRect(
+                      birdX,
+                      s.birdY,
+                      r,
+                      pipe.x,
+                      -220,
+                      PHYSICS.pipeWidth,
+                      topBottom - tipH + 220
+                    ) ||
+                    circleIntersectsRect(
+                      birdX,
+                      s.birdY,
+                      r,
+                      pipe.x + 12,
+                      topBottom - tipH,
+                      PHYSICS.pipeWidth - 24,
+                      tipH
+                    )
+                  ) {
+                    hitPipe = true;
+                    break;
+                  }
+                }
+                if (bottomTop < groundTop) {
+                  const tipH = Math.min(34, (groundTop - bottomTop) * 0.45);
+                  if (
+                    circleIntersectsRect(
+                      birdX,
+                      s.birdY,
+                      r,
+                      pipe.x,
+                      bottomTop + tipH,
+                      PHYSICS.pipeWidth,
+                      groundTop - (bottomTop + tipH)
+                    ) ||
+                    circleIntersectsRect(
+                      birdX,
+                      s.birdY,
+                      r,
+                      pipe.x + 12,
+                      bottomTop,
+                      PHYSICS.pipeWidth - 24,
+                      tipH
+                    )
+                  ) {
+                    hitPipe = true;
+                    break;
+                  }
+                }
+                continue;
+              }
+
               if (topBottom > 0) {
                 if (
                   circleIntersectsRect(

@@ -826,32 +826,70 @@ function drawPipes3D(
   mapCfg: MapConfig
 ): void {
   for (const pipe of pipes) {
-    const { topBottom, bottomTop } = getPipeBoundsAt(pipe, elapsedTime);
-    if (topBottom > 0) {
-      drawSingle3DObstacle(
+    const { topBottom, bottomTop, gapCenterY } = getPipeBoundsAt(
+      pipe,
+      elapsedTime
+    );
+    if (pipe.kind === 'skyDrone') {
+      drawSkyDrone3D(
         ctx,
-        pipe.x,
-        -12,
-        topBottom,
-        true,
-        pipe.kind,
-        pipe.phase,
+        pipe.x + PHYSICS.pipeWidth / 2,
+        gapCenterY,
         elapsedTime,
-        mapCfg
+        pipe.phase
       );
+      continue;
+    }
+
+    if (topBottom > 0) {
+      if (pipe.kind === 'crystalSpire') {
+        drawCrystalSpire3D(
+          ctx,
+          pipe.x,
+          -12,
+          topBottom,
+          true,
+          pipe.phase,
+          elapsedTime
+        );
+      } else {
+        drawSingle3DObstacle(
+          ctx,
+          pipe.x,
+          -12,
+          topBottom,
+          true,
+          pipe.kind,
+          pipe.phase,
+          elapsedTime,
+          mapCfg
+        );
+      }
     }
     if (bottomTop < groundTop) {
-      drawSingle3DObstacle(
-        ctx,
-        pipe.x,
-        bottomTop,
-        groundTop,
-        false,
-        pipe.kind,
-        pipe.phase,
-        elapsedTime,
-        mapCfg
-      );
+      if (pipe.kind === 'crystalSpire') {
+        drawCrystalSpire3D(
+          ctx,
+          pipe.x,
+          bottomTop,
+          groundTop,
+          false,
+          pipe.phase,
+          elapsedTime
+        );
+      } else {
+        drawSingle3DObstacle(
+          ctx,
+          pipe.x,
+          bottomTop,
+          groundTop,
+          false,
+          pipe.kind,
+          pipe.phase,
+          elapsedTime,
+          mapCfg
+        );
+      }
     }
   }
 }
@@ -888,6 +926,11 @@ function drawSingle3DObstacle(
     sideShadow = '#172554';
     rimAccent = '#FBBF24';
     borderColor = '#0F172A';
+  } else if (kind === 'teslaCoil') {
+    colors = ['#1E293B', '#475569', '#94A3B8', '#475569', '#1E293B'];
+    sideShadow = '#0F172A';
+    rimAccent = '#38BDF8';
+    borderColor = '#020617';
   } else {
     colors = ['#9F1239', '#E11D48', '#FDA4AF', '#E11D48', '#9F1239'];
     sideShadow = '#4C0519';
@@ -930,6 +973,14 @@ function drawSingle3DObstacle(
     ctx.fillStyle = 'rgba(251, 191, 36, 0.75)';
     for (let ry = top + 38; ry < bottom - 38; ry += 56) {
       ctx.fillRect(x + 2, ry, w - 4, 5);
+    }
+  } else if (kind === 'teslaCoil') {
+    const pulse = 0.55 + 0.45 * Math.sin(elapsedTime * 7.5 + phase);
+    for (let ry = top + 30; ry < bottom - 30; ry += 38) {
+      ctx.fillStyle = `rgba(56, 189, 248, ${(0.35 + 0.55 * pulse).toFixed(3)})`;
+      ctx.fillRect(x + 2, ry, w - 4, 6);
+      ctx.fillStyle = `rgba(255, 255, 255, ${(0.65 * pulse).toFixed(3)})`;
+      ctx.fillRect(x + 2, ry + 1.5, w - 4, 2);
     }
   }
   ctx.restore();
@@ -1030,7 +1081,310 @@ function drawSingle3DObstacle(
     ctx.beginPath();
     ctx.arc(orbX, orbY, 6, 0, Math.PI * 2);
     ctx.fill();
+  } else if (kind === 'teslaCoil') {
+    drawTeslaEmitterArcs(
+      ctx,
+      capX,
+      capY,
+      capW,
+      capH,
+      capAtBottom,
+      elapsedTime,
+      phase
+    );
   }
+}
+
+function drawCrystalSpire3D(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  top: number,
+  bottom: number,
+  tipAtBottom: boolean,
+  phase: number,
+  elapsedTime: number
+): void {
+  const w = PHYSICS.pipeWidth;
+  const depth = PHYSICS.obstacle3dDepth;
+  const skewY = 6;
+  const totalH = bottom - top;
+  if (totalH <= 8) return;
+
+  const tipH = Math.min(34, totalH * 0.45);
+  const shaftTop = tipAtBottom ? top : top + tipH;
+  const shaftBottom = tipAtBottom ? bottom - tipH : bottom;
+  const shaftH = shaftBottom - shaftTop;
+
+  // Soft shadow
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.09)';
+  ctx.fillRect(x + depth + 4, top + 2, w, totalH);
+
+  if (shaftH > 0) {
+    // 3D extruded right side
+    ctx.beginPath();
+    ctx.moveTo(x + w, shaftTop);
+    ctx.lineTo(x + w + depth, shaftTop - skewY);
+    ctx.lineTo(x + w + depth, shaftBottom - skewY);
+    ctx.lineTo(x + w, shaftBottom);
+    ctx.closePath();
+    ctx.fillStyle = '#2E1065';
+    ctx.fill();
+
+    // 3 faceted crystal planes
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.9)';
+    ctx.fillRect(x, shaftTop, w * 0.28, shaftH);
+
+    const centerGrad = ctx.createLinearGradient(0, shaftTop, 0, shaftBottom);
+    centerGrad.addColorStop(0, '#C4B5FD');
+    centerGrad.addColorStop(0.5, '#8B5CF6');
+    centerGrad.addColorStop(1, '#C4B5FD');
+    ctx.fillStyle = centerGrad;
+    ctx.fillRect(x + w * 0.28, shaftTop, w * 0.42, shaftH);
+
+    ctx.fillStyle = '#4C1D95';
+    ctx.fillRect(x + w * 0.7, shaftTop, w * 0.3, shaftH);
+
+    // Diagonal sheen
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, shaftTop, w, shaftH);
+    ctx.clip();
+    const sweepY =
+      shaftTop + (((elapsedTime * 78 + phase * 48) % (shaftH + 100)) - 50);
+    ctx.beginPath();
+    ctx.moveTo(x, sweepY);
+    ctx.lineTo(x + w, sweepY - 22);
+    ctx.lineTo(x + w, sweepY - 6);
+    ctx.lineTo(x, sweepY + 16);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = '#1E1B4B';
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.strokeRect(x, shaftTop, w, shaftH);
+    ctx.beginPath();
+    ctx.moveTo(x + w, shaftTop);
+    ctx.lineTo(x + w + depth, shaftTop - skewY);
+    ctx.lineTo(x + w + depth, shaftBottom - skewY);
+    ctx.lineTo(x + w, shaftBottom);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.28, shaftTop);
+    ctx.lineTo(x + w * 0.28, shaftBottom);
+    ctx.moveTo(x + w * 0.7, shaftTop);
+    ctx.lineTo(x + w * 0.7, shaftBottom);
+    ctx.stroke();
+  }
+
+  // Pointed faceted crystal tip
+  const collarY = tipAtBottom ? shaftBottom : shaftTop;
+  const apexY = tipAtBottom ? bottom : top;
+  const apexX = x + w * 0.5;
+  const leftCollarX = x - 4;
+  const rightCollarX = x + w + 4;
+  const midLeftX = x + w * 0.28;
+  const midRightX = x + w * 0.7;
+
+  const drawTri = (
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    x3: number,
+    y3: number,
+    fill: string
+  ) => {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.lineTo(x3, y3);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = '#1E1B4B';
+    ctx.lineWidth = 2.1;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  };
+
+  drawTri(
+    rightCollarX,
+    collarY,
+    rightCollarX + depth * 0.85,
+    collarY - skewY,
+    apexX,
+    apexY,
+    '#2E1065'
+  );
+  drawTri(leftCollarX, collarY, midLeftX, collarY, apexX, apexY, '#22D3EE');
+  drawTri(midLeftX, collarY, midRightX, collarY, apexX, apexY, '#C4B5FD');
+  drawTri(midRightX, collarY, rightCollarX, collarY, apexX, apexY, '#8B5CF6');
+
+  const glint = 0.45 + 0.55 * Math.abs(Math.sin(elapsedTime * 5 + phase));
+  ctx.fillStyle = `rgba(255, 255, 255, ${(0.75 * glint).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(
+    x + w * 0.36,
+    collarY + (apexY - collarY) * 0.45,
+    4.5 * glint,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+}
+
+function drawTeslaEmitterArcs(
+  ctx: CanvasRenderingContext2D,
+  capX: number,
+  capY: number,
+  capW: number,
+  capH: number,
+  capAtBottom: boolean,
+  elapsedTime: number,
+  phase: number
+): void {
+  const mouthY = capAtBottom ? capY + capH : capY;
+  const prongY = capAtBottom ? mouthY - 5 : mouthY + 5;
+  const leftX = capX + 14;
+  const rightX = capX + capW - 14;
+
+  for (const px of [leftX, rightX]) {
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(px, prongY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(px, prongY, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const flicker = 0.55 + 0.45 * Math.sin(elapsedTime * 18 + phase);
+  const drawArc = () => {
+    ctx.beginPath();
+    ctx.moveTo(leftX, prongY);
+    const segments = 5;
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const ax = leftX + (rightX - leftX) * t;
+      const jitter = Math.sin(elapsedTime * 28 + i * 2.7 + phase) * 5.5;
+      ctx.lineTo(ax, prongY + jitter);
+    }
+    ctx.lineTo(rightX, prongY);
+  };
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  drawArc();
+  ctx.strokeStyle = `rgba(56, 189, 248, ${(0.45 * flicker).toFixed(3)})`;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  drawArc();
+  ctx.strokeStyle = `rgba(255, 255, 255, ${(0.92 * flicker).toFixed(3)})`;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawSkyDrone3D(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  elapsedTime: number,
+  phase: number
+): void {
+  const pulse = 0.75 + 0.25 * Math.sin(elapsedTime * 7 + phase);
+  const spin = elapsedTime * 3.8 + phase;
+
+  // Cast shadow + danger aura
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+  ctx.beginPath();
+  ctx.arc(cx + 5, cy + 6, 28, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = `rgba(251, 113, 133, ${(0.16 * pulse).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 36, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rotating 4-blade armored spikes
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(spin);
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate((Math.PI / 2) * i);
+    ctx.beginPath();
+    ctx.moveTo(-5, -16);
+    ctx.lineTo(0, -33);
+    ctx.lineTo(5, -16);
+    ctx.closePath();
+    ctx.fillStyle = '#475569';
+    ctx.fill();
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.arc(0, -29, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Volumetric 3D sphere hull
+  const hullR = 21;
+  const hullGrad = ctx.createRadialGradient(
+    cx - 7,
+    cy - 8,
+    2,
+    cx,
+    cy,
+    hullR
+  );
+  hullGrad.addColorStop(0, '#FFFFFF');
+  hullGrad.addColorStop(0.2, '#A5B4FC');
+  hullGrad.addColorStop(0.65, '#4338CA');
+  hullGrad.addColorStop(1, '#312E81');
+  ctx.fillStyle = hullGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, hullR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Equatorial armor band
+  ctx.fillStyle = '#1E1B4B';
+  ctx.fillRect(cx - hullR * 0.95, cy - 3, hullR * 1.9, 6);
+
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, hullR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Glowing scanner core
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 8.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  const coreGrad = ctx.createRadialGradient(cx - 2, cy - 2, 1, cx, cy, 6.5);
+  coreGrad.addColorStop(0, '#FFFFFF');
+  coreGrad.addColorStop(0.5, '#FB7185');
+  coreGrad.addColorStop(1, '#BE123C');
+  ctx.fillStyle = coreGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 function paintCylinderRect(

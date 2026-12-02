@@ -100,6 +100,9 @@ enum ObstacleKind {
   emeraldCylinder,
   hoverPropellerGate,
   beaconTower,
+  crystalSpire,
+  teslaCoil,
+  skyDrone,
 }
 
 enum CelestialTheme {
@@ -376,6 +379,21 @@ class GameColors {
   static const Color towerCoralDark = Color(0xFF9F1239);
   static const Color towerCoralMid = Color(0xFFE11D48);
   static const Color towerCoralLight = Color(0xFFFDA4AF);
+
+  static const Color crystalDeep = Color(0xFF4C1D95);
+  static const Color crystalMid = Color(0xFF8B5CF6);
+  static const Color crystalBright = Color(0xFFC4B5FD);
+  static const Color crystalEdge = Color(0xFF22D3EE);
+
+  static const Color teslaDark = Color(0xFF1E293B);
+  static const Color teslaMid = Color(0xFF475569);
+  static const Color teslaLight = Color(0xFF94A3B8);
+  static const Color teslaArc = Color(0xFF38BDF8);
+
+  static const Color droneHullDark = Color(0xFF312E81);
+  static const Color droneHullMid = Color(0xFF4338CA);
+  static const Color droneHullLight = Color(0xFFA5B4FC);
+  static const Color droneCoreGlow = Color(0xFFFB7185);
 
   // Segmented Grass & Soil Tile Ground
   static const Color groundDivider = Color(0xFF1A140E);

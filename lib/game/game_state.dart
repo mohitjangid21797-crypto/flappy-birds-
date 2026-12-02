@@ -46,8 +46,12 @@ class PipePair {
     required this.hoverAmplitude,
     required this.hoverSpeed,
     required this.phase,
+    this.gapPulseAmplitude = 0.0,
+    this.gapPulseSpeed = 0.0,
     this.passed = false,
   });
+
+  static const double skyDroneHitRadius = 24.0;
 
   double x;
   double baseGapCenterY;
@@ -56,6 +60,8 @@ class PipePair {
   final double hoverAmplitude;
   final double hoverSpeed;
   final double phase;
+  final double gapPulseAmplitude;
+  final double gapPulseSpeed;
   bool passed;
 
   double currentGapCenterY(double elapsedTime) {
@@ -64,11 +70,17 @@ class PipePair {
         math.sin(elapsedTime * hoverSpeed + phase) * hoverAmplitude;
   }
 
+  double currentGapHeight(double elapsedTime) {
+    if (gapPulseAmplitude <= 0.01) return gapHeight;
+    return gapHeight +
+        math.sin(elapsedTime * gapPulseSpeed + phase) * gapPulseAmplitude;
+  }
+
   double topPipeBottomAt(double elapsedTime) =>
-      currentGapCenterY(elapsedTime) - gapHeight / 2;
+      currentGapCenterY(elapsedTime) - currentGapHeight(elapsedTime) / 2;
 
   double bottomPipeTopAt(double elapsedTime) =>
-      currentGapCenterY(elapsedTime) + gapHeight / 2;
+      currentGapCenterY(elapsedTime) + currentGapHeight(elapsedTime) / 2;
 }
 
 class HeartPickup {

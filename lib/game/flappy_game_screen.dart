@@ -646,18 +646,41 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _pipesSpawnedCount += 1;
 
     final ObstacleKind kind;
-    if (_pipesSpawnedCount >= 3 && _pipesSpawnedCount % 3 == 0) {
-      kind = ObstacleKind.hoverPropellerGate;
-    } else if (_pipesSpawnedCount >= 4 && _pipesSpawnedCount % 4 == 0) {
-      kind = ObstacleKind.beaconTower;
-    } else {
+    if (_pipesSpawnedCount == 1) {
       kind = ObstacleKind.emeraldCylinder;
+    } else {
+      const List<ObstacleKind> rotation = <ObstacleKind>[
+        ObstacleKind.crystalSpire,
+        ObstacleKind.hoverPropellerGate,
+        ObstacleKind.skyDrone,
+        ObstacleKind.teslaCoil,
+        ObstacleKind.beaconTower,
+        ObstacleKind.emeraldCylinder,
+      ];
+      kind = rotation[(_pipesSpawnedCount - 2) % rotation.length];
     }
 
-    final double hoverAmplitude =
-        kind == ObstacleKind.hoverPropellerGate ? 20.0 : 0.0;
-    final double gap = _mode.pipeGap;
-    final double margin = 68.0 + gap / 2 + hoverAmplitude;
+    final double hoverAmplitude = switch (kind) {
+      ObstacleKind.hoverPropellerGate => 20.0,
+      ObstacleKind.crystalSpire => 12.0,
+      ObstacleKind.skyDrone => 34.0,
+      _ => 0.0,
+    };
+    final double hoverSpeed = switch (kind) {
+      ObstacleKind.crystalSpire => 1.9,
+      ObstacleKind.skyDrone => 2.0,
+      _ => 2.2,
+    };
+    final double gapPulseAmplitude =
+        kind == ObstacleKind.teslaCoil ? 18.0 : 0.0;
+    final double gapPulseSpeed = kind == ObstacleKind.teslaCoil ? 2.6 : 0.0;
+
+    final double gap = kind == ObstacleKind.teslaCoil
+        ? _mode.pipeGap + 18.0
+        : _mode.pipeGap;
+    final double margin = kind == ObstacleKind.skyDrone
+        ? math.min(120.0, _groundTop * 0.28)
+        : 68.0 + gap / 2 + hoverAmplitude + gapPulseAmplitude / 2;
     final double minY = margin;
     final double maxY = math.max(minY + 10.0, _groundTop - margin);
 
@@ -680,16 +703,22 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         gapHeight: gap,
         kind: kind,
         hoverAmplitude: hoverAmplitude,
-        hoverSpeed: 2.2,
+        hoverSpeed: hoverSpeed,
         phase: phase,
+        gapPulseAmplitude: gapPulseAmplitude,
+        gapPulseSpeed: gapPulseSpeed,
       ),
     );
 
     if (_mode.heartsEnabled && _pipesSpawnedCount % 2 == 1) {
+      final double heartY = kind == ObstacleKind.skyDrone
+          ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
+              .clamp(58.0, _groundTop - 58.0)
+          : gapY;
       _hearts.add(
         HeartPickup(
           x: x + GamePhysics.pipeWidth / 2,
-          baseY: gapY,
+          baseY: heartY,
           phase: _rng.nextDouble() * math.pi * 2,
         ),
       );
@@ -702,6 +731,18 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     const double r = GamePhysics.birdHitRadius;
 
     for (final PipePair pipe in _pipes) {
+      if (pipe.kind == ObstacleKind.skyDrone) {
+        final double droneX = pipe.x + GamePhysics.pipeWidth / 2;
+        final double droneY = pipe.currentGapCenterY(_elapsedTime);
+        final double dx = bx - droneX;
+        final double dy = by - droneY;
+        const double combinedR = r + PipePair.skyDroneHitRadius;
+        if (dx * dx + dy * dy < combinedR * combinedR) {
+          return true;
+        }
+        continue;
+      }
+
       if (pipe.x - GamePhysics.pipeCapOverhang > bx + r ||
           pipe.x + GamePhysics.pipeWidth + GamePhysics.pipeCapOverhang <
               bx - r) {
@@ -710,6 +751,48 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
       final double topBottom = pipe.topPipeBottomAt(_elapsedTime);
       final double bottomTop = pipe.bottomPipeTopAt(_elapsedTime);
+
+      if (pipe.kind == ObstacleKind.crystalSpire) {
+        if (topBottom > 0) {
+          final double tipH = math.min(34.0, (topBottom + 12.0) * 0.45);
+          final Rect topShaft = Rect.fromLTWH(
+            pipe.x,
+            -220,
+            GamePhysics.pipeWidth,
+            (topBottom - tipH) + 220,
+          );
+          final Rect topTipCore = Rect.fromLTWH(
+            pipe.x + 12,
+            topBottom - tipH,
+            GamePhysics.pipeWidth - 24,
+            tipH,
+          );
+          if (_circleIntersectsRect(bx, by, r, topShaft) ||
+              _circleIntersectsRect(bx, by, r, topTipCore)) {
+            return true;
+          }
+        }
+        if (bottomTop < _groundTop) {
+          final double tipH = math.min(34.0, (_groundTop - bottomTop) * 0.45);
+          final Rect bottomShaft = Rect.fromLTWH(
+            pipe.x,
+            bottomTop + tipH,
+            GamePhysics.pipeWidth,
+            _groundTop - (bottomTop + tipH),
+          );
+          final Rect bottomTipCore = Rect.fromLTWH(
+            pipe.x + 12,
+            bottomTop,
+            GamePhysics.pipeWidth - 24,
+            tipH,
+          );
+          if (_circleIntersectsRect(bx, by, r, bottomShaft) ||
+              _circleIntersectsRect(bx, by, r, bottomTipCore)) {
+            return true;
+          }
+        }
+        continue;
+      }
 
       if (topBottom > 0) {
         final Rect topShaft = Rect.fromLTWH(

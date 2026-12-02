@@ -836,31 +836,65 @@ class FlappyScenePainter extends CustomPainter {
 
   void _drawPipes3D(Canvas canvas, double groundTop) {
     for (final PipePair pipe in pipes) {
+      if (pipe.kind == ObstacleKind.skyDrone) {
+        _drawSkyDrone3D(
+          canvas: canvas,
+          center: Offset(
+            pipe.x + GamePhysics.pipeWidth / 2,
+            pipe.currentGapCenterY(elapsedTime),
+          ),
+          phase: pipe.phase,
+        );
+        continue;
+      }
+
       final double topBottom = pipe.topPipeBottomAt(elapsedTime);
       final double bottomTop = pipe.bottomPipeTopAt(elapsedTime);
 
       if (topBottom > 0) {
-        _drawSingle3DObstacle(
-          canvas: canvas,
-          x: pipe.x,
-          top: -12,
-          bottom: topBottom,
-          capAtBottom: true,
-          kind: pipe.kind,
-          phase: pipe.phase,
-        );
+        if (pipe.kind == ObstacleKind.crystalSpire) {
+          _drawCrystalSpire3D(
+            canvas: canvas,
+            x: pipe.x,
+            top: -12,
+            bottom: topBottom,
+            tipAtBottom: true,
+            phase: pipe.phase,
+          );
+        } else {
+          _drawSingle3DObstacle(
+            canvas: canvas,
+            x: pipe.x,
+            top: -12,
+            bottom: topBottom,
+            capAtBottom: true,
+            kind: pipe.kind,
+            phase: pipe.phase,
+          );
+        }
       }
 
       if (bottomTop < groundTop) {
-        _drawSingle3DObstacle(
-          canvas: canvas,
-          x: pipe.x,
-          top: bottomTop,
-          bottom: groundTop,
-          capAtBottom: false,
-          kind: pipe.kind,
-          phase: pipe.phase,
-        );
+        if (pipe.kind == ObstacleKind.crystalSpire) {
+          _drawCrystalSpire3D(
+            canvas: canvas,
+            x: pipe.x,
+            top: bottomTop,
+            bottom: groundTop,
+            tipAtBottom: false,
+            phase: pipe.phase,
+          );
+        } else {
+          _drawSingle3DObstacle(
+            canvas: canvas,
+            x: pipe.x,
+            top: bottomTop,
+            bottom: groundTop,
+            capAtBottom: false,
+            kind: pipe.kind,
+            phase: pipe.phase,
+          );
+        }
       }
     }
   }
@@ -913,6 +947,23 @@ class FlappyScenePainter extends CustomPainter {
         sideShadowColor = const Color(0xFF4C0519);
         rimAccentColor = GameColors.gateGold;
         borderColor = const Color(0xFF2D0612);
+      case ObstacleKind.teslaCoil:
+        gradientColors = const [
+          GameColors.teslaDark,
+          GameColors.teslaMid,
+          GameColors.teslaLight,
+          GameColors.teslaMid,
+          GameColors.teslaDark,
+        ];
+        sideShadowColor = const Color(0xFF0F172A);
+        rimAccentColor = GameColors.teslaArc;
+        borderColor = const Color(0xFF020617);
+      case ObstacleKind.crystalSpire:
+      case ObstacleKind.skyDrone:
+        gradientColors = gameMap.primaryPillarGradient;
+        sideShadowColor = gameMap.primaryPillarSideShadow;
+        rimAccentColor = gameMap.primaryPillarRim;
+        borderColor = gameMap.primaryPillarBorder;
     }
 
     final Rect shaftRect = Rect.fromLTWH(x, top, w, bottom - top);
@@ -960,6 +1011,21 @@ class FlappyScenePainter extends CustomPainter {
         canvas.drawRect(
           Rect.fromLTWH(shaftRect.left + 2, ry, shaftRect.width - 4, 5),
           Paint()..color = GameColors.gateGold.withValues(alpha: 0.75),
+        );
+      }
+    } else if (kind == ObstacleKind.teslaCoil) {
+      // Glowing cyan induction coils along the shaft
+      final double pulse = 0.55 + 0.45 * math.sin(elapsedTime * 7.5 + phase);
+      for (double ry = shaftRect.top + 30;
+          ry < shaftRect.bottom - 30;
+          ry += 38) {
+        canvas.drawRect(
+          Rect.fromLTWH(shaftRect.left + 2, ry, shaftRect.width - 4, 6),
+          Paint()..color = GameColors.teslaArc.withValues(alpha: 0.35 + 0.55 * pulse),
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(shaftRect.left + 2, ry + 1.5, shaftRect.width - 4, 2),
+          Paint()..color = Colors.white.withValues(alpha: 0.65 * pulse),
         );
       }
     }
@@ -1043,7 +1109,325 @@ class FlappyScenePainter extends CustomPainter {
             ],
           ).createShader(Rect.fromCircle(center: orbCenter, radius: 6)),
       );
+    } else if (kind == ObstacleKind.teslaCoil) {
+      _drawTeslaEmitterArcs(
+        canvas: canvas,
+        capRect: capRect,
+        capAtBottom: capAtBottom,
+        phase: phase,
+      );
     }
+  }
+
+  void _drawCrystalSpire3D({
+    required Canvas canvas,
+    required double x,
+    required double top,
+    required double bottom,
+    required bool tipAtBottom,
+    required double phase,
+  }) {
+    const double w = GamePhysics.pipeWidth;
+    const double depth = GamePhysics.obstacle3dDepth;
+    const double skewY = 6.0;
+    final double totalH = bottom - top;
+    if (totalH <= 8) return;
+
+    final double tipH = math.min(34.0, totalH * 0.45);
+    final double shaftTop = tipAtBottom ? top : top + tipH;
+    final double shaftBottom = tipAtBottom ? bottom - tipH : bottom;
+    final Rect shaftRect = Rect.fromLTWH(x, shaftTop, w, shaftBottom - shaftTop);
+
+    // Soft cast shadow
+    canvas.drawRect(
+      Rect.fromLTWH(x + depth + 4, top + 2, w, totalH),
+      Paint()..color = const Color(0x160F172A),
+    );
+
+    // 3D extruded right side on shaft
+    if (shaftRect.height > 0) {
+      final Path shaftSide = Path()
+        ..moveTo(shaftRect.right, shaftRect.top)
+        ..lineTo(shaftRect.right + depth, shaftRect.top - skewY)
+        ..lineTo(shaftRect.right + depth, shaftRect.bottom - skewY)
+        ..lineTo(shaftRect.right, shaftRect.bottom)
+        ..close();
+      canvas.drawPath(shaftSide, Paint()..color = const Color(0xFF2E1065));
+
+      // Three faceted vertical crystal planes
+      canvas.drawRect(
+        Rect.fromLTWH(x, shaftRect.top, w * 0.28, shaftRect.height),
+        Paint()..color = GameColors.crystalEdge.withValues(alpha: 0.9),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x + w * 0.28, shaftRect.top, w * 0.42, shaftRect.height),
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              GameColors.crystalBright,
+              GameColors.crystalMid,
+              GameColors.crystalBright,
+            ],
+          ).createShader(shaftRect),
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x + w * 0.70, shaftRect.top, w * 0.30, shaftRect.height),
+        Paint()..color = GameColors.crystalDeep,
+      );
+
+      // Shimmering diagonal crystal glint band
+      canvas.save();
+      canvas.clipRect(shaftRect);
+      final double sweepY = shaftRect.top +
+          (((elapsedTime * 78 + phase * 48) % (shaftRect.height + 100)) - 50);
+      final Path sheen = Path()
+        ..moveTo(x, sweepY)
+        ..lineTo(x + w, sweepY - 22)
+        ..lineTo(x + w, sweepY - 6)
+        ..lineTo(x, sweepY + 16)
+        ..close();
+      canvas.drawPath(
+        sheen,
+        Paint()..color = Colors.white.withValues(alpha: 0.32),
+      );
+      canvas.restore();
+
+      final Paint borderPaint = Paint()
+        ..color = const Color(0xFF1E1B4B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawRect(shaftRect, borderPaint);
+      canvas.drawPath(shaftSide, borderPaint);
+      canvas.drawLine(
+        Offset(x + w * 0.28, shaftRect.top),
+        Offset(x + w * 0.28, shaftRect.bottom),
+        borderPaint..strokeWidth = 1.4,
+      );
+      canvas.drawLine(
+        Offset(x + w * 0.70, shaftRect.top),
+        Offset(x + w * 0.70, shaftRect.bottom),
+        borderPaint,
+      );
+    }
+
+    // Pointed faceted 3D crystal spire tip
+    final double collarY = tipAtBottom ? shaftBottom : shaftTop;
+    final double apexY = tipAtBottom ? bottom : top;
+    final double apexX = x + w * 0.5;
+    final double leftCollarX = x - 4;
+    final double rightCollarX = x + w + 4;
+    final double midLeftX = x + w * 0.28;
+    final double midRightX = x + w * 0.70;
+
+    final Path leftFacet = Path()
+      ..moveTo(leftCollarX, collarY)
+      ..lineTo(midLeftX, collarY)
+      ..lineTo(apexX, apexY)
+      ..close();
+    final Path centerFacet = Path()
+      ..moveTo(midLeftX, collarY)
+      ..lineTo(midRightX, collarY)
+      ..lineTo(apexX, apexY)
+      ..close();
+    final Path rightFacet = Path()
+      ..moveTo(midRightX, collarY)
+      ..lineTo(rightCollarX, collarY)
+      ..lineTo(apexX, apexY)
+      ..close();
+    final Path sideDepthFacet = Path()
+      ..moveTo(rightCollarX, collarY)
+      ..lineTo(rightCollarX + depth * 0.85, collarY - skewY)
+      ..lineTo(apexX, apexY)
+      ..close();
+
+    canvas.drawPath(sideDepthFacet, Paint()..color = const Color(0xFF2E1065));
+    canvas.drawPath(leftFacet, Paint()..color = GameColors.crystalEdge);
+    canvas.drawPath(centerFacet, Paint()..color = GameColors.crystalBright);
+    canvas.drawPath(rightFacet, Paint()..color = GameColors.crystalMid);
+
+    final Paint tipStroke = Paint()
+      ..color = const Color(0xFF1E1B4B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.1
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(leftFacet, tipStroke);
+    canvas.drawPath(centerFacet, tipStroke);
+    canvas.drawPath(rightFacet, tipStroke);
+    canvas.drawPath(sideDepthFacet, tipStroke);
+
+    // Sparkling glint star near crystal tip
+    final double glint = 0.45 + 0.55 * math.sin(elapsedTime * 5.0 + phase).abs();
+    final Offset glintPos = Offset(
+      x + w * 0.36,
+      collarY + (apexY - collarY) * 0.45,
+    );
+    canvas.drawCircle(
+      glintPos,
+      4.5 * glint,
+      Paint()..color = Colors.white.withValues(alpha: 0.75 * glint),
+    );
+  }
+
+  void _drawTeslaEmitterArcs({
+    required Canvas canvas,
+    required Rect capRect,
+    required bool capAtBottom,
+    required double phase,
+  }) {
+    final double mouthY = capAtBottom ? capRect.bottom : capRect.top;
+    final double prongY = capAtBottom ? mouthY - 5 : mouthY + 5;
+    final double leftX = capRect.left + 14;
+    final double rightX = capRect.right - 14;
+
+    final Paint prongPaint = Paint()..color = GameColors.teslaArc;
+    canvas.drawCircle(Offset(leftX, prongY), 4.2, prongPaint);
+    canvas.drawCircle(Offset(rightX, prongY), 4.2, prongPaint);
+    canvas.drawCircle(Offset(leftX, prongY), 2.0, Paint()..color = Colors.white);
+    canvas.drawCircle(Offset(rightX, prongY), 2.0, Paint()..color = Colors.white);
+
+    // Crackling animated plasma arc jumping between emitter prongs
+    final double flicker = 0.55 + 0.45 * math.sin(elapsedTime * 18.0 + phase);
+    final Path arc = Path()..moveTo(leftX, prongY);
+    const int segments = 5;
+    for (int i = 1; i < segments; i++) {
+      final double t = i / segments;
+      final double ax = leftX + (rightX - leftX) * t;
+      final double jitter =
+          math.sin(elapsedTime * 28.0 + i * 2.7 + phase) * 5.5;
+      final double ay = prongY + jitter;
+      arc.lineTo(ax, ay);
+    }
+    arc.lineTo(rightX, prongY);
+
+    canvas.drawPath(
+      arc,
+      Paint()
+        ..color = GameColors.teslaArc.withValues(alpha: 0.45 * flicker)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+    canvas.drawPath(
+      arc,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.92 * flicker)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  void _drawSkyDrone3D({
+    required Canvas canvas,
+    required Offset center,
+    required double phase,
+  }) {
+    final double pulse = 0.75 + 0.25 * math.sin(elapsedTime * 7.0 + phase);
+    final double spin = elapsedTime * 3.8 + phase;
+
+    // Soft cast shadow & danger aura
+    canvas.drawCircle(
+      center + const Offset(5, 6),
+      28,
+      Paint()..color = const Color(0x280F172A),
+    );
+    canvas.drawCircle(
+      center,
+      36,
+      Paint()
+        ..color = GameColors.droneCoreGlow.withValues(alpha: 0.16 * pulse),
+    );
+
+    // Rotating 4-blade armored rotor spikes
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(spin);
+    for (int i = 0; i < 4; i++) {
+      canvas.save();
+      canvas.rotate((math.pi / 2) * i);
+      final Path blade = Path()
+        ..moveTo(-5, -16)
+        ..lineTo(0, -33)
+        ..lineTo(5, -16)
+        ..close();
+      canvas.drawPath(blade, Paint()..color = GameColors.teslaMid);
+      canvas.drawPath(
+        blade,
+        Paint()
+          ..color = const Color(0xFF0F172A)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..strokeJoin = StrokeJoin.round,
+      );
+      canvas.drawCircle(
+        const Offset(0, -29),
+        2.6,
+        Paint()..color = GameColors.droneCoreGlow,
+      );
+      canvas.restore();
+    }
+    canvas.restore();
+
+    // Volumetric 3D armored sphere hull
+    const double hullR = 21.0;
+    final Rect hullRect = Rect.fromCircle(center: center, radius: hullR);
+    canvas.drawCircle(
+      center,
+      hullR,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.35, -0.4),
+          radius: 0.95,
+          colors: [
+            Colors.white,
+            GameColors.droneHullLight,
+            GameColors.droneHullMid,
+            GameColors.droneHullDark,
+          ],
+          stops: [0.0, 0.2, 0.65, 1.0],
+        ).createShader(hullRect),
+    );
+
+    // Equatorial metallic armor band
+    canvas.drawRect(
+      Rect.fromCenter(center: center, width: hullR * 1.9, height: 6),
+      Paint()..color = const Color(0xFF1E1B4B),
+    );
+
+    // Outer hull stroke
+    canvas.drawCircle(
+      center,
+      hullR,
+      Paint()
+        ..color = const Color(0xFF0F172A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
+    );
+
+    // Glowing scanner core eye
+    canvas.drawCircle(
+      center,
+      8.5,
+      Paint()..color = const Color(0xFF0F172A),
+    );
+    canvas.drawCircle(
+      center,
+      6.5,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: [
+            Colors.white,
+            GameColors.droneCoreGlow,
+            const Color(0xFFBE123C),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: 6.5)),
+    );
   }
 
   void _paintCylinderRect(

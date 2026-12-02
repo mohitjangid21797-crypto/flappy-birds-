@@ -25,6 +25,27 @@ void main() {
     expect(HeartProgression.isMapUnlocked(GameMap.volcanicEmber, 5), isTrue);
   });
 
+  test('New obstacle kinds support breathing gaps and sky drone bounds', () {
+    expect(ObstacleKind.values.length, 6);
+
+    final PipePair tesla = PipePair(
+      x: 300,
+      baseGapCenterY: 260,
+      gapHeight: 170,
+      kind: ObstacleKind.teslaCoil,
+      hoverAmplitude: 0,
+      hoverSpeed: 0,
+      phase: 0,
+      gapPulseAmplitude: 18,
+      gapPulseSpeed: 2.6,
+    );
+    expect(tesla.currentGapHeight(0), closeTo(170, 0.001));
+    expect(
+      tesla.bottomPipeTopAt(1.0) - tesla.topPipeBottomAt(1.0),
+      closeTo(tesla.currentGapHeight(1.0), 0.001),
+    );
+  });
+
   testWidgets(
       '2130 Group 3D Flappy Bird works offline without Daily Board, shows maps, and starts game',
       (WidgetTester tester) async {
