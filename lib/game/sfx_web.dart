@@ -45,6 +45,12 @@ external String? _jsGetDailyStorage();
 @JS('flappySetDailyStorage')
 external void _jsSetDailyStorage(String json);
 
+@JS('flappyGetSelectedBird')
+external String? _jsGetSelectedBird();
+
+@JS('flappySetSelectedBird')
+external void _jsSetSelectedBird(String birdId);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -151,3 +157,18 @@ void writeWebDailyStorage(String json) {
   } catch (_) {}
 }
 
+String? readWebSelectedBird() {
+  try {
+    final String? val = _jsGetSelectedBird();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebSelectedBird(String birdId) {
+  try {
+    _jsSetSelectedBird(birdId);
+  } catch (_) {}
+}

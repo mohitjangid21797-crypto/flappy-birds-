@@ -7,23 +7,101 @@ import 'package:flappy_birds_game/game/game_state.dart';
 import 'package:flappy_birds_game/main.dart';
 
 void main() {
-  test('Heart collection increases level and unlocks maps progressively', () {
+  test('Heart collection uses Hill Climb progression, 25-pillar spawn scaling, and 100 map unlocks', () {
+    // Hill Climb-style escalating rank progression
     expect(HeartProgression.levelFromTotalHearts(0), 1);
-    expect(HeartProgression.isMapUnlocked(GameMap.skyPastel, 1), isTrue);
-    expect(HeartProgression.isMapUnlocked(GameMap.sunsetCanyon, 1), isFalse);
+    expect(HeartProgression.levelFromTotalHearts(1), 2);
+    expect(HeartProgression.levelFromTotalHearts(3), 3);
+    expect(HeartProgression.levelFromTotalHearts(7), 4);
+    expect(HeartProgression.levelFromTotalHearts(14), 5);
+    expect(HeartProgression.levelFromTotalHearts(25), 6);
+    expect(HeartProgression.levelFromTotalHearts(100), greaterThan(8));
 
-    expect(HeartProgression.levelFromTotalHearts(3), 2);
-    expect(HeartProgression.isMapUnlocked(GameMap.sunsetCanyon, 2), isTrue);
-    expect(HeartProgression.isMapUnlocked(GameMap.emeraldForest, 2), isFalse);
+    // Initially 25 pillars for 1 heart, then sharply harder at higher levels
+    expect(HeartProgression.pillarsPerHeartForLevel(1), 25);
+    expect(
+      HeartProgression.pillarsPerHeartForLevel(2),
+      greaterThan(HeartProgression.pillarsPerHeartForLevel(1)),
+    );
+    expect(
+      HeartProgression.pillarsPerHeartForLevel(5),
+      greaterThan(HeartProgression.pillarsPerHeartForLevel(3)),
+    );
+    expect(
+      HeartProgression.heartBobAmplitudeForLevel(4),
+      greaterThan(HeartProgression.heartBobAmplitudeForLevel(1)),
+    );
+    expect(
+      HeartProgression.heartBobSpeedForLevel(4),
+      greaterThan(HeartProgression.heartBobSpeedForLevel(1)),
+    );
+    expect(
+      HeartProgression.heartCollectRadiusForLevel(4),
+      lessThan(HeartProgression.heartCollectRadiusForLevel(1)),
+    );
 
-    expect(HeartProgression.levelFromTotalHearts(7), 3);
-    expect(HeartProgression.isMapUnlocked(GameMap.emeraldForest, 3), isTrue);
+    // 100 maps across 10 biomes with escalating heart thresholds starting at 100 for stage 2
+    expect(GameMap.values.length, 100);
+    expect(GameMap.values.first.stageNumber, 1);
+    expect(GameMap.values.first.requiredHearts, 0);
+    expect(GameMap.values[1].stageNumber, 2);
+    expect(GameMap.values[1].label, 'Breeze Meadow');
+    expect(GameMap.values[1].requiredHearts, 100);
+    expect(GameMap.values.last.stageNumber, 100);
+    expect(GameMap.values.last.label, 'Omega Singularity');
+    expect(GameMap.byId('skyPastel'), GameMap.skyPastel);
+    expect(GameMap.byId('map_100'), GameMap.values.last);
 
-    expect(HeartProgression.levelFromTotalHearts(12), 4);
-    expect(HeartProgression.isMapUnlocked(GameMap.midnightAurora, 4), isTrue);
+    for (int i = 1; i < GameMap.values.length; i++) {
+      expect(
+        GameMap.values[i].requiredHearts,
+        greaterThan(GameMap.values[i - 1].requiredHearts),
+      );
+    }
 
-    expect(HeartProgression.levelFromTotalHearts(18), 5);
-    expect(HeartProgression.isMapUnlocked(GameMap.volcanicEmber, 5), isTrue);
+    expect(HeartProgression.isMapUnlocked(GameMap.skyPastel, 0), isTrue);
+    expect(HeartProgression.isMapUnlocked(GameMap.values[1], 99), isFalse);
+    expect(HeartProgression.isMapUnlocked(GameMap.values[1], 100), isTrue);
+    expect(
+      HeartProgression.mapUnlockedBetween(99, 100),
+      GameMap.values[1],
+    );
+  });
+
+  test('10 Bird types expose distinct capabilities, unlocks, and home-turf matches', () {
+    expect(BirdSkin.values.length, 10);
+
+    expect(BirdSkin.auroraOwl.heartMagnetScale, greaterThan(1.0));
+    expect(BirdSkin.emberPhoenix.maxHearts, 4);
+    expect(GamePhysics.effectiveMaxHearts(BirdSkin.emberPhoenix), 4);
+    expect(BirdSkin.duneSwift.hitRadiusScale, lessThan(1.0));
+    expect(BirdSkin.coralDiver.gravityScale, lessThan(1.0));
+    expect(BirdSkin.neonCyber.heartChargeBonusEvery, greaterThan(0));
+
+    expect(
+      HeartProgression.isHomeTurfMatch(BirdSkin.skyCap, GameMap.skyPastel),
+      isTrue,
+    );
+    expect(
+      HeartProgression.isHomeTurfMatch(BirdSkin.solarAce, GameMap.sunsetCanyon),
+      isTrue,
+    );
+    expect(
+      HeartProgression.isHomeTurfMatch(BirdSkin.cosmicVoid, GameMap.values.last),
+      isTrue,
+    );
+    expect(
+      HeartProgression.isBirdUnlocked(BirdSkin.skyCap, 0),
+      isTrue,
+    );
+    expect(
+      HeartProgression.isBirdUnlocked(BirdSkin.auroraOwl, 149),
+      isFalse,
+    );
+    expect(
+      HeartProgression.birdUnlockedBetween(149, 150),
+      BirdSkin.auroraOwl,
+    );
   });
 
   test('New obstacle kinds support breathing gaps and sky drone bounds', () {
@@ -102,7 +180,7 @@ void main() {
   });
 
   testWidgets(
-      '2130 Group 3D Flappy Bird shows Daily Challenge, maps, and starts game',
+      'Tap Flying Bird opens Bird Garage & 100 Maps screens, supports Daily Challenge, and starts game',
       (WidgetTester tester) async {
     await tester.pumpWidget(const FlappyBirdApp());
     await tester.pump();
@@ -116,9 +194,29 @@ void main() {
     expect(find.text('Easy'), findsOneWidget);
     expect(find.text('Normal'), findsOneWidget);
     expect(find.text('Hard'), findsOneWidget);
-    expect(find.text('Sunny Sky'), findsOneWidget);
-    expect(find.text('Sunset Canyon'), findsOneWidget);
+    expect(find.text('Birds · Sky Cap'), findsOneWidget);
+    expect(find.text('Maps · Sunny Sky'), findsOneWidget);
     expect(find.text('Daily Board'), findsNothing);
+
+    await tester.tap(find.text('Birds · Sky Cap'));
+    await tester.pumpAndSettle();
+    expect(find.text('BIRD GARAGE'), findsOneWidget);
+    expect(find.text('Sky Cap'), findsOneWidget);
+    expect(find.text('Solar Ace'), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('BIRD GARAGE'), findsNothing);
+
+    await tester.tap(find.text('Maps · Sunny Sky'));
+    await tester.pumpAndSettle();
+    expect(find.text('STAGE MAPS (100)'), findsOneWidget);
+    expect(find.text('Breeze Meadow'), findsOneWidget);
+    expect(find.text('100 ♥'), findsOneWidget);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('STAGE MAPS (100)'), findsNothing);
 
     await tester.tap(find.text('Daily Challenge'));
     await tester.pump();

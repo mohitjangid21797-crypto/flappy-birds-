@@ -30,3 +30,6 @@ String? readWebDailyStorage() => null;
 
 void writeWebDailyStorage(String json) {}
 
+String? readWebSelectedBird() => null;
+
+void writeWebSelectedBird(String birdId) {}

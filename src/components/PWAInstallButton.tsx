@@ -16,7 +16,7 @@ export function PWAInstallButton() {
         onClick={install}
         title="Install Offline App"
         aria-label="Install Offline App"
-        className="h-11 px-3.5 rounded-xl bg-white/95 border border-[#1E3A5F]/20 shadow-[0_3px_0_rgba(15,39,68,0.14)] flex items-center gap-1.5 text-[#15325B] text-xs font-extrabold hover:bg-white transition-transform duration-150 active:scale-95 active:translate-y-0.5 cursor-pointer"
+        className="h-10 sm:h-11 px-2.5 sm:px-3.5 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_0_rgba(15,39,68,0.14)] flex items-center gap-1.5 text-[#15325B] text-[11.5px] sm:text-xs font-extrabold hover:bg-white transition-transform duration-150 active:scale-95 active:translate-y-0.5 cursor-pointer shrink-0"
       >
         <svg
           className="w-4 h-4 text-[#0EA5E9]"
@@ -31,7 +31,7 @@ export function PWAInstallButton() {
             d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2m-4-4l-4 4m0 0l-4-4m4 4V4"
           />
         </svg>
-        <span>Install</span>
+        <span className="hidden xs:inline sm:inline">Install</span>
       </button>
     );
   }
@@ -44,7 +44,7 @@ export function PWAInstallButton() {
           onClick={() => setShowIOSGuide(true)}
           title="Install on iOS"
           aria-label="Install on iOS"
-          className="h-11 px-3 rounded-xl bg-white/95 border border-[#1E3A5F]/20 shadow-[0_3px_0_rgba(15,39,68,0.14)] flex items-center gap-1.5 text-[#15325B] text-xs font-extrabold hover:bg-white cursor-pointer"
+          className="h-10 sm:h-11 px-2.5 sm:px-3 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_0_rgba(15,39,68,0.14)] flex items-center gap-1.5 text-[#15325B] text-[11.5px] sm:text-xs font-extrabold hover:bg-white cursor-pointer shrink-0"
         >
           <span>Install</span>
         </button>

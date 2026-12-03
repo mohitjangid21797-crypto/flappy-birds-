@@ -1,4 +1,4 @@
-import { BirdSkin } from './types';
+import { BIRD_SKINS, BirdSkin } from './types';
 
 export type SoundType =
   | 'flap'
@@ -9,12 +9,6 @@ export type SoundType =
   | 'hit'
   | 'die'
   | 'swoosh';
-
-const SKIN_PITCH_SCALE: Record<BirdSkin, number> = {
-  skyCap: 1.0,
-  solarAce: 0.9,
-  emeraldJet: 1.12,
-};
 
 // Cmaj7 -> Am7 -> Fmaj7 -> G6 daytime sky arcade groove (120 BPM, 0.25s per eighth note)
 const BGM_BARS: ReadonlyArray<{ bass: number; arp: readonly number[] }> = [
@@ -474,7 +468,7 @@ class WebSoundEngine {
     if (!bus || this._muted) return;
 
     const now = ctx.currentTime;
-    const pitch = SKIN_PITCH_SCALE[this.skin];
+    const pitch = (BIRD_SKINS[this.skin] ?? BIRD_SKINS.skyCap).pitchScale;
     const jitter = 0.97 + Math.random() * 0.06;
 
     if (type === 'flap') {
@@ -632,3 +626,19 @@ export function saveDifficulty(difficulty: string): void {
   }
 }
 
+export function loadSelectedBird(): string | null {
+  try {
+    const raw = window.localStorage.getItem('flappy_selected_bird');
+    return raw && raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedBird(birdId: string): void {
+  try {
+    window.localStorage.setItem('flappy_selected_bird', birdId);
+  } catch {
+    // Ignore storage quota errors
+  }
+}

@@ -25,10 +25,10 @@ class FlappyScenePainter extends CustomPainter {
     required this.feedbacks,
     required this.flashAlpha,
     required this.shakeOffset,
-    this.gameMap = GameMap.skyPastel,
+    GameMap? gameMap,
     this.bokehAlpha = 0.0,
     this.sessionDuration = 0.0,
-  });
+  }) : gameMap = gameMap ?? GameMap.skyPastel;
 
   final double elapsedTime;
   final double worldScroll;
@@ -54,7 +54,7 @@ class FlappyScenePainter extends CustomPainter {
   static final Starfield _starfield = Starfield();
 
   double get _nightProgress {
-    if (gameMap != GameMap.skyPastel) return 0.0;
+    if (gameMap.id != 'skyPastel') return 0.0;
     final double raw = (sessionDuration / 60.0).clamp(0.0, 1.0);
     return raw * raw * (3.0 - 2.0 * raw);
   }
@@ -76,7 +76,7 @@ class FlappyScenePainter extends CustomPainter {
 
     final double groundTop = size.height - GamePhysics.groundHeight;
     final double nightProgress = _nightProgress;
-    final double starIntensity = gameMap == GameMap.skyPastel
+    final double starIntensity = gameMap.id == 'skyPastel'
         ? (0.22 + 0.78 * nightProgress)
         : gameMap.baseStarIntensity;
 
@@ -89,12 +89,20 @@ class FlappyScenePainter extends CustomPainter {
       worldScroll,
       intensity: starIntensity,
     );
-    if (gameMap == GameMap.midnightAurora) {
+    if (gameMap.hasAurora) {
       _drawAuroraRibbons(canvas, size, groundTop);
+    }
+    if (gameMap.hasRainbow) {
+      _drawRainbowArch(canvas, size, groundTop);
+    }
+    if (gameMap.hasRingedPlanet &&
+        gameMap.celestialTheme != CelestialTheme.cosmicNebula) {
+      _drawCompanionRingedPlanet(canvas, size, groundTop);
     }
     _drawClouds(canvas, nightProgress);
     _drawGroupSkyWatermark(canvas, size, groundTop);
     _drawSkyBokehAndSparkles(canvas, size, groundTop);
+    _drawMapAtmosphere(canvas, size, groundTop);
     _drawPastelHills(canvas, size, groundTop, nightProgress);
     _drawPipes3D(canvas, groundTop);
     _drawHearts3D(canvas);
@@ -119,7 +127,7 @@ class FlappyScenePainter extends CustomPainter {
     double nightProgress,
   ) {
     final Rect skyRect = Rect.fromLTWH(0, 0, size.width, groundTop);
-    final List<Color> skyColors = gameMap == GameMap.skyPastel
+    final List<Color> skyColors = gameMap.id == 'skyPastel'
         ? [
             _lerpThreeStage(
               const Color(0xFF56C8FA),
@@ -160,56 +168,171 @@ class FlappyScenePainter extends CustomPainter {
     canvas.save();
     canvas.clipRect(skyRect);
 
-    switch (gameMap.celestialTheme) {
-      case CelestialTheme.dayNightCycle:
-        final double sunAlpha = (1.0 - nightProgress / 0.52).clamp(0.0, 1.0);
-        if (sunAlpha > 0.01) {
-          _drawSunOrb(
-            canvas,
-            Offset(size.width * 0.14, 78.0 + (1.0 - sunAlpha) * 150.0),
-            sunAlpha,
-            GameColors.sunCore,
-            GameColors.sunGlow,
-          );
-        }
-        final double moonT = ((nightProgress - 0.34) / 0.44).clamp(0.0, 1.0);
-        final double moonRise = moonT * moonT * (3.0 - 2.0 * moonT);
-        if (moonRise > 0.01) {
-          _drawCrescentMoon(
-            canvas,
-            Offset(size.width * 0.14, 78.0 + (1.0 - moonRise) * 140.0),
-            moonRise,
-          );
-        }
-      case CelestialTheme.goldenSunset:
-        _drawSunOrb(
-          canvas,
-          Offset(size.width * 0.78, math.max(96.0, groundTop * 0.34)),
-          0.96,
-          const Color(0xFFFFF3B0),
-          const Color(0xFFFB923C),
-        );
-      case CelestialTheme.mintDaylight:
-        _drawSunOrb(
-          canvas,
-          Offset(size.width * 0.16, 76.0),
-          1.0,
-          const Color(0xFFECFDF5),
-          const Color(0xFF6EE7B7),
-        );
-      case CelestialTheme.auroraNight:
-        _drawCrescentMoon(
-          canvas,
-          Offset(size.width * 0.16, 78.0),
-          1.0,
-        );
-      case CelestialTheme.volcanicEclipse:
-        _drawVolcanicEclipse(
-          canvas,
-          Offset(size.width * 0.76, math.max(92.0, groundTop * 0.30)),
-        );
+    final Offset celestialPos = Offset(
+      size.width * gameMap.celestialX,
+      math.max(66.0, groundTop * gameMap.celestialY),
+    );
+    final double cScale = gameMap.celestialScale;
+
+    void withCelestialTransform(void Function() drawFn) {
+      canvas.save();
+      canvas.translate(celestialPos.dx, celestialPos.dy);
+      canvas.scale(cScale);
+      drawFn();
+      canvas.restore();
     }
 
+    switch (gameMap.celestialTheme) {
+      case CelestialTheme.dayNightCycle:
+        if (gameMap.id == 'skyPastel') {
+          final double sunAlpha =
+              (1.0 - nightProgress / 0.52).clamp(0.0, 1.0);
+          if (sunAlpha > 0.01) {
+            _drawSunOrb(
+              canvas,
+              Offset(size.width * 0.14, 78.0 + (1.0 - sunAlpha) * 150.0),
+              sunAlpha,
+              GameColors.sunCore,
+              GameColors.sunGlow,
+            );
+          }
+          final double moonT =
+              ((nightProgress - 0.34) / 0.44).clamp(0.0, 1.0);
+          final double moonRise = moonT * moonT * (3.0 - 2.0 * moonT);
+          if (moonRise > 0.01) {
+            _drawCrescentMoon(
+              canvas,
+              Offset(size.width * 0.14, 78.0 + (1.0 - moonRise) * 140.0),
+              moonRise,
+            );
+          }
+        } else {
+          withCelestialTransform(() {
+            _drawSunOrb(
+              canvas,
+              Offset.zero,
+              0.96,
+              GameColors.sunCore,
+              gameMap.swatchSecondary,
+            );
+          });
+        }
+      case CelestialTheme.goldenSunset:
+        withCelestialTransform(() {
+          _drawSunOrb(
+            canvas,
+            Offset.zero,
+            0.96,
+            const Color(0xFFFFF3B0),
+            const Color(0xFFFB923C),
+          );
+        });
+      case CelestialTheme.mintDaylight:
+        withCelestialTransform(() {
+          _drawSunOrb(
+            canvas,
+            Offset.zero,
+            1.0,
+            const Color(0xFFECFDF5),
+            const Color(0xFF6EE7B7),
+          );
+        });
+      case CelestialTheme.auroraNight:
+        withCelestialTransform(() {
+          _drawCrescentMoon(canvas, Offset.zero, 1.0);
+        });
+      case CelestialTheme.volcanicEclipse:
+        withCelestialTransform(() {
+          _drawVolcanicEclipse(canvas, Offset.zero);
+        });
+      case CelestialTheme.glacierSun:
+        withCelestialTransform(() {
+          _drawGlacierSun(canvas, Offset.zero);
+        });
+      case CelestialTheme.desertMirage:
+        withCelestialTransform(() {
+          _drawSunOrb(
+            canvas,
+            Offset.zero,
+            0.95,
+            const Color(0xFFFEF08A),
+            const Color(0xFFF59E0B),
+          );
+        });
+      case CelestialTheme.abyssGlow:
+        _drawAbyssGlow(canvas, size, groundTop);
+      case CelestialTheme.neonGridMoon:
+        _drawNeonSynthMoon(canvas, celestialPos, size, groundTop);
+      case CelestialTheme.cosmicNebula:
+        _drawCosmicNebula(canvas, size, groundTop);
+    }
+
+    canvas.restore();
+  }
+
+  void _drawRainbowArch(Canvas canvas, Size size, double groundTop) {
+    if (groundTop <= 120) return;
+    final Offset center = Offset(size.width * 0.54, groundTop + 20);
+    final double baseR = math.min(size.width * 0.56, groundTop * 0.92);
+    const List<Color> bands = <Color>[
+      Color(0x28F43F5E),
+      Color(0x26FB923C),
+      Color(0x26FACC15),
+      Color(0x2434D399),
+      Color(0x2638BDF8),
+      Color(0x24A855F7),
+    ];
+    for (int i = 0; i < bands.length; i++) {
+      final double r = baseR - i * 6.5;
+      if (r <= 10) continue;
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: r),
+        math.pi * 1.08,
+        math.pi * 0.84,
+        false,
+        Paint()
+          ..color = bands[i]
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.5,
+      );
+    }
+  }
+
+  void _drawCompanionRingedPlanet(
+    Canvas canvas,
+    Size size,
+    double groundTop,
+  ) {
+    final double px = size.width * (gameMap.celestialX > 0.5 ? 0.22 : 0.78);
+    final double py = math.max(68.0, groundTop * 0.22);
+    final double r = 15.0 * gameMap.celestialScale;
+    final Offset center = Offset(px, py);
+
+    canvas.drawCircle(
+      center,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.3, -0.3),
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.82),
+            gameMap.swatchSecondary.withValues(alpha: 0.76),
+            gameMap.hillFront.withValues(alpha: 0.76),
+          ],
+          stops: const <double>[0.0, 0.55, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: r)),
+    );
+
+    canvas.save();
+    canvas.translate(px, py);
+    canvas.rotate(-0.34);
+    canvas.drawOval(
+      Rect.fromLTRB(-r * 1.75, -r * 0.34, r * 1.75, r * 0.34),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.52)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
     canvas.restore();
   }
 
@@ -356,6 +479,139 @@ class FlappyScenePainter extends CustomPainter {
     );
   }
 
+  void _drawGlacierSun(Canvas canvas, Offset center) {
+    _drawSunOrb(
+      canvas,
+      center,
+      0.92,
+      const Color(0xFFF0F9FF),
+      const Color(0xFF38BDF8),
+    );
+    // Crisp hexagonal ice halo ring
+    final double pulse = 1.0 + 0.04 * math.sin(elapsedTime * 2.0);
+    canvas.drawCircle(
+      center,
+      44 * pulse,
+      Paint()
+        ..color = const Color(0x66BAE6FD)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  void _drawAbyssGlow(Canvas canvas, Size size, double groundTop) {
+    for (int i = 0; i < 6; i++) {
+      final double fx = size.width * (0.12 + i * 0.16);
+      final double drift = math.sin(elapsedTime * 1.1 + i * 1.7) * 18.0;
+      final double fy = groundTop * (0.28 + (i % 3) * 0.18) + drift;
+      final double r = 24.0 + (i % 3) * 10.0;
+      canvas.drawCircle(
+        Offset(fx, fy),
+        r,
+        Paint()
+          ..shader = RadialGradient(
+            colors: const [
+              Color(0x665EEAD4),
+              Color(0x222DD4BF),
+              Color(0x002DD4BF),
+            ],
+          ).createShader(Rect.fromCircle(center: Offset(fx, fy), radius: r)),
+      );
+    }
+  }
+
+  void _drawNeonSynthMoon(
+    Canvas canvas,
+    Offset center,
+    Size size,
+    double groundTop,
+  ) {
+    final double r = 34.0;
+    canvas.drawCircle(
+      center,
+      54.0,
+      Paint()
+        ..shader = RadialGradient(
+          colors: const [
+            Color(0x55F472B6),
+            Color(0x2222D3EE),
+            Color(0x0022D3EE),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: 54.0)),
+    );
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: center, radius: r)),
+    );
+    canvas.drawRect(
+      Rect.fromCircle(center: center, radius: r),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFFFDE047),
+            Color(0xFFF43F5E),
+            Color(0xFFA855F7),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: r)),
+    );
+    for (int s = 0; s < 4; s++) {
+      final double sy = center.dy + 4 + s * 7.0;
+      canvas.drawRect(
+        Rect.fromLTWH(center.dx - r, sy, r * 2, 2.2 + s * 0.5),
+        Paint()..color = const Color(0xFF1E1B4B),
+      );
+    }
+    canvas.restore();
+    // Subtle horizon cyber glow line
+    canvas.drawLine(
+      Offset(0, groundTop - 2),
+      Offset(size.width, groundTop - 2),
+      Paint()
+        ..color = const Color(0x8822D3EE)
+        ..strokeWidth = 2.0,
+    );
+  }
+
+  void _drawCosmicNebula(Canvas canvas, Size size, double groundTop) {
+    final Offset p1 = Offset(size.width * 0.25, math.max(90, groundTop * 0.30));
+    final Offset p2 = Offset(size.width * 0.78, math.max(82, groundTop * 0.25));
+    canvas.drawCircle(
+      p1,
+      86,
+      Paint()
+        ..shader = RadialGradient(
+          colors: const [
+            Color(0x44C084FC),
+            Color(0x18F472B6),
+            Color(0x00000000),
+          ],
+        ).createShader(Rect.fromCircle(center: p1, radius: 86)),
+    );
+    canvas.drawCircle(
+      p2,
+      22,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.3, -0.3),
+          colors: [Color(0xFFFEF08A), Color(0xFFA855F7), Color(0xFF3B0764)],
+        ).createShader(Rect.fromCircle(center: p2, radius: 22)),
+    );
+    // Tilted planetary ring
+    canvas.save();
+    canvas.translate(p2.dx, p2.dy);
+    canvas.rotate(-0.35);
+    canvas.drawOval(
+      const Rect.fromLTRB(-36, -7, 36, 7),
+      Paint()
+        ..color = const Color(0xAAFDE047)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4,
+    );
+    canvas.restore();
+  }
+
   void _drawAuroraRibbons(Canvas canvas, Size size, double groundTop) {
     if (groundTop <= 100) return;
     canvas.save();
@@ -385,7 +641,7 @@ class FlappyScenePainter extends CustomPainter {
   }
 
   void _drawClouds(Canvas canvas, double nightProgress) {
-    final Color haloColor = gameMap == GameMap.skyPastel
+    final Color haloColor = gameMap.id == 'skyPastel'
         ? _lerpThreeStage(
             GameColors.cloudHalo,
             const Color(0xFF796EB8),
@@ -393,7 +649,7 @@ class FlappyScenePainter extends CustomPainter {
             nightProgress,
           )
         : gameMap.cloudHalo;
-    final Color fillColor = gameMap == GameMap.skyPastel
+    final Color fillColor = gameMap.id == 'skyPastel'
         ? _lerpThreeStage(
             GameColors.cloudFill,
             const Color(0xFFE5E0FA),
@@ -765,13 +1021,214 @@ class FlappyScenePainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _drawMapAtmosphere(Canvas canvas, Size size, double groundTop) {
+    if (groundTop <= 70.0) return;
+    final AtmosphereKind kind = gameMap.atmosphereKind;
+    if (kind == AtmosphereKind.sunlitSparkles) return;
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, groundTop));
+
+    final double span = size.width + 120.0;
+    final int count = (kind == AtmosphereKind.rainShowers ||
+            kind == AtmosphereKind.neonDataRain)
+        ? 24
+        : 18;
+
+    for (int i = 0; i < count; i++) {
+      final double seedA =
+          ((i * 0.6180339887) + gameMap.stageNumber * 0.031) % 1.0;
+      final double seedB = ((i * 0.3819660113) + 0.13) % 1.0;
+
+      if (kind == AtmosphereKind.rainShowers) {
+        final double rx = (((seedA * span -
+                        elapsedTime * 190.0 -
+                        worldScroll * 0.35) %
+                    span) +
+                span) %
+            span -
+            40.0;
+        final double ry = (seedB * groundTop + elapsedTime * 460.0) % groundTop;
+        canvas.drawLine(
+          Offset(rx, ry),
+          Offset(rx - 6.0, ry + 16.0),
+          Paint()
+            ..color = const Color(0x60E0F2FE)
+            ..strokeWidth = 1.4,
+        );
+      } else if (kind == AtmosphereKind.snowfall) {
+        final double sx = (((seedA * span -
+                        worldScroll * 0.14 +
+                        math.sin(elapsedTime * 1.4 + i) * 22.0) %
+                    span) +
+                span) %
+            span -
+            30.0;
+        final double sy =
+            (seedB * groundTop + elapsedTime * (42.0 + (i % 4) * 14.0)) %
+                groundTop;
+        canvas.drawCircle(
+          Offset(sx, sy),
+          2.0 + (i % 3) * 1.2,
+          Paint()
+            ..color =
+                Colors.white.withValues(alpha: 0.5 + (i % 3) * 0.16),
+        );
+      } else if (kind == AtmosphereKind.driftingPetals) {
+        final double px = (((seedA * span -
+                        elapsedTime * (48.0 + (i % 4) * 12.0) -
+                        worldScroll * 0.18) %
+                    span) +
+                span) %
+            span -
+            30.0;
+        final double py =
+            (seedB * groundTop + elapsedTime * (34.0 + (i % 3) * 10.0)) %
+                groundTop;
+        canvas.save();
+        canvas.translate(px, py);
+        canvas.rotate(elapsedTime * 1.8 + i);
+        canvas.drawOval(
+          const Rect.fromLTWH(-5.2, -2.5, 10.4, 5.0),
+          Paint()
+            ..color = i.isEven
+                ? const Color(0xCCFBCFE8)
+                : const Color(0xC7FFF1F2),
+        );
+        canvas.restore();
+      } else if (kind == AtmosphereKind.volcanicEmbers) {
+        final double ex = (((seedA * span -
+                        worldScroll * 0.22 +
+                        math.sin(elapsedTime * 2.2 + i) * 18.0) %
+                    span) +
+                span) %
+            span -
+            30.0;
+        final double rawY =
+            seedB * groundTop - elapsedTime * (68.0 + (i % 4) * 18.0);
+        final double ey = ((rawY % groundTop) + groundTop) % groundTop;
+        final double flicker =
+            0.55 + 0.45 * math.sin(elapsedTime * 8.0 + i);
+        canvas.drawCircle(
+          Offset(ex, ey),
+          1.8 + (i % 3) * 1.1,
+          Paint()
+            ..color = (i.isEven
+                    ? const Color(0xFFFB923C)
+                    : const Color(0xFFFEF08A))
+                .withValues(alpha: 0.8 * flicker),
+        );
+      } else if (kind == AtmosphereKind.fireflies) {
+        final double fx = (((seedA * span -
+                        worldScroll * 0.12 +
+                        math.sin(elapsedTime * 1.1 + i * 2) * 28.0) %
+                    span) +
+                span) %
+            span -
+            20.0;
+        final double fy = groundTop * 0.42 +
+            seedB * (groundTop * 0.52) +
+            math.cos(elapsedTime * 1.3 + i) * 14.0;
+        final double glow = 0.35 +
+            0.65 * math.max(0.0, math.sin(elapsedTime * 2.6 + i * 1.7));
+        canvas.drawCircle(
+          Offset(fx, fy),
+          8.0,
+          Paint()
+            ..color = const Color(0xFFFDE047).withValues(alpha: 0.24 * glow),
+        );
+        canvas.drawCircle(
+          Offset(fx, fy),
+          2.3,
+          Paint()
+            ..color = const Color(0xFFFEF9C3).withValues(alpha: 0.92 * glow),
+        );
+      } else if (kind == AtmosphereKind.abyssBubbles) {
+        final double bx = (((seedA * span -
+                        worldScroll * 0.16 +
+                        math.sin(elapsedTime * 1.9 + i) * 10.0) %
+                    span) +
+                span) %
+            span -
+            20.0;
+        final double rawY =
+            seedB * groundTop - elapsedTime * (42.0 + (i % 4) * 12.0);
+        final double by = ((rawY % groundTop) + groundTop) % groundTop;
+        final double br = 3.0 + (i % 4) * 1.8;
+        canvas.drawCircle(
+          Offset(bx, by),
+          br,
+          Paint()
+            ..color = const Color(0x94CFFAFE)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.3,
+        );
+        canvas.drawCircle(
+          Offset(bx - br * 0.32, by - br * 0.32),
+          math.max(1.0, br * 0.25),
+          Paint()..color = const Color(0x8CFFFFFF),
+        );
+      } else if (kind == AtmosphereKind.sandHaze) {
+        final double dx = (((seedA * span -
+                        elapsedTime * 220.0 -
+                        worldScroll * 0.4) %
+                    span) +
+                span) %
+            span -
+            40.0;
+        final double dy = groundTop * (0.28 + seedB * 0.68);
+        canvas.drawLine(
+          Offset(dx, dy),
+          Offset(dx + 32.0 + (i % 3) * 14.0, dy + 2.0),
+          Paint()
+            ..color = const Color(0x42FEF3C7)
+            ..strokeWidth = 2.0,
+        );
+      } else if (kind == AtmosphereKind.neonDataRain) {
+        final double nx =
+            (((seedA * size.width * 1.1 - worldScroll * 0.2) % size.width) +
+                    size.width) %
+                size.width;
+        final double ny =
+            (seedB * groundTop + elapsedTime * (150.0 + (i % 5) * 35.0)) %
+                groundTop;
+        canvas.drawLine(
+          Offset(nx, ny),
+          Offset(nx, ny + 15.0),
+          Paint()
+            ..color = i.isEven
+                ? const Color(0x7A22D3EE)
+                : const Color(0x6BE879F9)
+            ..strokeWidth = 2.0,
+        );
+      } else if (kind == AtmosphereKind.meteorShower) {
+        final double cycle = (elapsedTime * 0.45 + seedA * 4.5) % 4.5;
+        if (cycle < 1.1) {
+          final double mx =
+              size.width * (0.2 + seedB * 0.85) - cycle * 260.0;
+          final double my = 20.0 + seedA * (groundTop * 0.35) + cycle * 115.0;
+          canvas.drawLine(
+            Offset(mx, my),
+            Offset(mx + 28.0, my - 12.0),
+            Paint()
+              ..color = Colors.white
+                  .withValues(alpha: (0.75 * (1.0 - cycle / 1.1)).clamp(0.0, 1.0))
+              ..strokeWidth = 2.2,
+          );
+        }
+      }
+    }
+
+    canvas.restore();
+  }
+
   void _drawPastelHills(
     Canvas canvas,
     Size size,
     double groundTop,
     double nightProgress,
   ) {
-    final Color backColor = gameMap == GameMap.skyPastel
+    final Color backColor = gameMap.id == 'skyPastel'
         ? _lerpThreeStage(
             GameColors.hillBack,
             const Color(0xFF8A639E),
@@ -779,7 +1236,7 @@ class FlappyScenePainter extends CustomPainter {
             nightProgress,
           )
         : gameMap.hillBack;
-    final Color frontColor = gameMap == GameMap.skyPastel
+    final Color frontColor = gameMap.id == 'skyPastel'
         ? _lerpThreeStage(
             GameColors.hillFront,
             const Color(0xFF6B4387),
@@ -788,7 +1245,7 @@ class FlappyScenePainter extends CustomPainter {
           )
         : gameMap.hillFront;
 
-    _drawHillWave(
+    _drawTerrainLayer(
       canvas: canvas,
       width: size.width,
       groundTop: groundTop,
@@ -797,9 +1254,11 @@ class FlappyScenePainter extends CustomPainter {
       wavelength: 480,
       scroll: worldScroll * 0.16,
       color: backColor,
+      style: gameMap.terrainStyle,
+      isBack: true,
     );
 
-    _drawHillWave(
+    _drawTerrainLayer(
       canvas: canvas,
       width: size.width,
       groundTop: groundTop,
@@ -808,7 +1267,195 @@ class FlappyScenePainter extends CustomPainter {
       wavelength: 390,
       scroll: worldScroll * 0.28 + 140,
       color: frontColor,
+      style: gameMap.terrainStyle,
+      isBack: false,
     );
+  }
+
+  void _drawTerrainLayer({
+    required Canvas canvas,
+    required double width,
+    required double groundTop,
+    required double baseHeight,
+    required double amplitude,
+    required double wavelength,
+    required double scroll,
+    required Color color,
+    required TerrainStyle style,
+    required bool isBack,
+  }) {
+    if (style == TerrainStyle.rollingHills) {
+      _drawHillWave(
+        canvas: canvas,
+        width: width,
+        groundTop: groundTop,
+        baseHeight: baseHeight,
+        amplitude: amplitude,
+        wavelength: wavelength,
+        scroll: scroll,
+        color: color,
+      );
+      return;
+    }
+
+    if (style == TerrainStyle.floatingIslands) {
+      final double islandSpan = isBack ? 240.0 : 210.0;
+      final double offset = scroll % islandSpan;
+      final Paint fillPaint = Paint()..color = color;
+      final Paint capPaint = Paint()
+        ..color = (isBack ? gameMap.cloudFill : gameMap.grassBright)
+            .withValues(alpha: 0.55);
+
+      for (double x = -offset - islandSpan;
+          x < width + islandSpan;
+          x += islandSpan) {
+        final double iw = isBack ? 116.0 : 94.0;
+        final double ih = isBack ? 36.0 : 28.0;
+        final double iy = groundTop -
+            (isBack ? 158.0 : 96.0) +
+            math.sin((x + scroll) * 0.014) * 18.0;
+        final Path island = Path()
+          ..moveTo(x, iy)
+          ..quadraticBezierTo(x + iw * 0.5, iy - 12, x + iw, iy)
+          ..lineTo(x + iw * 0.72, iy + ih)
+          ..lineTo(x + iw * 0.45, iy + ih + 10)
+          ..lineTo(x + iw * 0.2, iy + ih * 0.85)
+          ..close();
+        canvas.drawPath(island, fillPaint);
+        canvas.drawRect(Rect.fromLTWH(x + 8, iy - 4, iw - 16, 5), capPaint);
+      }
+
+      _drawHillWave(
+        canvas: canvas,
+        width: width,
+        groundTop: groundTop,
+        baseHeight: isBack ? 56 : 34,
+        amplitude: 16,
+        wavelength: 360,
+        scroll: scroll * 0.8,
+        color: color,
+      );
+      return;
+    }
+
+    final Path path = Path()..moveTo(-24, groundTop);
+
+    switch (style) {
+      case TerrainStyle.alpinePeaks:
+        final double step = isBack ? 92.0 : 76.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          final int hash = (((x + scroll) / step).round().abs() * 37) % 5;
+          final double peakH = baseHeight + (hash / 4.0) * amplitude;
+          path.lineTo(x, groundTop - baseHeight * 0.45);
+          path.lineTo(x + step * 0.52, groundTop - peakH);
+        }
+      case TerrainStyle.canyonMesas:
+        final double step = isBack ? 140.0 : 112.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          final double mesaH = baseHeight + (isBack ? 24.0 : 14.0);
+          path.lineTo(x, groundTop - baseHeight * 0.52);
+          path.lineTo(x + step * 0.14, groundTop - mesaH);
+          path.lineTo(x + step * 0.62, groundTop - mesaH);
+          path.lineTo(x + step * 0.78, groundTop - baseHeight * 0.52);
+        }
+      case TerrainStyle.pineRidges:
+        final double step = isBack ? 34.0 : 28.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          final double hillY = groundTop -
+              baseHeight * 0.8 -
+              math.sin(((x + scroll) / wavelength) * math.pi * 2) *
+                  (amplitude * 0.55);
+          path.lineTo(x, hillY);
+          path.lineTo(x + step * 0.5, hillY - (isBack ? 26.0 : 32.0));
+        }
+      case TerrainStyle.sandDunes:
+        final double step = isBack ? 150.0 : 120.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          final double peakY = groundTop - baseHeight - amplitude * 0.65;
+          final double valleyY = groundTop - baseHeight * 0.55;
+          path.quadraticBezierTo(x + step * 0.45, peakY - 14, x + step * 0.68, peakY);
+          path.quadraticBezierTo(x + step * 0.84, valleyY, x + step, valleyY);
+        }
+      case TerrainStyle.volcanicCaldera:
+        final double step = isBack ? 130.0 : 104.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          path.lineTo(x, groundTop - baseHeight * 0.55);
+          path.lineTo(x + step * 0.25, groundTop - baseHeight - amplitude * 0.8);
+          path.lineTo(x + step * 0.48, groundTop - baseHeight - amplitude * 0.35);
+          path.lineTo(x + step * 0.72, groundTop - baseHeight - amplitude * 0.82);
+        }
+      case TerrainStyle.coralArches:
+        final double step = isBack ? 118.0 : 96.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          final double h = baseHeight + amplitude * 0.45;
+          path.quadraticBezierTo(
+            x + step * 0.25,
+            groundTop - h * 1.18,
+            x + step * 0.5,
+            groundTop - h * 0.72,
+          );
+          path.quadraticBezierTo(
+            x + step * 0.76,
+            groundTop - h * 1.24,
+            x + step,
+            groundTop - baseHeight * 0.55,
+          );
+        }
+      case TerrainStyle.cyberSkyline:
+        final double step = isBack ? 76.0 : 62.0;
+        final double offset = scroll % step;
+        final int maxIdx = (width / step).ceil() + 2;
+        for (int i = -2; i <= maxIdx; i++) {
+          final double x = i * step - offset;
+          final int idx = ((x + scroll) / step).floor();
+          final double hFactor =
+              0.55 + (((idx * 7 + (isBack ? 3 : 1)).abs() % 5) / 4.0) * 0.85;
+          final double topY = groundTop - baseHeight * hFactor - 12.0;
+          path.lineTo(x, topY);
+          path.lineTo(x + step * 0.86, topY);
+          path.lineTo(x + step * 0.86, groundTop - baseHeight * 0.35);
+          path.lineTo(x + step, groundTop - baseHeight * 0.35);
+        }
+      case TerrainStyle.pyramidMonoliths:
+        final double step = isBack ? 136.0 : 108.0;
+        final double offset = scroll % step;
+        for (double x = -offset - step; x <= width + step * 2; x += step) {
+          path.lineTo(x, groundTop - baseHeight * 0.42);
+          path.lineTo(x + step * 0.42, groundTop - baseHeight - amplitude * 0.85);
+          path.lineTo(x + step * 0.84, groundTop - baseHeight * 0.42);
+        }
+      case TerrainStyle.rollingHills:
+      case TerrainStyle.floatingIslands:
+        break;
+    }
+
+    path.lineTo(width + 24, groundTop);
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+
+    if (style == TerrainStyle.cyberSkyline && !isBack) {
+      const double step = 62.0;
+      final double offset = scroll % step;
+      final int maxIdx = (width / step).ceil() + 2;
+      final Paint winPaint = Paint()
+        ..color = gameMap.grassBright.withValues(alpha: 0.34);
+      for (int i = -2; i <= maxIdx; i++) {
+        final double x = i * step - offset;
+        final int idx = ((x + scroll) / step).floor();
+        final double hFactor = 0.55 + (((idx * 7 + 1).abs() % 5) / 4.0) * 0.85;
+        final double topY = groundTop - baseHeight * hFactor - 12.0;
+        for (double wy = topY + 8.0; wy < groundTop - 22.0; wy += 14.0) {
+          canvas.drawRect(Rect.fromLTWH(x + 8, wy, 8, 6), winPaint);
+          canvas.drawRect(Rect.fromLTWH(x + 24, wy, 8, 6), winPaint);
+        }
+      }
+    }
   }
 
   void _drawHillWave({
@@ -1482,8 +2129,9 @@ class FlappyScenePainter extends CustomPainter {
   void _drawHearts3D(Canvas canvas) {
     for (final HeartPickup heart in hearts) {
       if (heart.collected) continue;
-      final double y =
-          heart.baseY + math.sin(elapsedTime * 4.2 + heart.phase) * 6.0;
+      final double y = heart.baseY +
+          math.sin(elapsedTime * heart.bobSpeed + heart.phase) *
+              heart.bobAmplitude;
       final double pulse =
           1.0 + 0.08 * math.sin(elapsedTime * 6.0 + heart.phase);
       final double spinX =
@@ -1539,6 +2187,7 @@ class FlappyScenePainter extends CustomPainter {
   void _drawGroundTiles(Canvas canvas, Size size, double groundTop) {
     const double tileWidth = 64.0;
     final double offset = worldScroll % tileWidth;
+    final GroundPattern pat = gameMap.groundPattern;
 
     final Paint grassPaint = Paint()..color = gameMap.grassBright;
     final Paint grassDarkPaint = Paint()..color = gameMap.grassShadow;
@@ -1569,31 +2218,153 @@ class FlappyScenePainter extends CustomPainter {
     for (double x = -offset - tileWidth;
         x < size.width + tileWidth;
         x += tileWidth) {
-      final Path grassWave = Path()
-        ..moveTo(x, groundTop)
-        ..lineTo(x + tileWidth, groundTop)
-        ..lineTo(x + tileWidth, groundTop + 19)
-        ..lineTo(x + tileWidth * 0.78, groundTop + 26)
-        ..lineTo(x + tileWidth * 0.56, groundTop + 17)
-        ..lineTo(x + tileWidth * 0.34, groundTop + 26)
-        ..lineTo(x + tileWidth * 0.14, groundTop + 18)
-        ..lineTo(x, groundTop + 22)
-        ..close();
+      if (pat == GroundPattern.canyonBricks ||
+          pat == GroundPattern.cyberCircuit ||
+          pat == GroundPattern.frostedIce) {
+        canvas.drawRect(
+          Rect.fromLTWH(x, groundTop + 3, tileWidth, 18),
+          Paint()..color = const Color(0x38000000),
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(x, groundTop, tileWidth, 18),
+          grassPaint,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(x + 2, groundTop + 12, tileWidth - 4, 6),
+          grassDarkPaint,
+        );
+      } else if (pat == GroundPattern.mossCobble ||
+          pat == GroundPattern.coralBed) {
+        final Path scallop = Path()
+          ..moveTo(x, groundTop)
+          ..lineTo(x + tileWidth, groundTop)
+          ..lineTo(x + tileWidth, groundTop + 18)
+          ..quadraticBezierTo(
+            x + tileWidth * 0.75,
+            groundTop + 26,
+            x + tileWidth * 0.5,
+            groundTop + 18,
+          )
+          ..quadraticBezierTo(
+            x + tileWidth * 0.25,
+            groundTop + 26,
+            x,
+            groundTop + 18,
+          )
+          ..close();
+        canvas.drawPath(scallop, grassPaint);
+        canvas.drawRect(
+          Rect.fromLTWH(x + 2, groundTop + 2, tileWidth - 4, 4),
+          grassDarkPaint,
+        );
+      } else if (pat == GroundPattern.duneRipples) {
+        final Path sandCap = Path()
+          ..moveTo(x, groundTop)
+          ..lineTo(x + tileWidth, groundTop)
+          ..lineTo(x + tileWidth, groundTop + 16)
+          ..quadraticBezierTo(
+            x + tileWidth * 0.5,
+            groundTop + 24,
+            x,
+            groundTop + 16,
+          )
+          ..close();
+        canvas.drawPath(sandCap, grassPaint);
+        final Path ripple = Path()
+          ..moveTo(x + 6, groundTop + 42)
+          ..quadraticBezierTo(
+            x + tileWidth * 0.5,
+            groundTop + 36,
+            x + tileWidth - 6,
+            groundTop + 42,
+          );
+        canvas.drawPath(
+          ripple,
+          Paint()
+            ..color = gameMap.grassShadow
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+      } else {
+        final Path grassWave = Path()
+          ..moveTo(x, groundTop)
+          ..lineTo(x + tileWidth, groundTop)
+          ..lineTo(x + tileWidth, groundTop + 19)
+          ..lineTo(x + tileWidth * 0.78, groundTop + 26)
+          ..lineTo(x + tileWidth * 0.56, groundTop + 17)
+          ..lineTo(x + tileWidth * 0.34, groundTop + 26)
+          ..lineTo(x + tileWidth * 0.14, groundTop + 18)
+          ..lineTo(x, groundTop + 22)
+          ..close();
 
-      // 3D shadow lip under grass wave
-      canvas.drawPath(
-        grassWave.shift(const Offset(0, 3)),
-        Paint()..color = const Color(0x44000000),
-      );
-      canvas.drawPath(grassWave, grassPaint);
-      canvas.drawRect(
-        Rect.fromLTWH(x + 2, groundTop + 2, tileWidth - 4, 4),
-        grassDarkPaint,
-      );
+        canvas.drawPath(
+          grassWave.shift(const Offset(0, 3)),
+          Paint()..color = const Color(0x44000000),
+        );
+        canvas.drawPath(grassWave, grassPaint);
+        canvas.drawRect(
+          Rect.fromLTWH(x + 2, groundTop + 2, tileWidth - 4, 4),
+          grassDarkPaint,
+        );
+      }
 
-      canvas.drawCircle(Offset(x + 16, groundTop + 67), 2.5, pebblePaint);
-      canvas.drawCircle(Offset(x + 34, groundTop + 73), 2.0, pebblePaint);
-      canvas.drawCircle(Offset(x + 50, groundTop + 65), 2.8, pebblePaint);
+      if (pat == GroundPattern.cyberCircuit) {
+        final Path trace = Path()
+          ..moveTo(x + 12, groundTop + 36)
+          ..lineTo(x + 32, groundTop + 36)
+          ..lineTo(x + 42, groundTop + 52)
+          ..lineTo(x + 56, groundTop + 52);
+        canvas.drawPath(
+          trace,
+          Paint()
+            ..color = gameMap.grassBright.withValues(alpha: 0.6)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+        canvas.drawCircle(
+          Offset(x + 56, groundTop + 52),
+          3.0,
+          Paint()..color = gameMap.primaryPillarRim,
+        );
+      } else if (pat == GroundPattern.frostedIce) {
+        final Paint iceGlint = Paint()
+          ..color = const Color(0x72FFFFFF)
+          ..strokeWidth = 2.0;
+        canvas.drawLine(
+          Offset(x + 10, groundTop + 8),
+          Offset(x + 22, groundTop + 15),
+          iceGlint,
+        );
+        canvas.drawLine(
+          Offset(x + 36, groundTop + 32),
+          Offset(x + 52, groundTop + 48),
+          iceGlint,
+        );
+      } else if (pat == GroundPattern.canyonBricks) {
+        final Paint brickStroke = Paint()
+          ..color = gameMap.soilBottom
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0;
+        canvas.drawRect(Rect.fromLTWH(x + 6, groundTop + 28, 24, 14), brickStroke);
+        canvas.drawRect(Rect.fromLTWH(x + 34, groundTop + 28, 24, 14), brickStroke);
+        canvas.drawRect(Rect.fromLTWH(x + 18, groundTop + 46, 28, 14), brickStroke);
+      } else if (pat == GroundPattern.basaltPlates) {
+        final Path crack = Path()
+          ..moveTo(x + 14, groundTop + 26)
+          ..lineTo(x + 26, groundTop + 42)
+          ..lineTo(x + 20, groundTop + 58);
+        canvas.drawPath(
+          crack,
+          Paint()
+            ..color = gameMap.grassBright
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8,
+        );
+      } else {
+        canvas.drawCircle(Offset(x + 16, groundTop + 67), 2.5, pebblePaint);
+        canvas.drawCircle(Offset(x + 34, groundTop + 73), 2.0, pebblePaint);
+        canvas.drawCircle(Offset(x + 50, groundTop + 65), 2.8, pebblePaint);
+      }
 
       canvas.drawRect(
         Rect.fromLTWH(x, groundTop, 3.2, GamePhysics.groundHeight),
@@ -1671,7 +2442,7 @@ class FlappyScenePainter extends CustomPainter {
       Offset(birdX, birdY),
       29 * pulse,
       Paint()
-        ..color = GameColors.heartBright.withValues(alpha: 0.28)
+        ..color = birdSkin.accentGlow.withValues(alpha: 0.26)
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
@@ -1879,55 +2650,184 @@ void drawCool3DBird({
   canvas.drawPath(wing, outline);
   canvas.restore();
 
-  // 6. 3D Brown Fedora / Top Hat with bounce lag & cast brim shadow
-  // Shadow cast onto forehead
-  canvas.drawOval(
-    Rect.fromCenter(center: const Offset(2, -12), width: 22, height: 5),
-    Paint()..color = const Color(0x33000000),
-  );
+  // 6. Signature Bird Headgear (6 distinct styles across the 10 bird species)
+  switch (skin.headgear) {
+    case BirdHeadgear.fedora:
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(2, -12), width: 22, height: 5),
+        Paint()..color = const Color(0x33000000),
+      );
+      canvas.save();
+      canvas.translate(2, -13.5 - hatBounce * 5.5);
+      canvas.rotate(0.12 - hatBounce * 0.14);
 
-  canvas.save();
-  canvas.translate(2, -13.5 - hatBounce * 5.5);
-  canvas.rotate(0.12 - hatBounce * 0.14);
+      final RRect crown = RRect.fromRectAndCorners(
+        const Rect.fromLTWH(-10.5, -12, 21, 12),
+        topLeft: const Radius.circular(4.5),
+        topRight: const Radius.circular(4.5),
+      );
+      canvas.drawRRect(
+        crown,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [skin.hatCrown, skin.hatShade],
+            stops: const [0.4, 1.0],
+          ).createShader(crown.outerRect),
+      );
+      canvas.drawLine(
+        const Offset(-8, -10),
+        const Offset(-8, -4.5),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.35)
+          ..strokeWidth = 2.0,
+      );
+      canvas.drawRect(
+        const Rect.fromLTWH(-10.5, -4, 21, 4),
+        Paint()..color = GameColors.hatBand,
+      );
+      canvas.drawRRect(crown, outline);
 
-  final RRect crown = RRect.fromRectAndCorners(
-    const Rect.fromLTWH(-10.5, -12, 21, 12),
-    topLeft: const Radius.circular(4.5),
-    topRight: const Radius.circular(4.5),
-  );
-  canvas.drawRRect(
-    crown,
-    Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.centerLeft,
-        end: Alignment.centerRight,
-        colors: [skin.hatCrown, skin.hatShade],
-        stops: const [0.4, 1.0],
-      ).createShader(crown.outerRect),
-  );
-  // Hat specular edge highlight
-  canvas.drawLine(
-    const Offset(-8, -10),
-    const Offset(-8, -4.5),
-    Paint()
-      ..color = Colors.white.withValues(alpha: 0.35)
-      ..strokeWidth = 2.0,
-  );
-  // Hatband
-  canvas.drawRect(
-    const Rect.fromLTWH(-10.5, -4, 21, 4),
-    Paint()..color = GameColors.hatBand,
-  );
-  canvas.drawRRect(crown, outline);
+      final RRect brim = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-16, -2, 32, 5.2),
+        const Radius.circular(2.6),
+      );
+      canvas.drawRRect(brim, Paint()..color = skin.hatShade);
+      canvas.drawRRect(brim, outline);
+      canvas.restore();
 
-  // 3D Elliptical tilted brim
-  final RRect brim = RRect.fromRectAndRadius(
-    const Rect.fromLTWH(-16, -2, 32, 5.2),
-    const Radius.circular(2.6),
-  );
-  canvas.drawRRect(brim, Paint()..color = skin.hatShade);
-  canvas.drawRRect(brim, outline);
-  canvas.restore();
+    case BirdHeadgear.goggles:
+      canvas.save();
+      canvas.translate(2, -11.5 - hatBounce * 4.5);
+      canvas.rotate(0.08 - hatBounce * 0.1);
+      // Pilot strap & twin metallic aviator goggles perched on brow
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          const Rect.fromLTWH(-14, -3, 25, 5),
+          const Radius.circular(2.5),
+        ),
+        Paint()..color = skin.hatShade,
+      );
+      for (final double gx in [-1.5, 8.5]) {
+        canvas.drawCircle(
+          Offset(gx, -1.5),
+          6.0,
+          Paint()..color = skin.hatCrown,
+        );
+        canvas.drawCircle(
+          Offset(gx, -1.5),
+          4.0,
+          Paint()..color = skin.accentGlow,
+        );
+        canvas.drawCircle(
+          Offset(gx - 1.3, -2.8),
+          1.4,
+          Paint()..color = Colors.white,
+        );
+        canvas.drawCircle(Offset(gx, -1.5), 6.0, outline);
+      }
+      canvas.restore();
+
+    case BirdHeadgear.flameCrest:
+      canvas.save();
+      canvas.translate(0, -12.5 - hatBounce * 4.5);
+      final double flicker = math.sin(elapsedTime * 10.0) * 1.8;
+      final Path crest = Path()
+        ..moveTo(-10, 0)
+        ..lineTo(-14, -12 + flicker * 0.4)
+        ..lineTo(-4, -7)
+        ..lineTo(-1, -17 - flicker * 0.5)
+        ..lineTo(5, -8)
+        ..lineTo(12, -13 + flicker * 0.3)
+        ..lineTo(9, 1)
+        ..close();
+      canvas.drawPath(
+        crest,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.bottomCenter,
+            end: Alignment.topCenter,
+            colors: [skin.hatShade, skin.hatCrown, const Color(0xFFFEF08A)],
+          ).createShader(crest.getBounds()),
+      );
+      canvas.drawPath(crest, outline);
+      canvas.restore();
+
+    case BirdHeadgear.beanie:
+      canvas.save();
+      canvas.translate(1, -12.5 - hatBounce * 5.0);
+      canvas.rotate(0.08 - hatBounce * 0.12);
+      final RRect dome = RRect.fromRectAndCorners(
+        const Rect.fromLTWH(-12, -11, 23, 12),
+        topLeft: const Radius.circular(11),
+        topRight: const Radius.circular(11),
+      );
+      canvas.drawRRect(dome, Paint()..color = skin.hatCrown);
+      canvas.drawRRect(dome, outline);
+      // Pom-pom
+      canvas.drawCircle(
+        const Offset(-0.5, -13.5),
+        4.2,
+        Paint()..color = Colors.white,
+      );
+      canvas.drawCircle(const Offset(-0.5, -13.5), 4.2, outline);
+      // Ribbed cuff
+      final RRect cuff = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-13.5, -2.5, 26, 5.5),
+        const Radius.circular(2.8),
+      );
+      canvas.drawRRect(cuff, Paint()..color = skin.hatShade);
+      canvas.drawRRect(cuff, outline);
+      canvas.restore();
+
+    case BirdHeadgear.cyberVisor:
+      canvas.save();
+      canvas.translate(0, -hatBounce * 2.0);
+      // Glowing cyan cyber visor over eyes + antenna fin
+      final RRect visor = RRect.fromRectAndRadius(
+        const Rect.fromLTWH(-2, -9.5, 19, 8.5),
+        const Radius.circular(3.5),
+      );
+      canvas.drawRRect(
+        visor,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [skin.hatShade, skin.hatCrown, Colors.white],
+          ).createShader(visor.outerRect),
+      );
+      canvas.drawRRect(visor, outline);
+      // Crest fin
+      final Path fin = Path()
+        ..moveTo(-7, -12)
+        ..lineTo(-14, -22)
+        ..lineTo(-2, -14)
+        ..close();
+      canvas.drawPath(fin, Paint()..color = skin.hatCrown);
+      canvas.drawPath(fin, outline);
+      canvas.restore();
+
+    case BirdHeadgear.cosmicHalo:
+      canvas.save();
+      final double hoverY = math.sin(elapsedTime * 4.5) * 1.8 - hatBounce * 4.5;
+      canvas.translate(1, -21.0 + hoverY);
+      canvas.rotate(-0.08);
+      canvas.drawOval(
+        const Rect.fromLTWH(-15, -4.5, 30, 9),
+        Paint()
+          ..color = skin.accentGlow.withValues(alpha: 0.35)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.0,
+      );
+      canvas.drawOval(
+        const Rect.fromLTWH(-14, -4.0, 28, 8),
+        Paint()
+          ..color = skin.hatCrown
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2,
+      );
+      canvas.restore();
+  }
 
   canvas.restore();
 }

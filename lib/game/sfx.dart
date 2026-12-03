@@ -200,5 +200,8 @@ class SoundController {
   String? loadDailyStorageJson() => readWebDailyStorage();
 
   void saveDailyStorageJson(String json) => writeWebDailyStorage(json);
-}
 
+  String? loadSelectedBird() => readWebSelectedBird();
+
+  void saveSelectedBird(String birdId) => writeWebSelectedBird(birdId);
+}

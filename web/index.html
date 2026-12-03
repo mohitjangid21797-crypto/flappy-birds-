@@ -409,6 +409,20 @@
           window.localStorage.setItem('flappy_daily_leaderboard_v1', String(json));
         } catch (e) {}
       };
+
+      window.flappyGetSelectedBird = function () {
+        try {
+          return window.localStorage.getItem('flappy_selected_bird') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetSelectedBird = function (birdId) {
+        try {
+          window.localStorage.setItem('flappy_selected_bird', String(birdId));
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
