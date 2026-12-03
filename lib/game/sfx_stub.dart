@@ -33,3 +33,15 @@ void writeWebDailyStorage(String json) {}
 String? readWebSelectedBird() => null;
 
 void writeWebSelectedBird(String birdId) {}
+
+int? readWebSpentHearts() => null;
+
+void writeWebSpentHearts(int hearts) {}
+
+String? readWebPurchasedBirds() => null;
+
+void writeWebPurchasedBirds(String json) {}
+
+String? readWebSelectedPremiumBird() => null;
+
+void writeWebSelectedPremiumBird(String skinId) {}

@@ -204,4 +204,17 @@ class SoundController {
   String? loadSelectedBird() => readWebSelectedBird();
 
   void saveSelectedBird(String birdId) => writeWebSelectedBird(birdId);
+
+  int loadSpentHearts() => readWebSpentHearts() ?? 0;
+
+  void saveSpentHearts(int hearts) => writeWebSpentHearts(hearts);
+
+  String? loadPurchasedBirdsJson() => readWebPurchasedBirds();
+
+  void savePurchasedBirdsJson(String json) => writeWebPurchasedBirds(json);
+
+  String? loadSelectedPremiumBird() => readWebSelectedPremiumBird();
+
+  void saveSelectedPremiumBird(String? skinId) =>
+      writeWebSelectedPremiumBird(skinId ?? '');
 }

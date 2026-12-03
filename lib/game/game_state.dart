@@ -291,11 +291,27 @@ class HeartProgression {
     return dir * math.min(34.0, (level - 1) * 7.0);
   }
 
+  static int availableHearts(int totalHearts, int spentHearts) =>
+      math.max(0, totalHearts - math.max(0, spentHearts));
+
+  static bool canAfford(int totalHearts, int spentHearts, int price) =>
+      availableHearts(totalHearts, spentHearts) >= price;
+
   static bool isMapUnlocked(GameMap map, int totalHearts) =>
       totalHearts >= map.requiredHearts;
 
-  static bool isBirdUnlocked(BirdSkin bird, int totalHearts) =>
-      totalHearts >= bird.unlockHearts;
+  static bool isBirdUnlocked(
+    BirdSkin bird,
+    int totalHearts, {
+    List<String> purchasedIds = const <String>[],
+  }) =>
+      totalHearts >= bird.unlockHearts || purchasedIds.contains(bird.name);
+
+  static bool isPremiumSkinUnlocked(
+    PremiumBirdSkin skin,
+    List<String> purchasedIds,
+  ) =>
+      purchasedIds.contains(skin.name);
 
   static bool isHomeTurfMatch(BirdSkin bird, GameMap map) =>
       map.recommendedBird == bird;

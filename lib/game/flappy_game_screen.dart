@@ -41,6 +41,13 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   BirdSkin get _birdSkin => _selectedSkin ?? BirdSkin.skyCap;
   set _birdSkin(BirdSkin value) => _selectedSkin = value;
 
+  PremiumBirdSkin? _selectedPremiumSkin;
+  int _spentHearts = 0;
+  List<String> _purchasedBirds = <String>[];
+
+  ActiveBirdProfile get _activeBirdProfile =>
+      ActiveBirdProfile.resolve(_birdSkin, _selectedPremiumSkin);
+
   GameMap? _selectedMapVal;
   GameMap get _selectedMap => _selectedMapVal ?? GameMap.skyPastel;
   set _selectedMap(GameMap value) => _selectedMapVal = value;
@@ -151,17 +158,41 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     WidgetsBinding.instance.addObserver(this);
     _bestScore = _sfx.loadBestScore();
     _totalHeartsCollected = _sfx.loadTotalHearts();
+    _spentHearts = _sfx.loadSpentHearts();
+    final String? purchasedRaw = _sfx.loadPurchasedBirdsJson();
+    if (purchasedRaw != null && purchasedRaw.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(purchasedRaw);
+        if (decoded is List) {
+          _purchasedBirds = decoded.whereType<String>().toList();
+        }
+      } catch (_) {}
+    }
     final String? savedBirdName = _sfx.loadSelectedBird();
     if (savedBirdName != null) {
       for (final BirdSkin b in BirdSkin.values) {
         if (b.name == savedBirdName &&
-            HeartProgression.isBirdUnlocked(b, _totalHeartsCollected)) {
+            HeartProgression.isBirdUnlocked(
+              b,
+              _totalHeartsCollected,
+              purchasedIds: _purchasedBirds,
+            )) {
           _birdSkin = b;
           break;
         }
       }
     }
-    _sfx.setSkinPitch(_birdSkin.pitchScale);
+    final String? savedPremiumName = _sfx.loadSelectedPremiumBird();
+    if (savedPremiumName != null && savedPremiumName.isNotEmpty) {
+      for (final PremiumBirdSkin p in PremiumBirdSkin.values) {
+        if (p.name == savedPremiumName &&
+            HeartProgression.isPremiumSkinUnlocked(p, _purchasedBirds)) {
+          _selectedPremiumSkin = p;
+          break;
+        }
+      }
+    }
+    _sfx.setSkinPitch(_activeBirdProfile.pitchScale);
     final String? savedMapId = _sfx.loadSelectedMap();
     if (savedMapId != null) {
       final GameMap? restoredMap = GameMap.byId(savedMapId);
@@ -229,18 +260,19 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   double get _effectiveGravity =>
       GamePhysics.gravity *
-      _birdSkin.gravityScale *
+      _activeBirdProfile.gravityScale *
       (_mode == GameMode.dailyChallenge ? 1.0 : _selectedMap.gravityScale);
 
   double get _effectiveHitRadius =>
-      GamePhysics.birdHitRadius * _birdSkin.hitRadiusScale;
+      GamePhysics.birdHitRadius * _activeBirdProfile.hitRadiusScale;
 
-  int get _effectiveMaxHearts => GamePhysics.effectiveMaxHearts(_birdSkin);
+  int get _effectiveMaxHearts =>
+      GamePhysics.effectiveMaxHeartsForProfile(_activeBirdProfile);
 
   double get _baseSpeed => _mode == GameMode.dailyChallenge
       ? _dailyCourse.pipeSpeed
       : _mode.pipeSpeedFor(_difficulty) *
-          _birdSkin.speedScale *
+          _activeBirdProfile.speedScale *
           _selectedMap.speedScale;
 
   double get _pipeSpacing => _mode == GameMode.dailyChallenge
@@ -406,9 +438,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
               color: climbing
                   ? (_rng.nextDouble() < 0.55
                       ? Colors.white.withValues(alpha: 0.9)
-                      : _birdSkin.primaryLight)
+                      : _activeBirdProfile.primaryLight)
                   : (_rng.nextDouble() < 0.65
-                      ? _birdSkin.primaryLight
+                      ? _activeBirdProfile.primaryLight
                       : Colors.white.withValues(alpha: 0.82)),
               kind: ParticleKind.trail,
               gravity: climbing ? 22.0 : -10.0,
@@ -427,7 +459,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                 size: 3.6 + _rng.nextDouble() * 1.8,
                 life: fLife,
                 maxLife: fLife,
-                color: _birdSkin.primaryMid,
+                color: _activeBirdProfile.primaryMid,
                 kind: ParticleKind.feather,
                 gravity: 40.0,
                 drag: 1.0,
@@ -472,8 +504,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           final double dx = heart.x - _birdX;
           final double dy = hy - _birdY;
           final double magnetBonus = _isHomeMatch ? 1.15 : 1.0;
-          final double r =
-              heart.collectRadius * _birdSkin.heartMagnetScale * magnetBonus;
+          final double r = heart.collectRadius *
+              _activeBirdProfile.heartMagnetScale *
+              magnetBonus;
           if (dx * dx + dy * dy <= r * r) {
             _collectHeart(heart, hy);
           }
@@ -530,7 +563,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             size: 4.5 + _rng.nextDouble() * 2.5,
             life: life,
             maxLife: life,
-            color: _rng.nextBool() ? _birdSkin.primaryLight : Colors.white,
+            color: _rng.nextBool()
+                ? _activeBirdProfile.primaryLight
+                : Colors.white,
             kind: ParticleKind.trail,
             gravity: 25.0,
             drag: 1.5,
@@ -744,14 +779,15 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   void _consumeShield({required bool fromGround}) {
     _heartsRemaining = math.max(0, _heartsRemaining - 1);
-    _invulnTimer = _birdSkin.invulnDuration;
+    _invulnTimer = _activeBirdProfile.invulnDuration;
     _flashAlpha = 0.45;
     _shakeTimer = 0.16;
     _sfx.play(GameSfx.shield);
 
     if (fromGround) {
       _birdY = _groundTop - _effectiveHitRadius - 12;
-      _birdVelocity = GamePhysics.flapVelocity * _birdSkin.flapScale * 0.95;
+      _birdVelocity =
+          GamePhysics.flapVelocity * _activeBirdProfile.flapScale * 0.95;
       _birdAngle = -0.35;
     }
 
@@ -777,7 +813,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           size: 5,
           life: 0.4,
           maxLife: 0.4,
-          color: i.isEven ? GameColors.heartBright : _birdSkin.primaryLight,
+          color:
+              i.isEven ? GameColors.heartBright : _activeBirdProfile.primaryLight,
         ),
       );
     }
@@ -864,8 +901,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     );
 
     int charge = 1;
-    if (_birdSkin.heartChargeBonusEvery > 0 &&
-        _pipesSpawnedCount % _birdSkin.heartChargeBonusEvery == 0) {
+    if (_activeBirdProfile.heartChargeBonusEvery > 0 &&
+        _pipesSpawnedCount % _activeBirdProfile.heartChargeBonusEvery == 0) {
       charge += 1;
     }
     if (_isHomeMatch && _pipesSpawnedCount % 4 == 0) {
@@ -1035,7 +1072,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           size: 4.5 + _rng.nextDouble() * 4,
           life: 0.45 + _rng.nextDouble() * 0.25,
           maxLife: 0.7,
-          color: i.isEven ? _birdSkin.primaryMid : _birdSkin.hatCrown,
+          color: i.isEven
+              ? _activeBirdProfile.primaryMid
+              : _activeBirdProfile.hatCrown,
         ),
       );
     }
@@ -1077,7 +1116,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _phase = GamePhase.playing;
         _score = 0;
         _heartsCollected = 0;
-        _heartsRemaining = _mode.heartsEnabled ? _birdSkin.startingHearts : 0;
+        _heartsRemaining =
+            _mode.heartsEnabled ? _activeBirdProfile.startingHearts : 0;
         _pillarsSinceLastHeart = 0;
         _pipesSpawnedCount = 0;
         _invulnTimer = 0.0;
@@ -1098,7 +1138,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _spawnPipe(math.max(_viewport.width * 0.85, _birdX + 340));
       }
 
-      _birdVelocity = GamePhysics.flapVelocity * _birdSkin.flapScale;
+      _birdVelocity = GamePhysics.flapVelocity * _activeBirdProfile.flapScale;
       _birdAngle = -0.42;
       _flapSquash = 1.0;
       _hatBounce = 1.0;
@@ -1117,7 +1157,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             maxLife: life,
             color: i.isEven
                 ? Colors.white.withValues(alpha: 0.92)
-                : _birdSkin.primaryLight,
+                : _activeBirdProfile.primaryLight,
             kind: ParticleKind.trail,
             gravity: 55.0,
             drag: 1.15,
@@ -1138,7 +1178,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             maxLife: life,
             color: i == 0
                 ? Colors.white
-                : (i == 1 ? _birdSkin.primaryLight : _birdSkin.primaryMid),
+                : (i == 1
+                    ? _activeBirdProfile.primaryLight
+                    : _activeBirdProfile.primaryMid),
             kind: ParticleKind.feather,
             gravity: 88.0,
             drag: 1.0,
@@ -1166,7 +1208,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _phase = GamePhase.ready;
       _score = 0;
       _heartsCollected = 0;
-      _heartsRemaining = _mode.heartsEnabled ? _birdSkin.startingHearts : 0;
+      _heartsRemaining =
+          _mode.heartsEnabled ? _activeBirdProfile.startingHearts : 0;
       _pillarsSinceLastHeart = 0;
       _pipesSpawnedCount = 0;
       _invulnTimer = 0.0;
@@ -1222,23 +1265,36 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   Future<void> _openBirdsScreen() async {
     _sfx.play(GameSfx.swoosh);
-    final BirdSkin? picked = await Navigator.of(context).push<BirdSkin>(
-      MaterialPageRoute<BirdSkin>(
+    final BirdsScreenResult? res =
+        await Navigator.of(context).push<BirdsScreenResult>(
+      MaterialPageRoute<BirdsScreenResult>(
         builder: (_) => BirdsScreen(
           selectedBird: _birdSkin,
+          selectedPremiumSkin: _selectedPremiumSkin,
           selectedMap: _selectedMap,
           totalHearts: _totalHeartsCollected,
+          spentHearts: _spentHearts,
+          purchasedBirds: _purchasedBirds,
         ),
       ),
     );
     if (!mounted) return;
-    if (picked != null &&
-        HeartProgression.isBirdUnlocked(picked, _totalHeartsCollected)) {
-      _sfx.saveSelectedBird(picked.name);
-      _sfx.setSkinPitch(picked.pitchScale);
+    if (res != null) {
+      _sfx.saveSpentHearts(res.spentHearts);
+      _sfx.savePurchasedBirdsJson(jsonEncode(res.purchasedBirds));
+      _sfx.saveSelectedBird(res.selectedBird.name);
+      _sfx.saveSelectedPremiumBird(res.selectedPremiumSkin?.name);
+      final ActiveBirdProfile nextProfile = ActiveBirdProfile.resolve(
+        res.selectedBird,
+        res.selectedPremiumSkin,
+      );
+      _sfx.setSkinPitch(nextProfile.pitchScale);
       _sfx.play(GameSfx.flap);
       setState(() {
-        _birdSkin = picked;
+        _spentHearts = res.spentHearts;
+        _purchasedBirds = res.purchasedBirds;
+        _birdSkin = res.selectedBird;
+        _selectedPremiumSkin = res.selectedPremiumSkin;
       });
     }
     _focusNode.requestFocus();
@@ -1332,6 +1388,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       flapSquash: _flapSquash,
                       hatBounce: _hatBounce,
                       birdSkin: _birdSkin,
+                      premiumSkin: _selectedPremiumSkin,
                       invulnTimer: _invulnTimer,
                       pipes: _pipes,
                       hearts: _hearts,
@@ -1863,8 +1920,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                               Expanded(
                                 child: _BirdsScreenButton(
                                   selectedBird: _birdSkin,
+                                  selectedPremiumSkin: _selectedPremiumSkin,
                                   selectedMap: _selectedMap,
                                   totalHearts: _totalHeartsCollected,
+                                  purchasedBirds: _purchasedBirds,
                                   onPressed: _openBirdsScreen,
                                 ),
                               ),
@@ -1882,8 +1941,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           IgnorePointer(
                             child: Text(
                               _isHomeMatch
-                                  ? '★ Home Turf Match · ${_birdSkin.label} in ${_selectedMap.biomeName} (+15% Magnet)'
-                                  : '${_birdSkin.role} · Best for ${_selectedMap.label}: ${_selectedMap.recommendedBird.label}',
+                                  ? '★ Home Turf Match · ${_activeBirdProfile.label} in ${_selectedMap.biomeName} (+15% Magnet)'
+                                  : '${_activeBirdProfile.role} · Best for ${_selectedMap.label}: ${_selectedMap.recommendedBird.label}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
@@ -2056,7 +2115,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             ),
             const SizedBox(height: 4),
             Text(
-              '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_birdSkin.label}',
+              '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_activeBirdProfile.label}',
               style: const TextStyle(
                 color: Color(0xFF64748B),
                 fontSize: 12,
@@ -2121,8 +2180,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     Flexible(
                       child: Text(
                         _mode == GameMode.dailyChallenge
-                            ? '${_mode.label} · ${_dailyCourse.title} · ${_birdSkin.label}'
-                            : '${_mode.label} · ${_difficulty.label} · ${_birdSkin.label}',
+                            ? '${_mode.label} · ${_dailyCourse.title} · ${_activeBirdProfile.label}'
+                            : '${_mode.label} · ${_difficulty.label} · ${_activeBirdProfile.label}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: GameColors.accentSky,
@@ -2475,9 +2534,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           onPressed: () {
                             final BirdSkin unlocked = _runUnlockedBird!;
                             _sfx.saveSelectedBird(unlocked.name);
+                            _sfx.saveSelectedPremiumBird(null);
                             _sfx.setSkinPitch(unlocked.pitchScale);
                             setState(() {
                               _birdSkin = unlocked;
+                              _selectedPremiumSkin = null;
                             });
                             _startNewRunImmediately();
                           },
@@ -2914,17 +2975,27 @@ class _BirdsScreenButton extends StatelessWidget {
     required this.selectedMap,
     required this.totalHearts,
     required this.onPressed,
+    this.selectedPremiumSkin,
+    this.purchasedBirds = const <String>[],
   });
 
   final BirdSkin selectedBird;
+  final PremiumBirdSkin? selectedPremiumSkin;
   final GameMap selectedMap;
   final int totalHearts;
+  final List<String> purchasedBirds;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final ActiveBirdProfile profile =
+        ActiveBirdProfile.resolve(selectedBird, selectedPremiumSkin);
     final int unlockedCount = BirdSkin.values
-        .where((BirdSkin b) => HeartProgression.isBirdUnlocked(b, totalHearts))
+        .where((BirdSkin b) => HeartProgression.isBirdUnlocked(
+              b,
+              totalHearts,
+              purchasedIds: purchasedBirds,
+            ))
         .length;
     final bool isMatch =
         HeartProgression.isHomeTurfMatch(selectedBird, selectedMap);
@@ -2955,7 +3026,10 @@ class _BirdsScreenButton extends StatelessWidget {
                 width: 30,
                 height: 24,
                 child: CustomPaint(
-                  painter: BirdPreviewPainter(skin: selectedBird),
+                  painter: BirdPreviewPainter(
+                    skin: selectedBird,
+                    premiumSkin: selectedPremiumSkin,
+                  ),
                 ),
               ),
               const SizedBox(width: 6),
@@ -2965,7 +3039,7 @@ class _BirdsScreenButton extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Birds · ${selectedBird.label}',
+                      'Birds · ${profile.label}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

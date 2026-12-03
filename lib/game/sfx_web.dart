@@ -51,6 +51,24 @@ external String? _jsGetSelectedBird();
 @JS('flappySetSelectedBird')
 external void _jsSetSelectedBird(String birdId);
 
+@JS('flappyGetSpentHearts')
+external int? _jsGetSpentHearts();
+
+@JS('flappySetSpentHearts')
+external void _jsSetSpentHearts(int hearts);
+
+@JS('flappyGetPurchasedBirds')
+external String? _jsGetPurchasedBirds();
+
+@JS('flappySetPurchasedBirds')
+external void _jsSetPurchasedBirds(String json);
+
+@JS('flappyGetSelectedPremiumBird')
+external String? _jsGetSelectedPremiumBird();
+
+@JS('flappySetSelectedPremiumBird')
+external void _jsSetSelectedPremiumBird(String skinId);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -170,5 +188,51 @@ String? readWebSelectedBird() {
 void writeWebSelectedBird(String birdId) {
   try {
     _jsSetSelectedBird(birdId);
+  } catch (_) {}
+}
+
+int? readWebSpentHearts() {
+  try {
+    return _jsGetSpentHearts();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebSpentHearts(int hearts) {
+  try {
+    _jsSetSpentHearts(hearts);
+  } catch (_) {}
+}
+
+String? readWebPurchasedBirds() {
+  try {
+    final String? val = _jsGetPurchasedBirds();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebPurchasedBirds(String json) {
+  try {
+    _jsSetPurchasedBirds(json);
+  } catch (_) {}
+}
+
+String? readWebSelectedPremiumBird() {
+  try {
+    final String? val = _jsGetSelectedPremiumBird();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebSelectedPremiumBird(String skinId) {
+  try {
+    _jsSetSelectedPremiumBird(skinId);
   } catch (_) {}
 }

@@ -423,6 +423,61 @@
           window.localStorage.setItem('flappy_selected_bird', String(birdId));
         } catch (e) {}
       };
+
+      window.flappyGetSpentHearts = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_spent_hearts');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetSpentHearts = function (hearts) {
+        try {
+          window.localStorage.setItem(
+            'flappy_spent_hearts',
+            String(Math.max(0, hearts))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetPurchasedBirds = function () {
+        try {
+          return window.localStorage.getItem('flappy_purchased_birds') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetPurchasedBirds = function (json) {
+        try {
+          window.localStorage.setItem('flappy_purchased_birds', String(json));
+        } catch (e) {}
+      };
+
+      window.flappyGetSelectedPremiumBird = function () {
+        try {
+          return (
+            window.localStorage.getItem('flappy_selected_premium_bird') || ''
+          );
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetSelectedPremiumBird = function (skinId) {
+        try {
+          if (!skinId) {
+            window.localStorage.removeItem('flappy_selected_premium_bird');
+          } else {
+            window.localStorage.setItem(
+              'flappy_selected_premium_bird',
+              String(skinId)
+            );
+          }
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

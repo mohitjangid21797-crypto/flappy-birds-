@@ -25,6 +25,7 @@ class FlappyScenePainter extends CustomPainter {
     required this.feedbacks,
     required this.flashAlpha,
     required this.shakeOffset,
+    this.premiumSkin,
     GameMap? gameMap,
     this.bokehAlpha = 0.0,
     this.sessionDuration = 0.0,
@@ -39,6 +40,7 @@ class FlappyScenePainter extends CustomPainter {
   final double flapSquash;
   final double hatBounce;
   final BirdSkin birdSkin;
+  final PremiumBirdSkin? premiumSkin;
   final double invulnTimer;
   final List<PipePair> pipes;
   final List<HeartPickup> hearts;
@@ -2415,13 +2417,15 @@ class FlappyScenePainter extends CustomPainter {
   }
 
   void _drawBird3D(Canvas canvas) {
+    final ActiveBirdProfile profile =
+        ActiveBirdProfile.resolve(birdSkin, premiumSkin);
     if (invulnTimer > 0 && ((invulnTimer * 18).floor().isOdd)) {
-      _drawShieldRing(canvas);
+      _drawShieldRing(canvas, profile);
       return;
     }
 
     if (invulnTimer > 0) {
-      _drawShieldRing(canvas);
+      _drawShieldRing(canvas, profile);
     }
 
     drawCool3DBird(
@@ -2432,17 +2436,17 @@ class FlappyScenePainter extends CustomPainter {
       flapSquash: flapSquash,
       hatBounce: hatBounce,
       elapsedTime: elapsedTime,
-      skin: birdSkin,
+      skin: profile,
     );
   }
 
-  void _drawShieldRing(Canvas canvas) {
+  void _drawShieldRing(Canvas canvas, ActiveBirdProfile profile) {
     final double pulse = 1.0 + 0.08 * math.sin(elapsedTime * 16.0);
     canvas.drawCircle(
       Offset(birdX, birdY),
       29 * pulse,
       Paint()
-        ..color = birdSkin.accentGlow.withValues(alpha: 0.26)
+        ..color = profile.accentGlow.withValues(alpha: 0.26)
         ..style = PaintingStyle.fill,
     );
     canvas.drawCircle(
@@ -2490,7 +2494,7 @@ void drawCool3DBird({
   required double flapSquash,
   required double hatBounce,
   required double elapsedTime,
-  required BirdSkin skin,
+  required ActiveBirdProfile skin,
   double scale = 1.0,
 }) {
   canvas.save();
@@ -2827,15 +2831,130 @@ void drawCool3DBird({
           ..strokeWidth = 3.2,
       );
       canvas.restore();
+
+    case BirdHeadgear.royalCrown:
+      canvas.save();
+      canvas.translate(1, -13.5 - hatBounce * 5.2);
+      canvas.rotate(0.08 - hatBounce * 0.12);
+      final Path crown = Path()
+        ..moveTo(-11, 2)
+        ..lineTo(-13, -10)
+        ..lineTo(-5, -4)
+        ..lineTo(0, -13)
+        ..lineTo(5, -4)
+        ..lineTo(13, -10)
+        ..lineTo(11, 2)
+        ..close();
+      canvas.drawPath(
+        crown,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [skin.hatCrown, skin.hatShade],
+          ).createShader(crown.getBounds()),
+      );
+      canvas.drawPath(crown, outline);
+      canvas.drawCircle(
+        const Offset(0, -3.5),
+        2.1,
+        Paint()..color = const Color(0xFFE5253A),
+      );
+      canvas.drawCircle(
+        const Offset(-6.5, -2.5),
+        1.5,
+        Paint()..color = const Color(0xFF38BDF8),
+      );
+      canvas.drawCircle(
+        const Offset(6.5, -2.5),
+        1.5,
+        Paint()..color = const Color(0xFF38BDF8),
+      );
+      canvas.restore();
+
+    case BirdHeadgear.phantomCowl:
+      canvas.save();
+      canvas.translate(1, -11.5 - hatBounce * 3.5);
+      final Path cowl = Path()
+        ..moveTo(-17, 2)
+        ..quadraticBezierTo(-11, -12, 12, -8)
+        ..lineTo(14, -2)
+        ..lineTo(-8, -1)
+        ..lineTo(-18, 8)
+        ..close();
+      canvas.drawPath(cowl, Paint()..color = skin.hatShade);
+      canvas.drawPath(cowl, outline);
+      final Path scarf = Path()
+        ..moveTo(-14, 3)
+        ..lineTo(-27, 0)
+        ..lineTo(-23, 6)
+        ..close();
+      canvas.drawPath(scarf, Paint()..color = skin.hatCrown);
+      canvas.drawPath(scarf, outline);
+      canvas.restore();
+
+    case BirdHeadgear.seraphHalo:
+      canvas.save();
+      final double hoverY = math.sin(elapsedTime * 5.0) * 1.6 - hatBounce * 4.0;
+      canvas.translate(1, -21.0 + hoverY);
+      canvas.drawOval(
+        const Rect.fromLTWH(-14, -4, 28, 8),
+        Paint()
+          ..color = skin.accentGlow.withValues(alpha: 0.4)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5.2,
+      );
+      canvas.drawOval(
+        const Rect.fromLTWH(-13, -3.5, 26, 7),
+        Paint()
+          ..color = skin.hatCrown
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8,
+      );
+      final Path heartGem = Path()
+        ..moveTo(0, 1.5)
+        ..lineTo(-3, -2)
+        ..lineTo(0, -4.5)
+        ..lineTo(3, -2)
+        ..close();
+      canvas.drawPath(heartGem, Paint()..color = skin.hatShade);
+      canvas.restore();
+
+    case BirdHeadgear.prismTiara:
+      canvas.save();
+      canvas.translate(1, -13.0 - hatBounce * 4.5);
+      canvas.rotate(0.06);
+      final Path prism = Path()
+        ..moveTo(-9, 1)
+        ..lineTo(-4, -9)
+        ..lineTo(0, -14)
+        ..lineTo(4, -9)
+        ..lineTo(9, 1)
+        ..close();
+      canvas.drawPath(
+        prism,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Colors.white, skin.hatCrown, skin.hatShade],
+          ).createShader(prism.getBounds()),
+      );
+      canvas.drawPath(prism, outline);
+      canvas.restore();
   }
 
   canvas.restore();
 }
 
 class BirdPreviewPainter extends CustomPainter {
-  BirdPreviewPainter({required this.skin});
+  BirdPreviewPainter({
+    required this.skin,
+    this.premiumSkin,
+  });
 
   final BirdSkin skin;
+  final PremiumBirdSkin? premiumSkin;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2847,12 +2966,12 @@ class BirdPreviewPainter extends CustomPainter {
       flapSquash: 0.0,
       hatBounce: 0.0,
       elapsedTime: 1.0,
-      skin: skin,
+      skin: ActiveBirdProfile.resolve(skin, premiumSkin),
       scale: 0.68,
     );
   }
 
   @override
   bool shouldRepaint(covariant BirdPreviewPainter oldDelegate) =>
-      oldDelegate.skin != skin;
+      oldDelegate.skin != skin || oldDelegate.premiumSkin != premiumSkin;
 }

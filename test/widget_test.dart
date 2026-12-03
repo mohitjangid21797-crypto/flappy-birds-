@@ -104,6 +104,56 @@ void main() {
     );
   });
 
+  test('Bird Shop wallet spends hearts without lowering level or map unlocks and applies modifiers', () {
+    const int lifetimeHearts = 120;
+    int spent = 0;
+    final List<String> purchased = <String>[];
+
+    expect(HeartProgression.availableHearts(lifetimeHearts, spent), 120);
+    expect(HeartProgression.canAfford(lifetimeHearts, spent, 25), isTrue);
+
+    // Purchase Royal Sovereign (25 ♥) and Aurora Owl early (85 ♥)
+    spent += PremiumBirdSkin.royalSovereign.shopPrice;
+    purchased.add(PremiumBirdSkin.royalSovereign.name);
+    spent += BirdSkin.auroraOwl.shopPrice;
+    purchased.add(BirdSkin.auroraOwl.name);
+
+    expect(HeartProgression.availableHearts(lifetimeHearts, spent), 10);
+    expect(
+      HeartProgression.isPremiumSkinUnlocked(
+        PremiumBirdSkin.royalSovereign,
+        purchased,
+      ),
+      isTrue,
+    );
+    expect(
+      HeartProgression.isBirdUnlocked(
+        BirdSkin.auroraOwl,
+        lifetimeHearts,
+        purchasedIds: purchased,
+      ),
+      isTrue,
+    );
+    // Lifetime hearts stay intact so player level and Stage 2 map unlock remain unchanged
+    expect(
+      HeartProgression.levelFromTotalHearts(lifetimeHearts),
+      greaterThan(8),
+    );
+    expect(
+      HeartProgression.isMapUnlocked(GameMap.values[1], lifetimeHearts),
+      isTrue,
+    );
+
+    final ActiveBirdProfile sovereignProfile = ActiveBirdProfile.resolve(
+      BirdSkin.skyCap,
+      PremiumBirdSkin.royalSovereign,
+    );
+    expect(sovereignProfile.label, 'Royal Sovereign');
+    expect(sovereignProfile.startingHearts, 2);
+    expect(sovereignProfile.invulnDuration, closeTo(1.80, 0.001));
+    expect(sovereignProfile.heartMagnetScale, greaterThan(1.0));
+  });
+
   test('New obstacle kinds support breathing gaps and sky drone bounds', () {
     expect(ObstacleKind.values.length, 6);
 
@@ -201,6 +251,9 @@ void main() {
     await tester.tap(find.text('Birds · Sky Cap'));
     await tester.pumpAndSettle();
     expect(find.text('BIRD GARAGE'), findsOneWidget);
+    expect(find.text('BIRD SHOP'), findsOneWidget);
+    expect(find.text('Royal Sovereign'), findsOneWidget);
+    expect(find.text('25 ♥'), findsOneWidget);
     expect(find.text('Sky Cap'), findsOneWidget);
     expect(find.text('Solar Ace'), findsOneWidget);
 

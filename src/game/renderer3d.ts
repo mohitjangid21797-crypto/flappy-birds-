@@ -1,6 +1,4 @@
 import {
-  BIRD_SKINS,
-  BirdSkin,
   FlapParticle,
   FloatingFeedback,
   GameMap,
@@ -11,8 +9,12 @@ import {
   ObstacleKind,
   PHYSICS,
   PipePair,
+  PremiumBirdSkin,
+  PremiumBirdSkinConfig,
+  resolveActiveBirdCapabilities,
   SkinPalette,
   SkyCloud,
+  BirdSkin,
 } from './types';
 import { Starfield } from './starfield';
 
@@ -30,6 +32,7 @@ export interface SceneRenderState {
   flapSquash: number;
   hatBounce: number;
   birdSkin: BirdSkin;
+  premiumSkin?: PremiumBirdSkin | null;
   gameMap?: GameMap;
   invulnTimer: number;
   pipes: PipePair[];
@@ -107,6 +110,10 @@ export function renderFlappyScene(
   drawGroundTiles(ctx, s.width, groundTop, s.worldScroll, mapCfg);
   drawParticles(ctx, s.particles);
 
+  const activeBirdCfg = resolveActiveBirdCapabilities(
+    s.birdSkin,
+    s.premiumSkin ?? null
+  );
   const blinkingHide =
     s.invulnTimer > 0 && Math.floor(s.invulnTimer * 18) % 2 === 1;
   if (s.invulnTimer > 0) {
@@ -115,7 +122,7 @@ export function renderFlappyScene(
       s.birdX,
       s.birdY,
       s.elapsedTime,
-      BIRD_SKINS[s.birdSkin].accentGlow
+      activeBirdCfg.accentGlow
     );
   }
   if (!blinkingHide) {
@@ -127,7 +134,7 @@ export function renderFlappyScene(
       flapSquash: s.flapSquash,
       hatBounce: s.hatBounce,
       elapsedTime: s.elapsedTime,
-      skin: BIRD_SKINS[s.birdSkin],
+      skin: activeBirdCfg,
       scale: 1,
     });
   }
@@ -2202,7 +2209,7 @@ export function drawCool3DBird(
     flapSquash: number;
     hatBounce: number;
     elapsedTime: number;
-    skin: SkinPalette;
+    skin: SkinPalette | PremiumBirdSkinConfig;
     scale: number;
   }
 ): void {
@@ -2521,6 +2528,114 @@ export function drawCool3DBird(
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.ellipse(0, 0, 14, 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (skin.headgear === 'royalCrown') {
+    ctx.save();
+    ctx.translate(1, -13 - hatBounce * 5);
+    ctx.rotate(0.08 - hatBounce * 0.12);
+    ctx.beginPath();
+    ctx.moveTo(-11, 1);
+    ctx.lineTo(-12.5, -10.5);
+    ctx.lineTo(-5.5, -5.5);
+    ctx.lineTo(0, -14);
+    ctx.lineTo(5.5, -5.5);
+    ctx.lineTo(12.5, -10.5);
+    ctx.lineTo(11, 1);
+    ctx.closePath();
+    const crownGrad = ctx.createLinearGradient(0, -14, 0, 1);
+    crownGrad.addColorStop(0, '#FEF9C3');
+    crownGrad.addColorStop(0.5, skin.hatCrown);
+    crownGrad.addColorStop(1, skin.hatShade);
+    ctx.fillStyle = crownGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#141820';
+    ctx.lineWidth = 2.1;
+    ctx.stroke();
+    ctx.fillStyle = '#E11D48';
+    ctx.beginPath();
+    ctx.arc(0, -4.5, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(-6.5, -3.5, 1.7, 0, Math.PI * 2);
+    ctx.arc(6.5, -3.5, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (skin.headgear === 'phantomCowl') {
+    ctx.save();
+    ctx.translate(0, -hatBounce * 3);
+    ctx.fillStyle = skin.hatShade;
+    drawRoundedRect(ctx, -14, -15, 29, 9.5, 4.5);
+    ctx.fill();
+    ctx.strokeStyle = '#141820';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-11, -12);
+    ctx.lineTo(-24, -18 + Math.sin(elapsedTime * 11) * 2);
+    ctx.lineTo(-15, -7);
+    ctx.closePath();
+    ctx.fillStyle = skin.hatCrown;
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = skin.hatCrown;
+    ctx.beginPath();
+    ctx.ellipse(9.2, -5.2, 3.2, 1.8, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else if (skin.headgear === 'seraphHalo') {
+    ctx.save();
+    const floatY = Math.sin(elapsedTime * 4.5) * 1.6 - hatBounce * 4.5;
+    ctx.translate(1, -20 + floatY);
+    ctx.rotate(-0.06);
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.strokeStyle = skin.accentGlow;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 15, 4.4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = skin.hatCrown;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13.5, 3.8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = skin.hatShade;
+    ctx.beginPath();
+    ctx.moveTo(0, 3.5);
+    ctx.bezierCurveTo(-5, 0, -5, -4, -2, -4);
+    ctx.bezierCurveTo(-0.5, -4, 0, -2.5, 0, -2);
+    ctx.bezierCurveTo(0, -2.5, 0.5, -4, 2, -4);
+    ctx.bezierCurveTo(5, -4, 5, 0, 0, 3.5);
+    ctx.fill();
+    ctx.restore();
+  } else if (skin.headgear === 'prismTiara') {
+    ctx.save();
+    ctx.translate(1, -13 - hatBounce * 4.5);
+    ctx.rotate(0.06 - hatBounce * 0.1);
+    const prismGrad = ctx.createLinearGradient(-10, -15, 10, 1);
+    prismGrad.addColorStop(0, '#FFFFFF');
+    prismGrad.addColorStop(0.5, skin.hatCrown);
+    prismGrad.addColorStop(1, skin.hatShade);
+    ctx.beginPath();
+    ctx.moveTo(-10, 1);
+    ctx.lineTo(-7, -9);
+    ctx.lineTo(-3, -4);
+    ctx.lineTo(0, -16);
+    ctx.lineTo(4, -4);
+    ctx.lineTo(9, -9);
+    ctx.lineTo(10, 1);
+    ctx.closePath();
+    ctx.fillStyle = prismGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#141820';
+    ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
   }

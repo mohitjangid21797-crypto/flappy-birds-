@@ -25,6 +25,7 @@ class WebSoundEngine {
   private bgmBus: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
   private skin: BirdSkin = 'skyCap';
+  private activePitchScale: number | null = null;
   private _muted = false;
   private _paused = false;
   private bgmWanted = false;
@@ -59,8 +60,9 @@ class WebSoundEngine {
     this.syncBgmLoop();
   }
 
-  public setSkin(skin: BirdSkin): void {
+  public setSkin(skin: BirdSkin, pitchOverride?: number): void {
     this.skin = skin;
+    this.activePitchScale = pitchOverride ?? null;
   }
 
   private configureAudioSession(): void {
@@ -468,7 +470,9 @@ class WebSoundEngine {
     if (!bus || this._muted) return;
 
     const now = ctx.currentTime;
-    const pitch = (BIRD_SKINS[this.skin] ?? BIRD_SKINS.skyCap).pitchScale;
+    const pitch =
+      this.activePitchScale ??
+      (BIRD_SKINS[this.skin] ?? BIRD_SKINS.skyCap).pitchScale;
     const jitter = 0.97 + Math.random() * 0.06;
 
     if (type === 'flap') {
@@ -638,6 +642,68 @@ export function loadSelectedBird(): string | null {
 export function saveSelectedBird(birdId: string): void {
   try {
     window.localStorage.setItem('flappy_selected_bird', birdId);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadSpentHearts(): number {
+  try {
+    const raw = window.localStorage.getItem('flappy_spent_hearts');
+    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveSpentHearts(hearts: number): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_spent_hearts',
+      String(Math.max(0, hearts))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadPurchasedBirds(): string[] {
+  try {
+    const raw = window.localStorage.getItem('flappy_purchased_birds');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePurchasedBirds(ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem('flappy_purchased_birds', JSON.stringify(ids));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadSelectedPremiumBird(): string | null {
+  try {
+    const raw = window.localStorage.getItem('flappy_selected_premium_bird');
+    return raw && raw.length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSelectedPremiumBird(skinId: string | null): void {
+  try {
+    if (!skinId) {
+      window.localStorage.removeItem('flappy_selected_premium_bird');
+    } else {
+      window.localStorage.setItem('flappy_selected_premium_bird', skinId);
+    }
   } catch {
     // Ignore storage quota errors
   }

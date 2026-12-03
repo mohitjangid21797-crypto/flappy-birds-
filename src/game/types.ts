@@ -56,7 +56,17 @@ export type BirdHeadgear =
   | 'flameCrest'
   | 'beanie'
   | 'cyberVisor'
-  | 'cosmicHalo';
+  | 'cosmicHalo'
+  | 'royalCrown'
+  | 'phantomCowl'
+  | 'seraphHalo'
+  | 'prismTiara';
+
+export type PremiumBirdSkin =
+  | 'royalSovereign'
+  | 'shadowPhantom'
+  | 'heartSeraph'
+  | 'prismaticApex';
 
 export type ObstacleKind =
   | 'emeraldCylinder'
@@ -168,6 +178,7 @@ export interface BirdCapabilities {
   homeBiomeIndex: number;
   homeBiomeName: string;
   unlockHearts: number;
+  shopPrice: number;
   gravityScale: number;
   flapScale: number;
   speedScale: number;
@@ -198,6 +209,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 0,
     homeBiomeName: 'Sunny Skylands',
     unlockHearts: 0,
+    shopPrice: 0,
     gravityScale: 1.0,
     flapScale: 1.0,
     speedScale: 1.0,
@@ -224,6 +236,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 1,
     homeBiomeName: 'Sunset Canyons',
     unlockHearts: 0,
+    shopPrice: 0,
     gravityScale: 0.88,
     flapScale: 1.08,
     speedScale: 1.0,
@@ -250,6 +263,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 2,
     homeBiomeName: 'Emerald Canopy',
     unlockHearts: 0,
+    shopPrice: 0,
     gravityScale: 1.05,
     flapScale: 1.04,
     speedScale: 1.12,
@@ -276,6 +290,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 3,
     homeBiomeName: 'Aurora Night',
     unlockHearts: 150,
+    shopPrice: 40,
     gravityScale: 0.92,
     flapScale: 1.02,
     speedScale: 1.0,
@@ -302,6 +317,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 4,
     homeBiomeName: 'Ember Peaks',
     unlockHearts: 300,
+    shopPrice: 70,
     gravityScale: 1.02,
     flapScale: 1.06,
     speedScale: 1.04,
@@ -328,6 +344,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 5,
     homeBiomeName: 'Glacier Tundra',
     unlockHearts: 500,
+    shopPrice: 110,
     gravityScale: 1.06,
     flapScale: 1.08,
     speedScale: 0.98,
@@ -354,6 +371,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 6,
     homeBiomeName: 'Golden Dunes',
     unlockHearts: 750,
+    shopPrice: 160,
     gravityScale: 0.94,
     flapScale: 0.95,
     speedScale: 1.08,
@@ -380,6 +398,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 7,
     homeBiomeName: 'Coral Abyss',
     unlockHearts: 1050,
+    shopPrice: 220,
     gravityScale: 0.8,
     flapScale: 0.96,
     speedScale: 0.98,
@@ -406,6 +425,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 8,
     homeBiomeName: 'Neon Skyline',
     unlockHearts: 1400,
+    shopPrice: 300,
     gravityScale: 0.96,
     flapScale: 1.02,
     speedScale: 1.1,
@@ -432,6 +452,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     homeBiomeIndex: 9,
     homeBiomeName: 'Cosmic Void',
     unlockHearts: 1800,
+    shopPrice: 400,
     gravityScale: 0.86,
     flapScale: 1.04,
     speedScale: 1.08,
@@ -464,6 +485,176 @@ export const BIRD_SKIN_ORDER: BirdSkin[] = [
   'neonCyber',
   'cosmicVoid',
 ];
+
+export interface PremiumBirdSkinConfig {
+  id: PremiumBirdSkin;
+  label: string;
+  role: string;
+  capabilitySummary: string;
+  modifierBadges: string[];
+  shopPrice: number;
+  gravityScale: number;
+  flapScale: number;
+  speedScale: number;
+  hitRadiusScale: number;
+  heartMagnetScale: number;
+  startingHearts: number;
+  maxHearts: number;
+  invulnDuration: number;
+  heartChargeBonusEvery: number;
+  pitchScale: number;
+  headgear: BirdHeadgear;
+  primaryLight: string;
+  primaryMid: string;
+  primaryDark: string;
+  hatCrown: string;
+  hatShade: string;
+  accentGlow: string;
+}
+
+export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> = {
+  royalSovereign: {
+    id: 'royalSovereign',
+    label: 'Royal Sovereign',
+    role: 'Gilded Shield Guardian',
+    capabilitySummary: '+1 Starting ♥, 1.80s Golden Shield, 1.20x Magnet & +4% Lift',
+    modifierBadges: ['+1 Start ♥', '1.80s Shield', '1.20x Magnet', '+4% Lift'],
+    shopPrice: 25,
+    gravityScale: 0.96,
+    flapScale: 1.04,
+    speedScale: 1.0,
+    hitRadiusScale: 0.94,
+    heartMagnetScale: 1.2,
+    startingHearts: 2,
+    maxHearts: 3,
+    invulnDuration: 1.8,
+    heartChargeBonusEvery: 5,
+    pitchScale: 0.96,
+    headgear: 'royalCrown',
+    primaryLight: '#FEF08A',
+    primaryMid: '#F59E0B',
+    primaryDark: '#92400E',
+    hatCrown: '#FDE047',
+    hatShade: '#B45309',
+    accentGlow: '#FBBF24',
+  },
+  shadowPhantom: {
+    id: 'shadowPhantom',
+    label: 'Shadow Phantom',
+    role: 'Stealth Precision Flyer',
+    capabilitySummary: '-14% Precision Hitbox (0.86x), +8% Speed & fast heart charge',
+    modifierBadges: ['-14% Hitbox', '+8% Speed', '0.94x Glide', 'Bonus ♥/4p'],
+    shopPrice: 45,
+    gravityScale: 0.94,
+    flapScale: 1.02,
+    speedScale: 1.08,
+    hitRadiusScale: 0.86,
+    heartMagnetScale: 1.25,
+    startingHearts: 1,
+    maxHearts: 3,
+    invulnDuration: 1.65,
+    heartChargeBonusEvery: 4,
+    pitchScale: 1.14,
+    headgear: 'phantomCowl',
+    primaryLight: '#DDD6FE',
+    primaryMid: '#6D28D9',
+    primaryDark: '#1E1B4B',
+    hatCrown: '#F43F5E',
+    hatShade: '#0F172A',
+    accentGlow: '#A855F7',
+  },
+  heartSeraph: {
+    id: 'heartSeraph',
+    label: 'Heart Seraph',
+    role: 'Radiant Heart Harvester',
+    capabilitySummary: '1.50x Heart Magnet, 4 Max Shields, 2 Start ♥ & rapid ♥ spawn',
+    modifierBadges: ['1.50x Magnet', '4 Max ♥', '2 Start ♥', 'Bonus ♥/3p'],
+    shopPrice: 75,
+    gravityScale: 0.9,
+    flapScale: 1.04,
+    speedScale: 1.02,
+    hitRadiusScale: 0.9,
+    heartMagnetScale: 1.5,
+    startingHearts: 2,
+    maxHearts: 4,
+    invulnDuration: 1.9,
+    heartChargeBonusEvery: 3,
+    pitchScale: 1.06,
+    headgear: 'seraphHalo',
+    primaryLight: '#FFE4E6',
+    primaryMid: '#FB7185',
+    primaryDark: '#9F1239',
+    hatCrown: '#FDE047',
+    hatShade: '#E11D48',
+    accentGlow: '#FDA4AF',
+  },
+  prismaticApex: {
+    id: 'prismaticApex',
+    label: 'Prismatic Apex',
+    role: 'Diamond Prism Champion',
+    capabilitySummary: '0.84x Feather Glide, 0.85x Hitbox, 4 Max ♥ & 2.10s Prism Shield',
+    modifierBadges: ['0.84x Glide', '-15% Hitbox', '4 Max ♥', '2.10s Shield'],
+    shopPrice: 110,
+    gravityScale: 0.84,
+    flapScale: 1.05,
+    speedScale: 1.06,
+    hitRadiusScale: 0.85,
+    heartMagnetScale: 1.45,
+    startingHearts: 2,
+    maxHearts: 4,
+    invulnDuration: 2.1,
+    heartChargeBonusEvery: 3,
+    pitchScale: 1.1,
+    headgear: 'prismTiara',
+    primaryLight: '#CFFAFE',
+    primaryMid: '#06B6D4',
+    primaryDark: '#164E63',
+    hatCrown: '#67E8F9',
+    hatShade: '#0E7490',
+    accentGlow: '#22D3EE',
+  },
+};
+
+export const PREMIUM_BIRD_SKIN_ORDER: PremiumBirdSkin[] = [
+  'royalSovereign',
+  'shadowPhantom',
+  'heartSeraph',
+  'prismaticApex',
+];
+
+export function resolveActiveBirdCapabilities(
+  baseBird: BirdSkin,
+  premiumSkin: PremiumBirdSkin | null
+): BirdCapabilities {
+  const base = BIRD_SKINS[baseBird];
+  if (!premiumSkin) return base;
+  const prem = PREMIUM_BIRD_SKINS[premiumSkin];
+  if (!prem) return base;
+  return {
+    ...base,
+    label: prem.label,
+    role: prem.role,
+    capabilitySummary: prem.capabilitySummary,
+    shopPrice: prem.shopPrice,
+    gravityScale: prem.gravityScale,
+    flapScale: prem.flapScale,
+    speedScale: prem.speedScale,
+    hitRadiusScale: prem.hitRadiusScale,
+    heartMagnetScale: prem.heartMagnetScale,
+    startingHearts: prem.startingHearts,
+    maxHearts: prem.maxHearts,
+    invulnDuration: prem.invulnDuration,
+    heartChargeBonusEvery: prem.heartChargeBonusEvery,
+    pitchScale: prem.pitchScale,
+    headgear: prem.headgear,
+    primaryLight: prem.primaryLight,
+    primaryMid: prem.primaryMid,
+    primaryDark: prem.primaryDark,
+    hatCrown: prem.hatCrown,
+    hatShade: prem.hatShade,
+    accentGlow: prem.accentGlow,
+  };
+}
 
 export const PHYSICS = {
   gravity: 1480,
@@ -1588,8 +1779,29 @@ export function getMapConfig(mapId: GameMap): MapConfig {
   return GAME_MAPS[mapId] ?? ALL_MAPS_LIST[0];
 }
 
-export function isBirdUnlocked(bird: BirdSkin, totalHearts: number): boolean {
-  return totalHearts >= BIRD_SKINS[bird].unlockHearts;
+export function getAvailableHearts(
+  totalHearts: number,
+  spentHearts: number
+): number {
+  return Math.max(0, totalHearts - Math.max(0, spentHearts));
+}
+
+export function isBirdUnlocked(
+  bird: BirdSkin,
+  totalHearts: number,
+  purchasedIds: readonly string[] = []
+): boolean {
+  return (
+    totalHearts >= BIRD_SKINS[bird].unlockHearts ||
+    purchasedIds.includes(bird)
+  );
+}
+
+export function isPremiumSkinUnlocked(
+  skin: PremiumBirdSkin,
+  purchasedIds: readonly string[]
+): boolean {
+  return purchasedIds.includes(skin);
 }
 
 export function isHomeTurfMatch(bird: BirdSkin, mapId: GameMap): boolean {

@@ -111,6 +111,10 @@ enum BirdHeadgear {
   beanie,
   cyberVisor,
   cosmicHalo,
+  royalCrown,
+  phantomCowl,
+  seraphHalo,
+  prismTiara,
 }
 
 enum BirdSkin {
@@ -191,6 +195,19 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.coralDiver => 1050,
         BirdSkin.neonCyber => 1400,
         BirdSkin.cosmicVoid => 1800,
+      };
+
+  int get shopPrice => switch (this) {
+        BirdSkin.skyCap => 0,
+        BirdSkin.solarAce => 0,
+        BirdSkin.emeraldJet => 0,
+        BirdSkin.auroraOwl => 40,
+        BirdSkin.emberPhoenix => 70,
+        BirdSkin.frostGlider => 110,
+        BirdSkin.duneSwift => 160,
+        BirdSkin.coralDiver => 220,
+        BirdSkin.neonCyber => 300,
+        BirdSkin.cosmicVoid => 400,
       };
 
   double get gravityScale => switch (this) {
@@ -402,6 +419,294 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.neonCyber => const Color(0xFF22D3EE),
         BirdSkin.cosmicVoid => const Color(0xFFC084FC),
       };
+}
+
+enum PremiumBirdSkin {
+  royalSovereign,
+  shadowPhantom,
+  heartSeraph,
+  prismaticApex,
+}
+
+extension PremiumBirdSkinConfig on PremiumBirdSkin {
+  String get label => switch (this) {
+        PremiumBirdSkin.royalSovereign => 'Royal Sovereign',
+        PremiumBirdSkin.shadowPhantom => 'Shadow Phantom',
+        PremiumBirdSkin.heartSeraph => 'Heart Seraph',
+        PremiumBirdSkin.prismaticApex => 'Prismatic Apex',
+      };
+
+  String get role => switch (this) {
+        PremiumBirdSkin.royalSovereign => 'Gilded Shield Guardian',
+        PremiumBirdSkin.shadowPhantom => 'Stealth Precision Flyer',
+        PremiumBirdSkin.heartSeraph => 'Radiant Heart Harvester',
+        PremiumBirdSkin.prismaticApex => 'Diamond Prism Champion',
+      };
+
+  String get capabilitySummary => switch (this) {
+        PremiumBirdSkin.royalSovereign =>
+          '+1 Starting ♥, 1.80s Golden Shield, 1.20x Magnet & +4% Lift',
+        PremiumBirdSkin.shadowPhantom =>
+          '-14% Precision Hitbox (0.86x), +8% Speed & fast heart charge',
+        PremiumBirdSkin.heartSeraph =>
+          '1.50x Heart Magnet, 4 Max Shields, 2 Start ♥ & rapid ♥ spawn',
+        PremiumBirdSkin.prismaticApex =>
+          '0.84x Feather Glide, 0.85x Hitbox, 4 Max ♥ & 2.10s Prism Shield',
+      };
+
+  List<String> get modifierBadges => switch (this) {
+        PremiumBirdSkin.royalSovereign => const <String>[
+            '+1 Start ♥',
+            '1.80s Shield',
+            '1.20x Magnet',
+            '+4% Lift',
+          ],
+        PremiumBirdSkin.shadowPhantom => const <String>[
+            '-14% Hitbox',
+            '+8% Speed',
+            '0.94x Glide',
+            'Bonus ♥/4p',
+          ],
+        PremiumBirdSkin.heartSeraph => const <String>[
+            '1.50x Magnet',
+            '4 Max ♥',
+            '2 Start ♥',
+            'Bonus ♥/3p',
+          ],
+        PremiumBirdSkin.prismaticApex => const <String>[
+            '0.84x Glide',
+            '-15% Hitbox',
+            '4 Max ♥',
+            '2.10s Shield',
+          ],
+      };
+
+  int get shopPrice => switch (this) {
+        PremiumBirdSkin.royalSovereign => 25,
+        PremiumBirdSkin.shadowPhantom => 45,
+        PremiumBirdSkin.heartSeraph => 75,
+        PremiumBirdSkin.prismaticApex => 110,
+      };
+
+  double get gravityScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 0.96,
+        PremiumBirdSkin.shadowPhantom => 0.94,
+        PremiumBirdSkin.heartSeraph => 0.90,
+        PremiumBirdSkin.prismaticApex => 0.84,
+      };
+
+  double get flapScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 1.04,
+        PremiumBirdSkin.shadowPhantom => 1.02,
+        PremiumBirdSkin.heartSeraph => 1.04,
+        PremiumBirdSkin.prismaticApex => 1.05,
+      };
+
+  double get speedScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 1.0,
+        PremiumBirdSkin.shadowPhantom => 1.08,
+        PremiumBirdSkin.heartSeraph => 1.02,
+        PremiumBirdSkin.prismaticApex => 1.06,
+      };
+
+  double get hitRadiusScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 0.94,
+        PremiumBirdSkin.shadowPhantom => 0.86,
+        PremiumBirdSkin.heartSeraph => 0.90,
+        PremiumBirdSkin.prismaticApex => 0.85,
+      };
+
+  double get heartMagnetScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 1.20,
+        PremiumBirdSkin.shadowPhantom => 1.25,
+        PremiumBirdSkin.heartSeraph => 1.50,
+        PremiumBirdSkin.prismaticApex => 1.45,
+      };
+
+  int get startingHearts => switch (this) {
+        PremiumBirdSkin.royalSovereign => 2,
+        PremiumBirdSkin.shadowPhantom => 1,
+        PremiumBirdSkin.heartSeraph => 2,
+        PremiumBirdSkin.prismaticApex => 2,
+      };
+
+  int get maxHearts => switch (this) {
+        PremiumBirdSkin.royalSovereign => 3,
+        PremiumBirdSkin.shadowPhantom => 3,
+        PremiumBirdSkin.heartSeraph => 4,
+        PremiumBirdSkin.prismaticApex => 4,
+      };
+
+  double get invulnDuration => switch (this) {
+        PremiumBirdSkin.royalSovereign => 1.80,
+        PremiumBirdSkin.shadowPhantom => 1.65,
+        PremiumBirdSkin.heartSeraph => 1.90,
+        PremiumBirdSkin.prismaticApex => 2.10,
+      };
+
+  int get heartChargeBonusEvery => switch (this) {
+        PremiumBirdSkin.royalSovereign => 5,
+        PremiumBirdSkin.shadowPhantom => 4,
+        PremiumBirdSkin.heartSeraph => 3,
+        PremiumBirdSkin.prismaticApex => 3,
+      };
+
+  double get pitchScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 0.96,
+        PremiumBirdSkin.shadowPhantom => 1.14,
+        PremiumBirdSkin.heartSeraph => 1.06,
+        PremiumBirdSkin.prismaticApex => 1.10,
+      };
+
+  BirdHeadgear get headgear => switch (this) {
+        PremiumBirdSkin.royalSovereign => BirdHeadgear.royalCrown,
+        PremiumBirdSkin.shadowPhantom => BirdHeadgear.phantomCowl,
+        PremiumBirdSkin.heartSeraph => BirdHeadgear.seraphHalo,
+        PremiumBirdSkin.prismaticApex => BirdHeadgear.prismTiara,
+      };
+
+  Color get primaryLight => switch (this) {
+        PremiumBirdSkin.royalSovereign => const Color(0xFFFEF08A),
+        PremiumBirdSkin.shadowPhantom => const Color(0xFFDDD6FE),
+        PremiumBirdSkin.heartSeraph => const Color(0xFFFFE4E6),
+        PremiumBirdSkin.prismaticApex => const Color(0xFFCFFAFE),
+      };
+
+  Color get primaryMid => switch (this) {
+        PremiumBirdSkin.royalSovereign => const Color(0xFFF59E0B),
+        PremiumBirdSkin.shadowPhantom => const Color(0xFF6D28D9),
+        PremiumBirdSkin.heartSeraph => const Color(0xFFFB7185),
+        PremiumBirdSkin.prismaticApex => const Color(0xFF06B6D4),
+      };
+
+  Color get primaryDark => switch (this) {
+        PremiumBirdSkin.royalSovereign => const Color(0xFF92400E),
+        PremiumBirdSkin.shadowPhantom => const Color(0xFF1E1B4B),
+        PremiumBirdSkin.heartSeraph => const Color(0xFF9F1239),
+        PremiumBirdSkin.prismaticApex => const Color(0xFF164E63),
+      };
+
+  Color get hatCrown => switch (this) {
+        PremiumBirdSkin.royalSovereign => const Color(0xFFFDE047),
+        PremiumBirdSkin.shadowPhantom => const Color(0xFFF43F5E),
+        PremiumBirdSkin.heartSeraph => const Color(0xFFFDE047),
+        PremiumBirdSkin.prismaticApex => const Color(0xFF67E8F9),
+      };
+
+  Color get hatShade => switch (this) {
+        PremiumBirdSkin.royalSovereign => const Color(0xFFB45309),
+        PremiumBirdSkin.shadowPhantom => const Color(0xFF0F172A),
+        PremiumBirdSkin.heartSeraph => const Color(0xFFE11D48),
+        PremiumBirdSkin.prismaticApex => const Color(0xFF0E7490),
+      };
+
+  Color get accentGlow => switch (this) {
+        PremiumBirdSkin.royalSovereign => const Color(0xFFFBBF24),
+        PremiumBirdSkin.shadowPhantom => const Color(0xFFA855F7),
+        PremiumBirdSkin.heartSeraph => const Color(0xFFFDA4AF),
+        PremiumBirdSkin.prismaticApex => const Color(0xFF22D3EE),
+      };
+}
+
+class ActiveBirdProfile {
+  const ActiveBirdProfile({
+    required this.label,
+    required this.role,
+    required this.capabilitySummary,
+    required this.gravityScale,
+    required this.flapScale,
+    required this.speedScale,
+    required this.hitRadiusScale,
+    required this.heartMagnetScale,
+    required this.startingHearts,
+    required this.maxHearts,
+    required this.invulnDuration,
+    required this.heartChargeBonusEvery,
+    required this.pitchScale,
+    required this.headgear,
+    required this.primaryLight,
+    required this.primaryMid,
+    required this.primaryDark,
+    required this.hatCrown,
+    required this.hatShade,
+    required this.accentGlow,
+  });
+
+  factory ActiveBirdProfile.fromBird(BirdSkin bird) => ActiveBirdProfile(
+        label: bird.label,
+        role: bird.role,
+        capabilitySummary: bird.capabilitySummary,
+        gravityScale: bird.gravityScale,
+        flapScale: bird.flapScale,
+        speedScale: bird.speedScale,
+        hitRadiusScale: bird.hitRadiusScale,
+        heartMagnetScale: bird.heartMagnetScale,
+        startingHearts: bird.startingHearts,
+        maxHearts: bird.maxHearts,
+        invulnDuration: bird.invulnDuration,
+        heartChargeBonusEvery: bird.heartChargeBonusEvery,
+        pitchScale: bird.pitchScale,
+        headgear: bird.headgear,
+        primaryLight: bird.primaryLight,
+        primaryMid: bird.primaryMid,
+        primaryDark: bird.primaryDark,
+        hatCrown: bird.hatCrown,
+        hatShade: bird.hatShade,
+        accentGlow: bird.accentGlow,
+      );
+
+  factory ActiveBirdProfile.fromPremium(PremiumBirdSkin skin) =>
+      ActiveBirdProfile(
+        label: skin.label,
+        role: skin.role,
+        capabilitySummary: skin.capabilitySummary,
+        gravityScale: skin.gravityScale,
+        flapScale: skin.flapScale,
+        speedScale: skin.speedScale,
+        hitRadiusScale: skin.hitRadiusScale,
+        heartMagnetScale: skin.heartMagnetScale,
+        startingHearts: skin.startingHearts,
+        maxHearts: skin.maxHearts,
+        invulnDuration: skin.invulnDuration,
+        heartChargeBonusEvery: skin.heartChargeBonusEvery,
+        pitchScale: skin.pitchScale,
+        headgear: skin.headgear,
+        primaryLight: skin.primaryLight,
+        primaryMid: skin.primaryMid,
+        primaryDark: skin.primaryDark,
+        hatCrown: skin.hatCrown,
+        hatShade: skin.hatShade,
+        accentGlow: skin.accentGlow,
+      );
+
+  factory ActiveBirdProfile.resolve(
+    BirdSkin baseBird, [
+    PremiumBirdSkin? premiumSkin,
+  ]) =>
+      premiumSkin != null
+          ? ActiveBirdProfile.fromPremium(premiumSkin)
+          : ActiveBirdProfile.fromBird(baseBird);
+
+  final String label;
+  final String role;
+  final String capabilitySummary;
+  final double gravityScale;
+  final double flapScale;
+  final double speedScale;
+  final double hitRadiusScale;
+  final double heartMagnetScale;
+  final int startingHearts;
+  final int maxHearts;
+  final double invulnDuration;
+  final int heartChargeBonusEvery;
+  final double pitchScale;
+  final BirdHeadgear headgear;
+  final Color primaryLight;
+  final Color primaryMid;
+  final Color primaryDark;
+  final Color hatCrown;
+  final Color hatShade;
+  final Color accentGlow;
 }
 
 enum ObstacleKind {
@@ -1641,4 +1946,7 @@ class GamePhysics {
 
   static int effectiveMaxHearts(BirdSkin bird) =>
       math.max(maxHearts, bird.maxHearts);
+
+  static int effectiveMaxHeartsForProfile(ActiveBirdProfile profile) =>
+      math.max(maxHearts, profile.maxHearts);
 }
