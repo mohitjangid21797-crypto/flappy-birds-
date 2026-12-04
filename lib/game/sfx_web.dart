@@ -1,10 +1,21 @@
 import 'dart:js_interop';
 
+void setNativeStorageDirForTesting(String? dirPath) {}
+
 @JS('flappySfx')
 external void _jsPlayFlappySfx(JSString soundName, JSNumber pitch);
 
 @JS('flappySetMuted')
 external void _jsSetMuted(JSBoolean muted);
+
+@JS('flappyGetMuted')
+external bool? _jsGetMuted();
+
+@JS('flappySetSfxEnabled')
+external void _jsSetSfxEnabled(JSBoolean enabled);
+
+@JS('flappyGetSfxEnabled')
+external bool? _jsGetSfxEnabled();
 
 @JS('flappySetPaused')
 external void _jsSetPaused(JSBoolean paused);
@@ -15,11 +26,35 @@ external void _jsStartBgm();
 @JS('flappyStopBgm')
 external void _jsStopBgm();
 
+@JS('flappyGetUnifiedSave')
+external String? _jsGetUnifiedSave();
+
+@JS('flappySetUnifiedSave')
+external void _jsSetUnifiedSave(String json);
+
 @JS('flappyGetBestScore')
 external int? _jsGetBestScore();
 
 @JS('flappySetBestScore')
 external void _jsSetBestScore(int score);
+
+@JS('flappyGetBestDistance')
+external int? _jsGetBestDistance();
+
+@JS('flappySetBestDistance')
+external void _jsSetBestDistance(int distance);
+
+@JS('flappyGetCurrentLevel')
+external int? _jsGetCurrentLevel();
+
+@JS('flappySetCurrentLevel')
+external void _jsSetCurrentLevel(int level);
+
+@JS('flappyGetHighestLevel')
+external int? _jsGetHighestLevel();
+
+@JS('flappySetHighestLevel')
+external void _jsSetHighestLevel(int level);
 
 @JS('flappyGetTotalHearts')
 external int? _jsGetTotalHearts();
@@ -38,6 +73,12 @@ external String? _jsGetDifficulty();
 
 @JS('flappySetDifficulty')
 external void _jsSetDifficulty(String difficulty);
+
+@JS('flappyGetMode')
+external String? _jsGetMode();
+
+@JS('flappySetMode')
+external void _jsSetMode(String mode);
 
 @JS('flappyGetDailyStorage')
 external String? _jsGetDailyStorage();
@@ -87,6 +128,12 @@ external int? _jsGetDiamonds();
 @JS('flappySetDiamonds')
 external void _jsSetDiamonds(int diamonds);
 
+@JS('flappyGetTotalDiamondsCollected')
+external int? _jsGetTotalDiamondsCollected();
+
+@JS('flappySetTotalDiamondsCollected')
+external void _jsSetTotalDiamondsCollected(int diamonds);
+
 @JS('flappyGetTotalPillars')
 external int? _jsGetTotalPillars();
 
@@ -123,6 +170,28 @@ void setWebMuted(bool muted) {
   } catch (_) {}
 }
 
+bool? readWebMuted() {
+  try {
+    return _jsGetMuted();
+  } catch (_) {
+    return null;
+  }
+}
+
+void setWebSfxEnabled(bool enabled) {
+  try {
+    _jsSetSfxEnabled(enabled.toJS);
+  } catch (_) {}
+}
+
+bool? readWebSfxEnabled() {
+  try {
+    return _jsGetSfxEnabled();
+  } catch (_) {
+    return null;
+  }
+}
+
 void setWebPaused(bool paused) {
   try {
     _jsSetPaused(paused.toJS);
@@ -141,6 +210,22 @@ void stopWebBgm() {
   } catch (_) {}
 }
 
+String? readWebUnifiedSave() {
+  try {
+    final String? val = _jsGetUnifiedSave();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebUnifiedSave(String json) {
+  try {
+    _jsSetUnifiedSave(json);
+  } catch (_) {}
+}
+
 int? readWebBestScore() {
   try {
     return _jsGetBestScore();
@@ -152,6 +237,48 @@ int? readWebBestScore() {
 void writeWebBestScore(int score) {
   try {
     _jsSetBestScore(score);
+  } catch (_) {}
+}
+
+int? readWebBestDistance() {
+  try {
+    return _jsGetBestDistance();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebBestDistance(int distance) {
+  try {
+    _jsSetBestDistance(distance);
+  } catch (_) {}
+}
+
+int? readWebCurrentLevel() {
+  try {
+    return _jsGetCurrentLevel();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebCurrentLevel(int level) {
+  try {
+    _jsSetCurrentLevel(level);
+  } catch (_) {}
+}
+
+int? readWebHighestLevel() {
+  try {
+    return _jsGetHighestLevel();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebHighestLevel(int level) {
+  try {
+    _jsSetHighestLevel(level);
   } catch (_) {}
 }
 
@@ -198,6 +325,22 @@ String? readWebDifficulty() {
 void writeWebDifficulty(String difficulty) {
   try {
     _jsSetDifficulty(difficulty);
+  } catch (_) {}
+}
+
+String? readWebMode() {
+  try {
+    final String? val = _jsGetMode();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebMode(String mode) {
+  try {
+    _jsSetMode(mode);
   } catch (_) {}
 }
 
@@ -320,6 +463,20 @@ int? readWebDiamonds() {
 void writeWebDiamonds(int diamonds) {
   try {
     _jsSetDiamonds(diamonds);
+  } catch (_) {}
+}
+
+int? readWebTotalDiamondsCollected() {
+  try {
+    return _jsGetTotalDiamondsCollected();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebTotalDiamondsCollected(int diamonds) {
+  try {
+    _jsSetTotalDiamondsCollected(diamonds);
   } catch (_) {}
 }
 

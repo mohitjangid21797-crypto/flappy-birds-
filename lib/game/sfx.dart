@@ -7,11 +7,14 @@ enum GameSfx {
   flap,
   score,
   milestone,
+  mapUnlock,
+  birdUnlock,
   heart,
   shield,
   hit,
   die,
   swoosh,
+  startup,
 }
 
 class SoundController {
@@ -20,11 +23,14 @@ class SoundController {
     'flap',
     'score',
     'milestone',
+    'mapUnlock',
+    'birdUnlock',
     'heart',
     'shield',
     'hit',
     'die',
     'swoosh',
+    'startup',
     'bgm',
   ];
 
@@ -42,10 +48,26 @@ class SoundController {
     }).catchError((_) {});
   }
 
+  bool _sfxEnabled = true;
+  bool get sfxEnabled => _sfxEnabled;
+  set sfxEnabled(bool value) {
+    if (_sfxEnabled == value) return;
+    _sfxEnabled = value;
+    if (kIsWeb) {
+      setWebSfxEnabled(value);
+      return;
+    }
+    _channel.invokeMethod<void>('setSfxEnabled', <String, Object>{
+      'enabled': value,
+    }).catchError((_) {});
+  }
+
   double _skinPitch = 1.0;
   bool _initialized = false;
   bool _bgmActive = false;
   bool _paused = false;
+  int _lastPurchaseSfxMs = 0;
+  bool _startupPlayed = false;
 
   void setSkinPitch(double pitch) {
     _skinPitch = pitch.clamp(0.75, 1.35);
@@ -120,8 +142,22 @@ class SoundController {
     _channel.invokeMethod<void>('stopBgm').catchError((_) {});
   }
 
+  void playStartupOnce() {
+    if (_startupPlayed || _muted || !_sfxEnabled) return;
+    _startupPlayed = true;
+    play(GameSfx.startup);
+  }
+
   void play(GameSfx sfx) {
-    if (_muted) return;
+    if (_muted || !_sfxEnabled) return;
+
+    if (sfx == GameSfx.mapUnlock || sfx == GameSfx.birdUnlock) {
+      final int nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (nowMs - _lastPurchaseSfxMs < 220) {
+        return;
+      }
+      _lastPurchaseSfxMs = nowMs;
+    }
 
     if (kIsWeb) {
       playWebSfx(sfx.name, _skinPitch);
@@ -143,12 +179,15 @@ class SoundController {
       case GameSfx.hit:
         HapticFeedback.heavyImpact();
       case GameSfx.die:
+      case GameSfx.mapUnlock:
+      case GameSfx.birdUnlock:
         HapticFeedback.mediumImpact();
       case GameSfx.swoosh:
         HapticFeedback.selectionClick();
       case GameSfx.score:
       case GameSfx.milestone:
       case GameSfx.heart:
+      case GameSfx.startup:
         break;
     }
   }
@@ -161,6 +200,10 @@ class SoundController {
         return 0.88;
       case GameSfx.milestone:
         return 0.94;
+      case GameSfx.mapUnlock:
+        return 0.95;
+      case GameSfx.birdUnlock:
+        return 0.95;
       case GameSfx.heart:
         return 0.90;
       case GameSfx.shield:
@@ -171,6 +214,8 @@ class SoundController {
         return 0.90;
       case GameSfx.swoosh:
         return 0.70;
+      case GameSfx.startup:
+        return 0.58;
     }
   }
 
@@ -181,9 +226,25 @@ class SoundController {
     return 1.0;
   }
 
+  String? loadUnifiedSaveJson() => readWebUnifiedSave();
+
+  void saveUnifiedSaveJson(String json) => writeWebUnifiedSave(json);
+
   int loadBestScore() => readWebBestScore() ?? 0;
 
   void saveBestScore(int score) => writeWebBestScore(score);
+
+  int loadBestDistance() => readWebBestDistance() ?? 0;
+
+  void saveBestDistance(int distance) => writeWebBestDistance(distance);
+
+  int loadCurrentLevel() => readWebCurrentLevel() ?? 1;
+
+  void saveCurrentLevel(int level) => writeWebCurrentLevel(level);
+
+  int loadHighestLevel() => readWebHighestLevel() ?? 1;
+
+  void saveHighestLevel(int level) => writeWebHighestLevel(level);
 
   int loadTotalHearts() => readWebTotalHearts() ?? 0;
 
@@ -196,6 +257,24 @@ class SoundController {
   String? loadDifficulty() => readWebDifficulty();
 
   void saveDifficulty(String difficulty) => writeWebDifficulty(difficulty);
+
+  String? loadMode() => readWebMode();
+
+  void saveMode(String mode) => writeWebMode(mode);
+
+  bool? loadMuted() => readWebMuted();
+
+  void saveMuted(bool mutedVal) {
+    _muted = mutedVal;
+    setWebMuted(mutedVal);
+  }
+
+  bool? loadSfxEnabled() => readWebSfxEnabled();
+
+  void saveSfxEnabled(bool enabled) {
+    _sfxEnabled = enabled;
+    setWebSfxEnabled(enabled);
+  }
 
   String? loadDailyStorageJson() => readWebDailyStorage();
 
@@ -229,6 +308,11 @@ class SoundController {
   int loadDiamonds() => readWebDiamonds() ?? 0;
 
   void saveDiamonds(int diamonds) => writeWebDiamonds(diamonds);
+
+  int loadTotalDiamondsCollected() => readWebTotalDiamondsCollected() ?? 0;
+
+  void saveTotalDiamondsCollected(int diamonds) =>
+      writeWebTotalDiamondsCollected(diamonds);
 
   int loadTotalPillars() => readWebTotalPillars() ?? 0;
 

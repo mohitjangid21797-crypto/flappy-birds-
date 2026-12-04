@@ -8,6 +8,7 @@ import UIKit
   private var activePlayers: [AVAudioPlayer] = []
   private var bgmPlayer: AVAudioPlayer?
   private var isMuted = false
+  private var isSfxEnabled = true
   private var bgmRequested = false
   private var appInForeground = true
 
@@ -101,13 +102,18 @@ import UIKit
       syncBgmPlayback()
       result(nil)
 
+    case "setSfxEnabled":
+      let args = call.arguments as? [String: Any]
+      isSfxEnabled = (args?["enabled"] as? Bool) ?? true
+      result(nil)
+
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
   private func playSfx(name: String, volume: Float, rate: Float) {
-    guard !isMuted, let data = sfxBuffers[name] else { return }
+    guard !isMuted, isSfxEnabled, let data = sfxBuffers[name] else { return }
     activePlayers.removeAll { !$0.isPlaying }
     if activePlayers.count >= 10 {
       activePlayers.first?.stop()

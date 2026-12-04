@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import 'bird_shop.dart';
+import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
 import 'pixel_sprites.dart';
+import 'sfx.dart';
 
 class BirdsScreenResult {
   const BirdsScreenResult({
@@ -35,6 +37,7 @@ class BirdsScreen extends StatefulWidget {
     this.selectedPremiumSkin,
     this.purchasedBirds = const <String>[],
     this.birdUpgrades = const <String, int>{},
+    this.sfx,
   });
 
   final BirdSkin selectedBird;
@@ -44,6 +47,7 @@ class BirdsScreen extends StatefulWidget {
   final int totalHearts;
   final List<String> purchasedBirds;
   final Map<String, int> birdUpgrades;
+  final SoundController? sfx;
 
   @override
   State<BirdsScreen> createState() => _BirdsScreenState();
@@ -59,6 +63,8 @@ class _BirdsScreenState extends State<BirdsScreen> {
   BirdRarity? _rarityFilter;
   String? _lockedHint;
   String? _shopFeedback;
+  bool _isPurchasing = false;
+  String? _justUnlockedId;
 
   @override
   void initState() {
@@ -78,6 +84,19 @@ class _BirdsScreenState extends State<BirdsScreen> {
         birdUpgrades: Map<String, int>.from(_birdUpgrades),
       );
 
+  void _triggerUnlockHighlight(String id) {
+    setState(() {
+      _justUnlockedId = id;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 950), () {
+      if (mounted && _justUnlockedId == id) {
+        setState(() {
+          _justUnlockedId = null;
+        });
+      }
+    });
+  }
+
   void _handlePurchasePremium(PremiumBirdSkin skin) {
     if (HeartProgression.isPremiumSkinUnlocked(skin, _purchasedBirds)) {
       setState(() {
@@ -87,6 +106,8 @@ class _BirdsScreenState extends State<BirdsScreen> {
       Navigator.of(context).pop(_buildResult());
       return;
     }
+    if (_isPurchasing) return;
+    _isPurchasing = true;
     final DiamondPurchaseResult<String> res =
         HeartProgression.unlockBirdWithDiamonds(
       skin.name,
@@ -95,21 +116,25 @@ class _BirdsScreenState extends State<BirdsScreen> {
       _purchasedBirds,
     );
     if (!res.ok) {
+      _isPurchasing = false;
       final int deficit = math.max(0, skin.diamondPrice - _diamonds);
       setState(() {
         _lockedHint =
-            'Insufficient Diamonds: need $deficit more ◆ ($_diamonds/${skin.diamondPrice} ◆) to unlock ${skin.label}.';
+            'Insufficient Diamonds: need $deficit more Diamonds ($_diamonds/${skin.diamondPrice}) to unlock ${skin.label}.';
       });
       return;
     }
+    widget.sfx?.play(GameSfx.birdUnlock);
     setState(() {
       _diamonds = res.diamonds;
       _purchasedBirds = res.unlockedIds;
       _currentPremiumSkin = skin;
       _lockedHint = null;
       _shopFeedback =
-          'Unlocked & Equipped ${skin.label} (${skin.rarity.label}) for ${skin.diamondPrice} ◆!';
+          'Bird Unlocked! ${skin.label} (${skin.rarity.label}) equipped for ${skin.diamondPrice} Diamonds.';
     });
+    _isPurchasing = false;
+    _triggerUnlockHighlight(skin.name);
   }
 
   void _handlePurchaseGarageBird(BirdSkin bird) {
@@ -122,6 +147,8 @@ class _BirdsScreenState extends State<BirdsScreen> {
       Navigator.of(context).pop(_buildResult());
       return;
     }
+    if (_isPurchasing) return;
+    _isPurchasing = true;
     final DiamondPurchaseResult<String> res =
         HeartProgression.unlockBirdWithDiamonds(
       bird.name,
@@ -130,13 +157,15 @@ class _BirdsScreenState extends State<BirdsScreen> {
       _purchasedBirds,
     );
     if (!res.ok) {
+      _isPurchasing = false;
       final int deficit = math.max(0, bird.diamondPrice - _diamonds);
       setState(() {
         _lockedHint =
-            'Insufficient Diamonds: need $deficit more ◆ ($_diamonds/${bird.diamondPrice} ◆) to unlock ${bird.label}.';
+            'Insufficient Diamonds: need $deficit more Diamonds ($_diamonds/${bird.diamondPrice}) to unlock ${bird.label}.';
       });
       return;
     }
+    widget.sfx?.play(GameSfx.birdUnlock);
     setState(() {
       _diamonds = res.diamonds;
       _purchasedBirds = res.unlockedIds;
@@ -144,8 +173,10 @@ class _BirdsScreenState extends State<BirdsScreen> {
       _currentPremiumSkin = null;
       _lockedHint = null;
       _shopFeedback =
-          'Unlocked & Equipped ${bird.label} (${bird.rarity.label}) for ${bird.diamondPrice} ◆!';
+          'Bird Unlocked! ${bird.label} (${bird.rarity.label}) equipped for ${bird.diamondPrice} Diamonds.';
     });
+    _isPurchasing = false;
+    _triggerUnlockHighlight(bird.name);
   }
 
   void _handleUpgradeBird(String birdId, String label) {
@@ -164,16 +195,17 @@ class _BirdsScreenState extends State<BirdsScreen> {
       final int deficit = math.max(0, cost - _diamonds);
       setState(() {
         _lockedHint =
-            'Need $deficit more ◆ to upgrade $label to Lv ${currentLv + 1} ($_diamonds/$cost ◆).';
+            'Need $deficit more Diamonds to upgrade $label to Lv ${currentLv + 1} ($_diamonds/$cost).';
       });
       return;
     }
+    widget.sfx?.play(GameSfx.milestone);
     setState(() {
       _diamonds = res.diamonds;
       _birdUpgrades = res.upgrades;
       _lockedHint = null;
       _shopFeedback =
-          'Upgraded $label to Lv ${res.newLevel} for $cost ◆! Capability boosted.';
+          'Upgraded $label to Lv ${res.newLevel} for $cost Diamonds! Capability boosted.';
     });
   }
 
@@ -300,13 +332,20 @@ class _BirdsScreenState extends State<BirdsScreen> {
                             color: const Color(0xFF0284C7).withValues(alpha: 0.35),
                           ),
                         ),
-                        child: Text(
-                          '◆ $_diamonds',
-                          style: const TextStyle(
-                            color: Color(0xFF0369A1),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const DiamondIcon(size: 14),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$_diamonds',
+                              style: const TextStyle(
+                                color: Color(0xFF0369A1),
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -417,6 +456,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
                         shopFeedback: _shopFeedback,
                         rarityFilter: _rarityFilter,
                         birdUpgrades: _birdUpgrades,
+                        justUnlockedId: _justUnlockedId,
                         onPurchasePremiumSkin: _handlePurchasePremium,
                         onUpgradePremiumSkin: (PremiumBirdSkin skin) =>
                             _handleUpgradeBird(skin.name, skin.label),
@@ -446,13 +486,28 @@ class _BirdsScreenState extends State<BirdsScreen> {
                               letterSpacing: 0.4,
                             ),
                           ),
-                          Text(
-                            'Unlock permanently with ◆ Diamonds',
-                            style: TextStyle(
-                              color: Color(0xFF64748B),
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Unlock permanently with ',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              DiamondIcon(size: 11),
+                              SizedBox(width: 3),
+                              Text(
+                                'Diamonds',
+                                style: TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -646,7 +701,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
           const SizedBox(height: 6),
           Text(
             tier == 0
-                ? 'Hearts are lifelines only (never spent). Earn lifeline ♥ milestones for passive Glide & Shield boosts, and spend ◆ Diamonds below to unlock or upgrade birds!'
+                ? 'Hearts are lifelines only (never spent). Earn lifeline ♥ milestones for passive Glide & Shield boosts, and spend Diamonds below to unlock or upgrade birds!'
                 : 'Passive Lifeline Bonus: +${(tier * 0.08).toStringAsFixed(2)}s Shield · +${tier * 5}% Magnet · -${(tier * 1.5).toStringAsFixed(1)}% Hitbox${tier >= 3 ? ' · +1 Max ♥' : ''}${tier >= 4 ? ' · +1 Start ♥' : ''}',
             style: const TextStyle(
               color: GameColors.brandNavy,
@@ -711,29 +766,40 @@ class _BirdsScreenState extends State<BirdsScreen> {
     final double magnetScore =
         ((resolved.heartMagnetScale - 0.85) / 1.10).clamp(0.25, 1.0);
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: selected
-              ? GameColors.accentSky
-              : (isMapBest
-                  ? const Color(0xFF22C55E)
-                  : GameColors.panelBorder.withValues(alpha: 0.14)),
-          width: selected || isMapBest ? 2.0 : 1.2,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x140F2744),
-            blurRadius: 14,
-            offset: Offset(0, 4),
+    final bool isJustUnlocked = _justUnlockedId == skin.name;
+
+    return AnimatedScale(
+      scale: isJustUnlocked ? 1.03 : 1.0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutBack,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isJustUnlocked
+                ? const Color(0xFF0284C7)
+                : (selected
+                    ? GameColors.accentSky
+                    : (isMapBest
+                        ? const Color(0xFF22C55E)
+                        : GameColors.panelBorder.withValues(alpha: 0.14))),
+            width: isJustUnlocked || selected || isMapBest ? 2.2 : 1.2,
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+          boxShadow: [
+            BoxShadow(
+              color: isJustUnlocked
+                  ? const Color(0x380284C7)
+                  : const Color(0x140F2744),
+              blurRadius: isJustUnlocked ? 18 : 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -807,26 +873,39 @@ class _BirdsScreenState extends State<BirdsScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          price == 0
-                              ? (upgradeLevel > 0
-                                  ? 'Starter · Lv$upgradeLevel'
-                                  : 'Starter')
-                              : (unlocked
-                                  ? (upgradeLevel > 0
-                                      ? 'Unlocked · Lv$upgradeLevel'
-                                      : 'Unlocked')
-                                  : '$price ◆'),
-                          style: TextStyle(
-                            color: unlocked
-                                ? GameColors.pipeMid
-                                : (canAfford
-                                    ? const Color(0xFF0284C7)
-                                    : const Color(0xFF64748B)),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                        if (price == 0 || unlocked)
+                          Text(
+                            price == 0
+                                ? (upgradeLevel > 0
+                                    ? 'Starter · Lv$upgradeLevel'
+                                    : 'Starter')
+                                : (upgradeLevel > 0
+                                    ? 'Unlocked · Lv$upgradeLevel'
+                                    : 'Unlocked'),
+                            style: const TextStyle(
+                              color: GameColors.pipeMid,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          )
+                        else
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '$price',
+                                style: TextStyle(
+                                  color: canAfford
+                                      ? const Color(0xFF0284C7)
+                                      : const Color(0xFF64748B),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              const DiamondIcon(size: 12),
+                            ],
                           ),
-                        ),
                       ],
                     ),
                     if (isMapBest) ...[
@@ -944,17 +1023,29 @@ class _BirdsScreenState extends State<BirdsScreen> {
                             color: GameColors.panelBorder.withValues(alpha: 0.14),
                           ),
                   ),
-                  child: Text(
-                    canAfford
-                        ? 'Unlock · $price ◆'
-                        : 'Need $deficit more ◆ ($_diamonds/$price ◆)',
-                    style: TextStyle(
-                      color: canAfford
-                          ? Colors.white
-                          : const Color(0xFF64748B),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          canAfford
+                              ? 'Unlock · $price'
+                              : 'Need $deficit more ($_diamonds/$price)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: canAfford
+                                ? Colors.white
+                                : const Color(0xFF64748B),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const DiamondIcon(size: 12),
+                    ],
                   ),
                 ),
               ),
@@ -1023,18 +1114,32 @@ class _BirdsScreenState extends State<BirdsScreen> {
                                         .withValues(alpha: 0.14),
                                   )),
                       ),
-                      child: Text(
-                        isMaxUpgrade ? 'MAX Lv5' : 'Up +1 · $upgradeCost ◆',
-                        style: TextStyle(
-                          color: isMaxUpgrade
-                              ? const Color(0xFF15803D)
-                              : (canUpgrade
-                                  ? Colors.white
-                                  : const Color(0xFF64748B)),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
+                      child: isMaxUpgrade
+                          ? const Text(
+                              'MAX Lv5',
+                              style: TextStyle(
+                                color: Color(0xFF15803D),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Up +1 · $upgradeCost',
+                                  style: TextStyle(
+                                    color: canUpgrade
+                                        ? Colors.white
+                                        : const Color(0xFF64748B),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const DiamondIcon(size: 11),
+                              ],
+                            ),
                     ),
                   ),
                 ),
@@ -1042,6 +1147,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
             ),
         ],
       ),
+    ),
     );
   }
 }

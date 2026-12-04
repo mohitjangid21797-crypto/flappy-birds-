@@ -12,6 +12,7 @@ import {
   PremiumBirdSkin,
   resolveActiveBirdCapabilities,
 } from '../game/types';
+import { DiamondIcon } from './DiamondIcon';
 
 export interface BirdShopProps {
   diamonds: number;
@@ -19,6 +20,7 @@ export interface BirdShopProps {
   purchasedBirds: string[];
   selectedPremiumSkin: PremiumBirdSkin | null;
   shopFeedback: string | null;
+  justUnlockedSkin?: PremiumBirdSkin | null;
   rarityFilter?: BirdRarity | 'all';
   birdUpgrades?: Record<string, number>;
   onPurchasePremiumSkin: (skin: PremiumBirdSkin) => void;
@@ -65,6 +67,7 @@ export function BirdShop({
   purchasedBirds,
   selectedPremiumSkin,
   shopFeedback,
+  justUnlockedSkin = null,
   rarityFilter = 'all',
   birdUpgrades = {},
   onPurchasePremiumSkin,
@@ -96,9 +99,10 @@ export function BirdShop({
             </p>
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl bg-[#E0F2FE] border border-[#0284C7]/30 shrink-0 tabular-nums">
+          <div className="px-3 py-1.5 rounded-xl bg-[#E0F2FE] border border-[#0284C7]/30 shrink-0 tabular-nums flex items-center gap-1.5">
+            <DiamondIcon size={15} />
             <span className="text-sm font-black text-[#0369A1]">
-              ◆ {diamonds.toLocaleString()}
+              {diamonds.toLocaleString()}
             </span>
           </div>
         </div>
@@ -154,7 +158,9 @@ export function BirdShop({
           return (
             <div
               key={skinKey}
-              className={`rounded-[18px] bg-white p-3.5 shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between ${
+              className={`rounded-[18px] bg-white p-3.5 shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between transition-all ${
+                justUnlockedSkin === skinKey ? 'animate-unlock-pop ' : ''
+              }${
                 equipped
                   ? 'border-2 border-[#0EA5E9]'
                   : owned
@@ -195,7 +201,7 @@ export function BirdShop({
                         {skin.role}
                       </p>
                       <span
-                        className={`text-xs font-black shrink-0 tabular-nums ${
+                        className={`inline-flex items-center gap-1 text-xs font-black shrink-0 tabular-nums ${
                           owned
                             ? 'text-[#10B981]'
                             : canAfford
@@ -203,11 +209,18 @@ export function BirdShop({
                               : 'text-[#64748B]'
                         }`}
                       >
-                        {owned
-                          ? upgradeLevel > 0
-                            ? `Owned · Lv${upgradeLevel}`
-                            : 'Owned'
-                          : `${skin.diamondPrice.toLocaleString()} ◆`}
+                        {owned ? (
+                          upgradeLevel > 0 ? (
+                            `Owned · Lv${upgradeLevel}`
+                          ) : (
+                            'Owned'
+                          )
+                        ) : (
+                          <>
+                            <span>{skin.diamondPrice.toLocaleString()}</span>
+                            <DiamondIcon size={12} />
+                          </>
+                        )}
                       </span>
                     </div>
                     <p className="mt-0.5 text-[10.5px] font-extrabold text-[#0369A1] truncate tabular-nums">
@@ -277,15 +290,26 @@ export function BirdShop({
                   <button
                     type="button"
                     onClick={() => onPurchasePremiumSkin(skinKey)}
-                    className={`w-full min-h-[44px] rounded-xl text-xs font-black whitespace-nowrap transition-transform active:scale-[0.98] cursor-pointer ${
+                    className={`w-full min-h-[44px] rounded-xl text-xs font-black whitespace-nowrap flex items-center justify-center gap-1 transition-transform active:scale-[0.98] cursor-pointer ${
                       canAfford
                         ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_3px_0_#075985]'
                         : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                     }`}
                   >
-                    {canAfford
-                      ? `Unlock · ${skin.diamondPrice.toLocaleString()} ◆`
-                      : `Need ${deficit.toLocaleString()} more ◆ (${diamonds}/${skin.diamondPrice} ◆)`}
+                    {canAfford ? (
+                      <>
+                        <span>Unlock · {skin.diamondPrice.toLocaleString()}</span>
+                        <DiamondIcon size={13} />
+                      </>
+                    ) : (
+                      <>
+                        <span>Need {deficit.toLocaleString()}</span>
+                        <DiamondIcon size={12} />
+                        <span>
+                          ({diamonds}/{skin.diamondPrice})
+                        </span>
+                      </>
+                    )}
                   </button>
                 </div>
               ) : (
@@ -306,7 +330,7 @@ export function BirdShop({
                       type="button"
                       disabled={isMaxUpgrade}
                       onClick={() => onUpgradePremiumSkin(skinKey)}
-                      className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
+                      className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
                         isMaxUpgrade
                           ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
                           : canUpgrade
@@ -314,7 +338,14 @@ export function BirdShop({
                             : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                       }`}
                     >
-                      {isMaxUpgrade ? 'MAX Lv5' : `Up +1 · ${upgradeCost} ◆`}
+                      {isMaxUpgrade ? (
+                        'MAX Lv5'
+                      ) : (
+                        <>
+                          <span>Up +1 · {upgradeCost}</span>
+                          <DiamondIcon size={12} />
+                        </>
+                      )}
                     </button>
                   )}
                 </div>

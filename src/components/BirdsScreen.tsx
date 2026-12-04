@@ -22,6 +22,7 @@ import {
   resolveActiveBirdCapabilities,
 } from '../game/types';
 import { BirdShop } from './BirdShop';
+import { DiamondIcon } from './DiamondIcon';
 
 type BirdsTab = 'all' | 'shop' | 'garage';
 
@@ -92,6 +93,28 @@ export function BirdsScreen({
   const [rarityFilter, setRarityFilter] = useState<BirdRarity | 'all'>('all');
   const [lockedHint, setLockedHint] = useState<string | null>(null);
   const [shopFeedback, setShopFeedback] = useState<string | null>(null);
+  const [justUnlockedId, setJustUnlockedId] = useState<string | null>(null);
+  const unlockingRef = useRef(false);
+  const unlockAnimTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (unlockAnimTimerRef.current !== null) {
+        window.clearTimeout(unlockAnimTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerUnlockAnimation = (id: string) => {
+    setJustUnlockedId(id);
+    if (unlockAnimTimerRef.current !== null) {
+      window.clearTimeout(unlockAnimTimerRef.current);
+    }
+    unlockAnimTimerRef.current = window.setTimeout(() => {
+      setJustUnlockedId(null);
+      unlockAnimTimerRef.current = null;
+    }, 700);
+  };
 
   const mapCfg = getMapConfig(selectedMap);
   const recommended = BIRD_SKINS[mapCfg.recommendedBird];
@@ -114,6 +137,7 @@ export function BirdsScreen({
   );
 
   const handleBuyPremium = (skin: PremiumBirdSkin) => {
+    if (unlockingRef.current) return;
     const cfg = PREMIUM_BIRD_SKINS[skin];
     if (isPremiumSkinUnlocked(skin, purchasedBirds)) {
       onSelectPremiumSkin(skin);
@@ -122,20 +146,29 @@ export function BirdsScreen({
     if (diamonds < cfg.diamondPrice) {
       const deficit = cfg.diamondPrice - diamonds;
       setLockedHint(
-        `Insufficient Diamonds: need ${deficit.toLocaleString()} more ◆ (${diamonds}/${cfg.diamondPrice} ◆) to unlock ${cfg.label}.`
+        `Need ${deficit.toLocaleString()} more Diamonds (${diamonds.toLocaleString()}/${cfg.diamondPrice.toLocaleString()}) to unlock ${cfg.label}.`
       );
       return;
     }
-    const ok = onPurchasePremiumSkin(skin);
-    if (ok) {
-      setLockedHint(null);
-      setShopFeedback(
-        `Unlocked & Equipped ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) for ${cfg.diamondPrice} ◆!`
-      );
+    unlockingRef.current = true;
+    try {
+      const ok = onPurchasePremiumSkin(skin);
+      if (ok) {
+        setLockedHint(null);
+        triggerUnlockAnimation(skin);
+        setShopFeedback(
+          `Bird Unlocked! ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) equipped.`
+        );
+      }
+    } finally {
+      window.setTimeout(() => {
+        unlockingRef.current = false;
+      }, 220);
     }
   };
 
   const handleBuyGarageBird = (birdKey: BirdSkin) => {
+    if (unlockingRef.current) return;
     const cfg = BIRD_SKINS[birdKey];
     if (isBirdUnlocked(birdKey, purchasedBirds)) {
       onSelectBird(birdKey);
@@ -144,41 +177,58 @@ export function BirdsScreen({
     if (diamonds < cfg.diamondPrice) {
       const deficit = cfg.diamondPrice - diamonds;
       setLockedHint(
-        `Insufficient Diamonds: need ${deficit.toLocaleString()} more ◆ (${diamonds}/${cfg.diamondPrice} ◆) to unlock ${cfg.label}.`
+        `Need ${deficit.toLocaleString()} more Diamonds (${diamonds.toLocaleString()}/${cfg.diamondPrice.toLocaleString()}) to unlock ${cfg.label}.`
       );
       return;
     }
-    const ok = onPurchaseBird(birdKey);
-    if (ok) {
-      setLockedHint(null);
-      setShopFeedback(
-        `Unlocked & Equipped ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) for ${cfg.diamondPrice} ◆!`
-      );
+    unlockingRef.current = true;
+    try {
+      const ok = onPurchaseBird(birdKey);
+      if (ok) {
+        setLockedHint(null);
+        triggerUnlockAnimation(birdKey);
+        setShopFeedback(
+          `Bird Unlocked! ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) equipped.`
+        );
+      }
+    } finally {
+      window.setTimeout(() => {
+        unlockingRef.current = false;
+      }, 220);
     }
   };
 
   const handleUpgrade = (birdId: string, label: string) => {
+    if (unlockingRef.current) return;
     const currentLv = getBirdUpgradeLevel(birdId, birdUpgrades);
     if (currentLv >= MAX_BIRD_UPGRADE_LEVEL) return;
     const cost = getBirdUpgradeCost(currentLv);
     if (diamonds < cost) {
       const deficit = cost - diamonds;
       setLockedHint(
-        `Need ${deficit.toLocaleString()} more ◆ to upgrade ${label} to Lv ${currentLv + 1} (${diamonds}/${cost} ◆).`
+        `Need ${deficit.toLocaleString()} more Diamonds to upgrade ${label} to Lv ${currentLv + 1} (${diamonds.toLocaleString()}/${cost.toLocaleString()}).`
       );
       return;
     }
-    const ok = onUpgradeBird(birdId, label);
-    if (ok) {
-      setLockedHint(null);
-      setShopFeedback(
-        `Upgraded ${label} to Lv ${currentLv + 1} for ${cost} ◆! Capability boosted.`
-      );
+    unlockingRef.current = true;
+    try {
+      const ok = onUpgradeBird(birdId, label);
+      if (ok) {
+        setLockedHint(null);
+        triggerUnlockAnimation(birdId);
+        setShopFeedback(
+          `Upgraded ${label} to Lv ${currentLv + 1} for ${cost} Diamonds! Capability boosted.`
+        );
+      }
+    } finally {
+      window.setTimeout(() => {
+        unlockingRef.current = false;
+      }, 220);
     }
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden">
+    <div className="absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
       <div className="bg-white border-b border-[#1E3A5F]/12 shadow-[0_4px_14px_rgba(15,39,68,0.06)] px-3.5 sm:px-4 py-3 shrink-0">
         <div className="max-w-5xl mx-auto">
@@ -205,7 +255,7 @@ export function BirdsScreen({
             </div>
 
             <div className="px-3 py-1.5 min-h-[38px] rounded-xl bg-[#E0F2FE] border border-[#0284C7]/35 flex items-center gap-1.5 shrink-0 tabular-nums">
-              <span className="text-[#0284C7] text-sm font-black">◆</span>
+              <DiamondIcon size={16} />
               <span className="text-[#0369A1] text-sm font-black">
                 {diamonds.toLocaleString()}
               </span>
@@ -288,10 +338,14 @@ export function BirdsScreen({
         </div>
       </div>
 
-      {lockedHint && (
+      {(lockedHint || (shopFeedback && activeTab === 'garage')) && (
         <div className="max-w-5xl mx-auto w-full px-3.5 sm:px-4 pt-2.5 shrink-0">
-          <div className="px-3 py-2 rounded-xl bg-[#15325B] text-white text-xs font-extrabold text-center">
-            {lockedHint}
+          <div
+            className={`px-3 py-2 rounded-xl text-white text-xs font-extrabold text-center ${
+              lockedHint ? 'bg-[#15325B]' : 'bg-[#0284C7]'
+            }`}
+          >
+            {lockedHint ?? shopFeedback}
           </div>
         </div>
       )}
@@ -313,7 +367,7 @@ export function BirdsScreen({
             </div>
             <p className="mt-1.5 text-[11px] font-bold text-[#15325B]">
               {masteryTier === 0
-                ? 'Hearts are lifelines only (never spent). Earn lifeline ♥ milestones for passive Glide & Shield boosts, and spend ◆ Diamonds below to unlock or upgrade birds!'
+                ? 'Hearts are lifelines only (never spent). Earn lifeline ♥ milestones for passive Glide & Shield boosts, and spend rare Diamonds below to unlock or upgrade birds!'
                 : `Passive Lifeline Bonus: +${(masteryTier * 0.08).toFixed(2)}s Shield · +${masteryTier * 5}% Magnet · -${(masteryTier * 1.5).toFixed(1)}% Hitbox${masteryTier >= 3 ? ' · +1 Max ♥' : ''}${masteryTier >= 4 ? ' · +1 Start ♥' : ''}`}
             </p>
             <div className="mt-2 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
@@ -331,6 +385,7 @@ export function BirdsScreen({
               purchasedBirds={purchasedBirds}
               selectedPremiumSkin={selectedPremiumSkin}
               shopFeedback={shopFeedback}
+              justUnlockedSkin={justUnlockedId as PremiumBirdSkin | null}
               rarityFilter={rarityFilter}
               birdUpgrades={birdUpgrades}
               onPurchasePremiumSkin={handleBuyPremium}
@@ -351,8 +406,10 @@ export function BirdsScreen({
                   <h3 className="text-[15px] sm:text-base font-black tracking-wide text-[#15325B]">
                     BIOME FLEET
                   </h3>
-                  <span className="text-[11px] font-bold text-[#64748B] tabular-nums">
-                    Unlock permanently with ◆ Diamonds
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#64748B] tabular-nums">
+                    <span>Unlock permanently with</span>
+                    <DiamondIcon size={12} />
+                    <span>Diamonds</span>
                   </span>
                 </div>
 
@@ -418,7 +475,9 @@ export function BirdsScreen({
                     return (
                       <div
                         key={skinKey}
-                        className={`text-left rounded-[18px] bg-white p-3.5 shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between ${
+                        className={`text-left rounded-[18px] bg-white p-3.5 shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between transition-all ${
+                          justUnlockedId === skinKey ? 'animate-unlock-pop ' : ''
+                        }${
                           active
                             ? 'border-2 border-[#0EA5E9]'
                             : isMapBest
@@ -458,7 +517,7 @@ export function BirdsScreen({
                                   {skin.role} · {skin.homeBiomeName}
                                 </p>
                                 <span
-                                  className={`text-xs font-black shrink-0 tabular-nums ${
+                                  className={`inline-flex items-center gap-1 text-xs font-black shrink-0 tabular-nums ${
                                     unlocked
                                       ? 'text-[#10B981]'
                                       : canAfford
@@ -466,15 +525,24 @@ export function BirdsScreen({
                                         : 'text-[#64748B]'
                                   }`}
                                 >
-                                  {price === 0
-                                    ? upgradeLevel > 0
-                                      ? `Starter · Lv${upgradeLevel}`
-                                      : 'Starter'
-                                    : unlocked
-                                      ? upgradeLevel > 0
-                                        ? `Unlocked · Lv${upgradeLevel}`
-                                        : 'Unlocked'
-                                      : `${price.toLocaleString()} ◆`}
+                                  {price === 0 ? (
+                                    upgradeLevel > 0 ? (
+                                      `Starter · Lv${upgradeLevel}`
+                                    ) : (
+                                      'Starter'
+                                    )
+                                  ) : unlocked ? (
+                                    upgradeLevel > 0 ? (
+                                      `Unlocked · Lv${upgradeLevel}`
+                                    ) : (
+                                      'Unlocked'
+                                    )
+                                  ) : (
+                                    <>
+                                      <span>{price.toLocaleString()}</span>
+                                      <DiamondIcon size={12} />
+                                    </>
+                                  )}
                                 </span>
                               </div>
                               {isMapBest && (
@@ -547,15 +615,26 @@ export function BirdsScreen({
                             <button
                               type="button"
                               onClick={() => handleBuyGarageBird(skinKey)}
-                              className={`w-full min-h-[44px] rounded-xl text-xs font-black whitespace-nowrap transition-transform active:scale-[0.98] cursor-pointer ${
+                              className={`w-full min-h-[44px] rounded-xl text-xs font-black whitespace-nowrap flex items-center justify-center gap-1 transition-transform active:scale-[0.98] cursor-pointer ${
                                 canAfford
                                   ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
                                   : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                               }`}
                             >
-                              {canAfford
-                                ? `Unlock · ${price.toLocaleString()} ◆`
-                                : `Need ${deficit.toLocaleString()} more ◆ (${diamonds}/${price} ◆)`}
+                              {canAfford ? (
+                                <>
+                                  <span>Unlock · {price.toLocaleString()}</span>
+                                  <DiamondIcon size={13} />
+                                </>
+                              ) : (
+                                <>
+                                  <span>Need {deficit.toLocaleString()}</span>
+                                  <DiamondIcon size={12} />
+                                  <span>
+                                    ({diamonds}/{price})
+                                  </span>
+                                </>
+                              )}
                             </button>
                           </div>
                         ) : (
@@ -578,7 +657,7 @@ export function BirdsScreen({
                               type="button"
                               disabled={isMaxUpgrade}
                               onClick={() => handleUpgrade(skinKey, skin.label)}
-                              className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
+                              className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
                                 isMaxUpgrade
                                   ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
                                   : canUpgrade
@@ -586,9 +665,14 @@ export function BirdsScreen({
                                     : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                               }`}
                             >
-                              {isMaxUpgrade
-                                ? 'MAX Lv5'
-                                : `Up +1 · ${upgradeCost} ◆`}
+                              {isMaxUpgrade ? (
+                                'MAX Lv5'
+                              ) : (
+                                <>
+                                  <span>Up +1 · {upgradeCost}</span>
+                                  <DiamondIcon size={12} />
+                                </>
+                              )}
                             </button>
                           </div>
                         )}

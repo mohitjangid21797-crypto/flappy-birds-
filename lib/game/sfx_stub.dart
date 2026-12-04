@@ -1,8 +1,151 @@
+import 'dart:convert';
+import 'dart:io';
+
+/// Pure-Dart atomic persistent storage for non-web targets (Android/iOS/Desktop/VM tests).
+/// Stores key-value entries in a persistent JSON file with `.tmp` -> rename atomic writes
+/// and `.bak` corruption recovery so player progress survives restarts & device reboots.
+class _NativeLocalStorage {
+  static String? _customStorageDir;
+  static Map<String, dynamic>? _memoryCache;
+
+  static void setStorageDirectoryForTesting(String? dirPath) {
+    _customStorageDir = dirPath;
+    _memoryCache = null;
+  }
+
+  static Directory _resolveStorageDir() {
+    if (_customStorageDir != null && _customStorageDir!.isNotEmpty) {
+      return Directory(_customStorageDir!);
+    }
+    final String? appData = Platform.environment['APPDATA'] ??
+        Platform.environment['LOCALAPPDATA'] ??
+        Platform.environment['HOME'];
+    if (appData != null && appData.isNotEmpty) {
+      return Directory('$appData${Platform.pathSeparator}.tap_flying_bird');
+    }
+    return Directory(
+      '${Directory.systemTemp.path}${Platform.pathSeparator}tap_flying_bird',
+    );
+  }
+
+  static File _primaryFile() => File(
+        '${_resolveStorageDir().path}${Platform.pathSeparator}flappy_progress_kv.json',
+      );
+
+  static File _backupFile() => File(
+        '${_resolveStorageDir().path}${Platform.pathSeparator}flappy_progress_kv.bak',
+      );
+
+  static Map<String, dynamic> _readStore() {
+    if (_memoryCache != null) return _memoryCache!;
+    for (final File f in <File>[_primaryFile(), _backupFile()]) {
+      try {
+        if (f.existsSync()) {
+          final String raw = f.readAsStringSync();
+          if (raw.trim().isNotEmpty) {
+            final dynamic decoded = jsonDecode(raw);
+            if (decoded is Map) {
+              _memoryCache = Map<String, dynamic>.from(decoded);
+              return _memoryCache!;
+            }
+          }
+        }
+      } catch (_) {
+        // Fallback to backup or empty map if file is corrupted
+      }
+    }
+    _memoryCache = <String, dynamic>{};
+    return _memoryCache!;
+  }
+
+  static void _flushStore(Map<String, dynamic> store) {
+    try {
+      final Directory dir = _resolveStorageDir();
+      if (!dir.existsSync()) {
+        dir.createSync(recursive: true);
+      }
+      final String encoded = jsonEncode(store);
+      final File primary = _primaryFile();
+      final File tmp = File('${primary.path}.tmp');
+      tmp.writeAsStringSync(encoded, flush: true);
+      if (primary.existsSync()) {
+        try {
+          primary.copySync(_backupFile().path);
+        } catch (_) {}
+      }
+      tmp.renameSync(primary.path);
+    } catch (_) {
+      // Ignore unrecoverable filesystem errors (e.g. sandboxed test environments)
+    }
+  }
+
+  static int? readInt(String key) {
+    final dynamic v = _readStore()[key];
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v);
+    return null;
+  }
+
+  static void writeInt(String key, int value) {
+    final Map<String, dynamic> store = _readStore();
+    if (store[key] == value) return;
+    store[key] = value;
+    _flushStore(store);
+  }
+
+  static String? readString(String key) {
+    final dynamic v = _readStore()[key];
+    if (v is String && v.isNotEmpty) return v;
+    return null;
+  }
+
+  static void writeString(String key, String value) {
+    final Map<String, dynamic> store = _readStore();
+    if (value.isEmpty) {
+      if (!store.containsKey(key)) return;
+      store.remove(key);
+    } else {
+      if (store[key] == value) return;
+      store[key] = value;
+    }
+    _flushStore(store);
+  }
+
+  static bool? readBool(String key) {
+    final dynamic v = _readStore()[key];
+    if (v is bool) return v;
+    if (v is String) {
+      if (v == 'true') return true;
+      if (v == 'false') return false;
+    }
+    return null;
+  }
+
+  static void writeBool(String key, bool value) {
+    final Map<String, dynamic> store = _readStore();
+    if (store[key] == value) return;
+    store[key] = value;
+    _flushStore(store);
+  }
+}
+
+void setNativeStorageDirForTesting(String? dirPath) =>
+    _NativeLocalStorage.setStorageDirectoryForTesting(dirPath);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   // No-op on non-web platforms; native MethodChannel handles mobile audio.
 }
 
-void setWebMuted(bool muted) {}
+void setWebMuted(bool muted) =>
+    _NativeLocalStorage.writeBool('flappy_muted', muted);
+
+bool? readWebMuted() => _NativeLocalStorage.readBool('flappy_muted');
+
+void setWebSfxEnabled(bool enabled) =>
+    _NativeLocalStorage.writeBool('flappy_sfx_enabled', enabled);
+
+bool? readWebSfxEnabled() => _NativeLocalStorage.readBool('flappy_sfx_enabled');
 
 void setWebPaused(bool paused) {}
 
@@ -10,66 +153,131 @@ void startWebBgm() {}
 
 void stopWebBgm() {}
 
-int? readWebBestScore() => null;
+String? readWebUnifiedSave() =>
+    _NativeLocalStorage.readString('flappy_save_v2');
 
-void writeWebBestScore(int score) {}
+void writeWebUnifiedSave(String json) =>
+    _NativeLocalStorage.writeString('flappy_save_v2', json);
 
-int? readWebTotalHearts() => null;
+int? readWebBestScore() => _NativeLocalStorage.readInt('flappy_best_score');
 
-void writeWebTotalHearts(int hearts) {}
+void writeWebBestScore(int score) =>
+    _NativeLocalStorage.writeInt('flappy_best_score', score);
 
-String? readWebSelectedMap() => null;
+int? readWebBestDistance() =>
+    _NativeLocalStorage.readInt('flappy_best_distance');
 
-void writeWebSelectedMap(String mapId) {}
+void writeWebBestDistance(int distance) =>
+    _NativeLocalStorage.writeInt('flappy_best_distance', distance);
 
-String? readWebDifficulty() => null;
+int? readWebCurrentLevel() =>
+    _NativeLocalStorage.readInt('flappy_current_level');
 
-void writeWebDifficulty(String difficulty) {}
+void writeWebCurrentLevel(int level) =>
+    _NativeLocalStorage.writeInt('flappy_current_level', level);
 
-String? readWebDailyStorage() => null;
+int? readWebHighestLevel() =>
+    _NativeLocalStorage.readInt('flappy_highest_level');
 
-void writeWebDailyStorage(String json) {}
+void writeWebHighestLevel(int level) =>
+    _NativeLocalStorage.writeInt('flappy_highest_level', level);
 
-String? readWebSelectedBird() => null;
+int? readWebTotalHearts() =>
+    _NativeLocalStorage.readInt('flappy_total_hearts');
 
-void writeWebSelectedBird(String birdId) {}
+void writeWebTotalHearts(int hearts) =>
+    _NativeLocalStorage.writeInt('flappy_total_hearts', hearts);
 
-int? readWebSpentHearts() => null;
+String? readWebSelectedMap() =>
+    _NativeLocalStorage.readString('flappy_selected_map');
 
-void writeWebSpentHearts(int hearts) {}
+void writeWebSelectedMap(String mapId) =>
+    _NativeLocalStorage.writeString('flappy_selected_map', mapId);
 
-String? readWebPurchasedBirds() => null;
+String? readWebDifficulty() =>
+    _NativeLocalStorage.readString('flappy_difficulty');
 
-void writeWebPurchasedBirds(String json) {}
+void writeWebDifficulty(String difficulty) =>
+    _NativeLocalStorage.writeString('flappy_difficulty', difficulty);
 
-String? readWebSelectedPremiumBird() => null;
+String? readWebMode() => _NativeLocalStorage.readString('flappy_mode');
 
-void writeWebSelectedPremiumBird(String skinId) {}
+void writeWebMode(String mode) =>
+    _NativeLocalStorage.writeString('flappy_mode', mode);
 
-String? readWebBirdUpgrades() => null;
+String? readWebDailyStorage() =>
+    _NativeLocalStorage.readString('flappy_daily_leaderboard_v1');
 
-void writeWebBirdUpgrades(String json) {}
+void writeWebDailyStorage(String json) =>
+    _NativeLocalStorage.writeString('flappy_daily_leaderboard_v1', json);
 
-int? readWebGoldenHearts() => null;
+String? readWebSelectedBird() =>
+    _NativeLocalStorage.readString('flappy_selected_bird');
 
-void writeWebGoldenHearts(int hearts) {}
+void writeWebSelectedBird(String birdId) =>
+    _NativeLocalStorage.writeString('flappy_selected_bird', birdId);
 
-int? readWebDiamonds() => null;
+int? readWebSpentHearts() =>
+    _NativeLocalStorage.readInt('flappy_spent_hearts');
 
-void writeWebDiamonds(int diamonds) {}
+void writeWebSpentHearts(int hearts) =>
+    _NativeLocalStorage.writeInt('flappy_spent_hearts', hearts);
 
-int? readWebTotalPillars() => null;
+String? readWebPurchasedBirds() =>
+    _NativeLocalStorage.readString('flappy_purchased_birds');
 
-void writeWebTotalPillars(int pillars) {}
+void writeWebPurchasedBirds(String json) =>
+    _NativeLocalStorage.writeString('flappy_purchased_birds', json);
 
-String? readWebUnlockedMaps() => null;
+String? readWebSelectedPremiumBird() =>
+    _NativeLocalStorage.readString('flappy_selected_premium_bird');
 
-void writeWebUnlockedMaps(String json) {}
+void writeWebSelectedPremiumBird(String skinId) =>
+    _NativeLocalStorage.writeString('flappy_selected_premium_bird', skinId);
 
-String? readWebAchievements() => null;
+String? readWebBirdUpgrades() =>
+    _NativeLocalStorage.readString('flappy_bird_upgrades');
 
-void writeWebAchievements(String json) {}
+void writeWebBirdUpgrades(String json) =>
+    _NativeLocalStorage.writeString('flappy_bird_upgrades', json);
 
-int? readWebLastHeartsRemaining() => null;
+int? readWebGoldenHearts() =>
+    _NativeLocalStorage.readInt('flappy_golden_hearts');
 
-void writeWebLastHeartsRemaining(int hearts) {}
+void writeWebGoldenHearts(int hearts) =>
+    _NativeLocalStorage.writeInt('flappy_golden_hearts', hearts);
+
+int? readWebDiamonds() => _NativeLocalStorage.readInt('flappy_diamonds');
+
+void writeWebDiamonds(int diamonds) =>
+    _NativeLocalStorage.writeInt('flappy_diamonds', diamonds);
+
+int? readWebTotalDiamondsCollected() =>
+    _NativeLocalStorage.readInt('flappy_total_diamonds_collected');
+
+void writeWebTotalDiamondsCollected(int diamonds) =>
+    _NativeLocalStorage.writeInt('flappy_total_diamonds_collected', diamonds);
+
+int? readWebTotalPillars() =>
+    _NativeLocalStorage.readInt('flappy_total_pillars');
+
+void writeWebTotalPillars(int pillars) =>
+    _NativeLocalStorage.writeInt('flappy_total_pillars', pillars);
+
+String? readWebUnlockedMaps() =>
+    _NativeLocalStorage.readString('flappy_unlocked_maps');
+
+void writeWebUnlockedMaps(String json) =>
+    _NativeLocalStorage.writeString('flappy_unlocked_maps', json);
+
+String? readWebAchievements() =>
+    _NativeLocalStorage.readString('flappy_achievements');
+
+void writeWebAchievements(String json) =>
+    _NativeLocalStorage.writeString('flappy_achievements', json);
+
+int? readWebLastHeartsRemaining() =>
+    _NativeLocalStorage.readInt('flappy_last_hearts_remaining');
+
+void writeWebLastHeartsRemaining(int hearts) =>
+    _NativeLocalStorage.writeInt('flappy_last_hearts_remaining', hearts);

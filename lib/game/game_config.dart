@@ -58,8 +58,8 @@ extension RankCategoryConfig on RankCategory {
         RankCategory.bronze => const Color(0xFFCD7F32),
         RankCategory.silver => const Color(0xFF94A3B8),
         RankCategory.gold => const Color(0xFFF59E0B),
-        RankCategory.platinum => const Color(0xFF06B6D4),
-        RankCategory.diamond => const Color(0xFF3B82F6),
+        RankCategory.platinum => const Color(0xFFCBD5E1),
+        RankCategory.diamond => const Color(0xFF38BDF8),
         RankCategory.heroic => const Color(0xFFE11D48),
         RankCategory.grandmaster => const Color(0xFFEA580C),
       };
@@ -68,8 +68,8 @@ extension RankCategoryConfig on RankCategory {
         RankCategory.bronze => const Color(0xFF78350F),
         RankCategory.silver => const Color(0xFF334155),
         RankCategory.gold => const Color(0xFF92400E),
-        RankCategory.platinum => const Color(0xFF164E63),
-        RankCategory.diamond => const Color(0xFF1E3A8A),
+        RankCategory.platinum => const Color(0xFF334155),
+        RankCategory.diamond => const Color(0xFF0369A1),
         RankCategory.heroic => const Color(0xFF881337),
         RankCategory.grandmaster => const Color(0xFF7F1D1D),
       };
@@ -78,8 +78,8 @@ extension RankCategoryConfig on RankCategory {
         RankCategory.bronze => const Color(0xFFFDE68A),
         RankCategory.silver => const Color(0xFFF8FAFC),
         RankCategory.gold => const Color(0xFFFEF08A),
-        RankCategory.platinum => const Color(0xFFCFFAFE),
-        RankCategory.diamond => const Color(0xFFDBEAFE),
+        RankCategory.platinum => const Color(0xFFFFFFFF),
+        RankCategory.diamond => const Color(0xFFE0F2FE),
         RankCategory.heroic => const Color(0xFFFDE047),
         RankCategory.grandmaster => const Color(0xFFFEF08A),
       };
@@ -88,8 +88,8 @@ extension RankCategoryConfig on RankCategory {
         RankCategory.bronze => const Color(0xFFFFFBEB),
         RankCategory.silver => const Color(0xFFF8FAFC),
         RankCategory.gold => const Color(0xFFFEF3C7),
-        RankCategory.platinum => const Color(0xFFECFEFF),
-        RankCategory.diamond => const Color(0xFFEFF6FF),
+        RankCategory.platinum => const Color(0xFFF8FAFC),
+        RankCategory.diamond => const Color(0xFFF0F9FF),
         RankCategory.heroic => const Color(0xFFFFF1F2),
         RankCategory.grandmaster => const Color(0xFFFFF7ED),
       };
@@ -1453,7 +1453,7 @@ extension MapTierConfig on MapTier {
         MapTier.silver => const Color(0xFF475569),
         MapTier.gold => const Color(0xFFD97706),
         MapTier.diamond => const Color(0xFF0284C7),
-        MapTier.platinum => const Color(0xFF0F766E),
+        MapTier.platinum => const Color(0xFF334155),
       };
 
   Color get bgColor => switch (this) {
@@ -1461,7 +1461,7 @@ extension MapTierConfig on MapTier {
         MapTier.silver => const Color(0xFFF1F5F9),
         MapTier.gold => const Color(0xFFFEF9C3),
         MapTier.diamond => const Color(0xFFE0F2FE),
-        MapTier.platinum => const Color(0xFFCCFBF1),
+        MapTier.platinum => const Color(0xFFF8FAFC),
       };
 
   Color get borderColor => switch (this) {
@@ -1469,7 +1469,7 @@ extension MapTierConfig on MapTier {
         MapTier.silver => const Color(0xFF94A3B8),
         MapTier.gold => const Color(0xFFF59E0B),
         MapTier.diamond => const Color(0xFF38BDF8),
-        MapTier.platinum => const Color(0xFF14B8A6),
+        MapTier.platinum => const Color(0xFF94A3B8),
       };
 }
 

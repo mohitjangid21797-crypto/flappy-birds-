@@ -3,6 +3,7 @@ import {
   EconomyLeaderboardEntry,
   compareLeaderboardEntries,
 } from './types';
+import { progressStorage } from './progressStorage';
 
 export interface DailyRunEntry {
   id: string;
@@ -39,8 +40,6 @@ export interface DailyLeaderboardRow {
   heartsCollected?: number;
   subtitle: string;
 }
-
-const DAILY_STORAGE_KEY = 'flappy_daily_leaderboard_v1';
 
 const COURSE_TITLES = [
   'Emerald Gauntlet',
@@ -121,29 +120,16 @@ export function getDailyCourseProfile(
 export function loadDailyStorage(
   dateKey: string = getDailyDateKey()
 ): DailyChallengeStorage {
-  const empty: DailyChallengeStorage = {
-    dateKey,
-    bestScore: 0,
-    attempts: 0,
-    runs: [],
+  const snapshot = progressStorage.load(dateKey);
+  return {
+    dateKey: snapshot.dailyStorage.dateKey,
+    bestScore: snapshot.dailyStorage.bestScore,
+    attempts: snapshot.dailyStorage.attempts,
+    runs: snapshot.dailyStorage.runs.map((r) => ({
+      ...r,
+      skin: r.skin as BirdSkin,
+    })),
   };
-  try {
-    const raw = window.localStorage.getItem(DAILY_STORAGE_KEY);
-    if (!raw) return empty;
-    const parsed = JSON.parse(raw) as DailyChallengeStorage;
-    if (!parsed || parsed.dateKey !== dateKey) {
-      window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(empty));
-      return empty;
-    }
-    return {
-      dateKey,
-      bestScore: typeof parsed.bestScore === 'number' ? parsed.bestScore : 0,
-      attempts: typeof parsed.attempts === 'number' ? parsed.attempts : 0,
-      runs: Array.isArray(parsed.runs) ? parsed.runs : [],
-    };
-  } catch {
-    return empty;
-  }
 }
 
 export function recordDailyRun(
@@ -169,11 +155,17 @@ export function recordDailyRun(
     runs: updatedRuns,
   };
 
-  try {
-    window.localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(updated));
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    () => ({
+      dailyStorage: {
+        dateKey: updated.dateKey,
+        bestScore: updated.bestScore,
+        attempts: updated.attempts,
+        runs: updated.runs,
+      },
+    }),
+    { immediate: true }
+  );
 
   return { storage: updated, isNewDailyBest };
 }

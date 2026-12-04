@@ -31,12 +31,14 @@
       var bgmBus = null;
       var noiseBuffer = null;
       var isMuted = false;
+      var sfxEnabled = true;
       var isPaused = false;
       var bgmWanted = false;
       var bgmTimer = null;
       var bgmStep = 0;
       var bgmNextTime = 0;
       var unlocked = false;
+      var lastPurchaseSfxAt = 0;
 
       var BGM_BARS = [
         { bass: 130.81, arp: [523.25, 659.25, 783.99, 987.77, 783.99, 659.25, 523.25, 783.99] },
@@ -70,7 +72,7 @@
           masterGain.gain.setValueAtTime(isMuted ? 0 : 0.92, audioCtx.currentTime);
 
           sfxBus = audioCtx.createGain();
-          sfxBus.gain.setValueAtTime(1.0, audioCtx.currentTime);
+          sfxBus.gain.setValueAtTime(sfxEnabled ? 1.0 : 0, audioCtx.currentTime);
 
           bgmBus = audioCtx.createGain();
           bgmBus.gain.setValueAtTime(0.28, audioCtx.currentTime);
@@ -241,7 +243,7 @@
       }
 
       function triggerSfx(ctx, type, pitch) {
-        if (!sfxBus || isMuted) return;
+        if (!sfxBus || isMuted || !sfxEnabled) return;
         var p = pitch || 1.0;
         var now = ctx.currentTime;
         var jitter = 0.97 + Math.random() * 0.06;
@@ -260,6 +262,24 @@
             var f = notes[i] * p;
             playMarimba(ctx, sfxBus, now + i * 0.065, i === 3 ? 0.25 : 0.12, f, 0.25);
             playTone(ctx, sfxBus, now + i * 0.065, 0.12, f * 2, f * 2.02, f * 2, 0.07, 'sine');
+          }
+        } else if (type === 'mapUnlock') {
+          playNoise(ctx, sfxBus, now, 0.10, 'bandpass', 700, 2200, 0.08, 1.4);
+          var mapNotes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+          for (var mi = 0; mi < mapNotes.length; mi++) {
+            var mt = now + mi * 0.06;
+            var md = mi === mapNotes.length - 1 ? 0.28 : 0.14;
+            playMarimba(ctx, sfxBus, mt, md, mapNotes[mi], 0.24 + mi * 0.015);
+          }
+          playTone(ctx, sfxBus, now + 0.24, 0.26, 587.33, 587.33, 587.33, 0.12, 'sine');
+        } else if (type === 'birdUnlock') {
+          playNoise(ctx, sfxBus, now, 0.08, 'bandpass', 1400, 3800, 0.09, 1.8);
+          var birdNotes = [783.99, 987.77, 1174.66, 1567.98];
+          for (var bi = 0; bi < birdNotes.length; bi++) {
+            var bt = now + bi * 0.055;
+            var bd = bi === birdNotes.length - 1 ? 0.30 : 0.13;
+            playMarimba(ctx, sfxBus, bt, bd, birdNotes[bi], 0.24 + bi * 0.015);
+            playTone(ctx, sfxBus, bt, bd * 0.6, birdNotes[bi] * 1.5, birdNotes[bi] * 1.5, birdNotes[bi] * 1.5, 0.07, 'triangle');
           }
         } else if (type === 'heart') {
           var hnotes = [1046.5, 1318.51, 1567.98, 2093.0];
@@ -285,11 +305,26 @@
         } else if (type === 'swoosh') {
           playNoise(ctx, sfxBus, now, 0.11, 'bandpass', 520, 2100, 0.12, 1.4);
           playMarimba(ctx, sfxBus, now + 0.01, 0.08, 880 * p * jitter, 0.16);
+        } else if (type === 'startup') {
+          playNoise(ctx, sfxBus, now, 0.24, 'bandpass', 420, 1800, 0.045, 1.3);
+          playTone(ctx, sfxBus, now, 0.62, 261.63, 261.63, 261.63, 0.085, 'sine');
+          var sNotes = [392.0, 523.25, 659.25, 783.99, 1046.5];
+          for (var si = 0; si < sNotes.length; si++) {
+            var st = now + 0.05 + si * 0.072;
+            var sd = si === sNotes.length - 1 ? 0.42 : 0.24;
+            playTone(ctx, sfxBus, st, sd, sNotes[si], sNotes[si] * 1.002, sNotes[si], 0.075 + si * 0.008, 'sine');
+            playTone(ctx, sfxBus, st, sd * 0.45, sNotes[si] * 2, sNotes[si] * 2, sNotes[si] * 2, 0.025, 'triangle');
+          }
         }
       }
 
       window.flappySfx = function (type, pitch) {
-        if (isMuted) return;
+        if (isMuted || !sfxEnabled) return;
+        if (type === 'mapUnlock' || type === 'birdUnlock') {
+          var nowMs = Date.now();
+          if (nowMs - lastPurchaseSfxAt < 220) return;
+          lastPurchaseSfxAt = nowMs;
+        }
         configureAudioSession();
         var ctx = ensureCtx();
         if (!ctx) return;
@@ -306,10 +341,33 @@
 
       window.flappySetMuted = function (muted) {
         isMuted = !!muted;
+        try {
+          window.localStorage.setItem('flappy_muted', isMuted ? 'true' : 'false');
+        } catch (e) {}
         if (masterGain && audioCtx) {
           masterGain.gain.setTargetAtTime(isMuted ? 0 : 0.92, audioCtx.currentTime, 0.015);
         }
         syncBgm();
+      };
+
+      window.flappySetSfxEnabled = function (enabled) {
+        sfxEnabled = enabled !== false;
+        try {
+          window.localStorage.setItem('flappy_sfx_enabled', sfxEnabled ? 'true' : 'false');
+        } catch (e) {}
+        if (sfxBus && audioCtx) {
+          sfxBus.gain.setTargetAtTime(sfxEnabled ? 1.0 : 0, audioCtx.currentTime, 0.015);
+        }
+      };
+
+      window.flappyGetSfxEnabled = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_sfx_enabled');
+          if (v === null) return true;
+          return v !== 'false';
+        } catch (e) {
+          return true;
+        }
       };
 
       window.flappySetPaused = function (paused) {
@@ -589,6 +647,127 @@
           window.localStorage.setItem(
             'flappy_last_hearts_remaining',
             String(Math.max(0, Math.floor(hearts)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetUnifiedSave = function () {
+        try {
+          var primary = window.localStorage.getItem('flappy_save_v2');
+          if (primary) {
+            JSON.parse(primary);
+            return primary;
+          }
+        } catch (e) {}
+        try {
+          var backup = window.localStorage.getItem('flappy_save_v2_backup');
+          if (backup) {
+            JSON.parse(backup);
+            return backup;
+          }
+        } catch (e2) {}
+        return '';
+      };
+
+      window.flappySetUnifiedSave = function (json) {
+        try {
+          var s = String(json);
+          window.localStorage.setItem('flappy_save_v2', s);
+          window.localStorage.setItem('flappy_save_v2_backup', s);
+        } catch (e) {}
+      };
+
+      window.flappyGetBestDistance = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_best_distance');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetBestDistance = function (dist) {
+        try {
+          window.localStorage.setItem(
+            'flappy_best_distance',
+            String(Math.max(0, Math.floor(dist)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetCurrentLevel = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_current_level');
+          return v ? Math.max(1, parseInt(v, 10) || 1) : 1;
+        } catch (e) {
+          return 1;
+        }
+      };
+
+      window.flappySetCurrentLevel = function (lv) {
+        try {
+          window.localStorage.setItem(
+            'flappy_current_level',
+            String(Math.max(1, Math.floor(lv)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetHighestLevel = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_highest_level');
+          return v ? Math.max(1, parseInt(v, 10) || 1) : 1;
+        } catch (e) {
+          return 1;
+        }
+      };
+
+      window.flappySetHighestLevel = function (lv) {
+        try {
+          window.localStorage.setItem(
+            'flappy_highest_level',
+            String(Math.max(1, Math.floor(lv)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetMode = function () {
+        try {
+          return window.localStorage.getItem('flappy_mode') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetMode = function (mode) {
+        try {
+          window.localStorage.setItem('flappy_mode', String(mode));
+        } catch (e) {}
+      };
+
+      window.flappyGetMuted = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_muted');
+          return v === 'true';
+        } catch (e) {
+          return false;
+        }
+      };
+
+      window.flappyGetTotalDiamondsCollected = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_total_diamonds_collected');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetTotalDiamondsCollected = function (d) {
+        try {
+          window.localStorage.setItem(
+            'flappy_total_diamonds_collected',
+            String(Math.max(0, Math.floor(d)))
           );
         } catch (e) {}
       };

@@ -1,9 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:flappy_birds_game/game/daily_challenge.dart';
+import 'package:flappy_birds_game/game/diamond_icon.dart';
 import 'package:flappy_birds_game/game/game_config.dart';
 import 'package:flappy_birds_game/game/game_state.dart';
+import 'package:flappy_birds_game/game/progress_storage.dart';
+import 'package:flappy_birds_game/game/sfx.dart';
+import 'package:flappy_birds_game/game/sfx_stub.dart';
 import 'package:flappy_birds_game/main.dart';
 
 void main() {
@@ -315,10 +321,21 @@ void main() {
   });
 
   testWidgets(
-      'Tap Flying Bird opens Bird Garage & 100 Maps screens, supports Daily Challenge, and starts game',
+      'Tap Flying Bird shows 3D Splash Screen, transitions to Home Screen, opens Bird & 100 Maps screens, and starts game',
       (WidgetTester tester) async {
     await tester.pumpWidget(const FlappyBirdApp());
     await tester.pump();
+
+    // 1. Verify 3D Animated Splash Screen displays logo title and loading bar on launch
+    expect(find.text('TAP FLYING BIRD'), findsOneWidget);
+    expect(find.textContaining('%'), findsOneWidget);
+    expect(find.byType(CustomPaint), findsWidgets);
+    expect(find.text('PLAY'), findsNothing);
+
+    // 2. Advance clock smoothly through background initialization & transition to Home Screen
+    for (int i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
     expect(find.byType(CustomPaint), findsWidgets);
     expect(find.text('TAP FLYING BIRD'), findsWidgets);
@@ -331,26 +348,38 @@ void main() {
     expect(find.text('Hard'), findsOneWidget);
     expect(find.text('Birds · Sky Cap'), findsOneWidget);
     expect(find.text('Maps · Sunny Sky'), findsOneWidget);
+    expect(find.text('Leaderboard'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('PLAY'), findsOneWidget);
     expect(find.text('Daily Board'), findsNothing);
+
+    await tester.tap(find.text('Settings'));
+    await tester.pump();
+    expect(find.text('Game Settings'), findsOneWidget);
+    expect(find.text('Sound Effects'), findsOneWidget);
+    expect(find.text('Master Audio & Music'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pump();
+    expect(find.text('Game Settings'), findsNothing);
 
     await tester.tap(find.text('Birds · Sky Cap'));
     await tester.pumpAndSettle();
-    expect(find.text('BIRD GARAGE'), findsOneWidget);
-    expect(find.text('BIRD SHOP'), findsOneWidget);
+    expect(find.text('BIRD UNLOCKING & GARAGE'), findsOneWidget);
+    expect(find.text('ELITE BIRD SHOP'), findsOneWidget);
     expect(find.text('Royal Sovereign'), findsOneWidget);
-    expect(find.text('25 ♥'), findsOneWidget);
+    expect(find.byType(DiamondIcon), findsWidgets);
     expect(find.text('Sky Cap'), findsOneWidget);
     expect(find.text('Solar Ace'), findsOneWidget);
 
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('BIRD GARAGE'), findsNothing);
+    expect(find.text('BIRD UNLOCKING & GARAGE'), findsNothing);
 
     await tester.tap(find.text('Maps · Sunny Sky'));
     await tester.pumpAndSettle();
     expect(find.text('STAGE MAPS (100)'), findsOneWidget);
     expect(find.text('Breeze Meadow'), findsOneWidget);
-    expect(find.text('100 ♥'), findsOneWidget);
+    expect(find.byType(DiamondIcon), findsWidgets);
 
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
@@ -423,6 +452,129 @@ void main() {
     expect(GamePhysics.isGoldenHeartSpawnIndex(3), isFalse);
     expect(GamePhysics.isGoldenHeartSpawnIndex(4), isTrue);
     expect(GamePhysics.isGoldenHeartSpawnIndex(8), isTrue);
+  });
+
+  test('Free Fire rare Diamond logic scales scarcity and difficulty with level', () {
+    expect(HeartProgression.pillarsPerDiamondForLevel(1), 12);
+    expect(
+      HeartProgression.pillarsPerDiamondForLevel(2),
+      greaterThan(HeartProgression.pillarsPerDiamondForLevel(1)),
+    );
+    expect(
+      HeartProgression.pillarsPerDiamondForLevel(4),
+      greaterThan(HeartProgression.pillarsPerDiamondForLevel(3)),
+    );
+    expect(
+      HeartProgression.diamondDropChanceForLevel(3),
+      lessThan(HeartProgression.diamondDropChanceForLevel(1)),
+    );
+    expect(
+      HeartProgression.diamondBobAmplitudeForLevel(4),
+      greaterThan(HeartProgression.diamondBobAmplitudeForLevel(1)),
+    );
+    expect(
+      HeartProgression.diamondBobSpeedForLevel(4),
+      greaterThan(HeartProgression.diamondBobSpeedForLevel(1)),
+    );
+    expect(
+      HeartProgression.diamondCollectRadiusForLevel(4),
+      lessThan(HeartProgression.diamondCollectRadiusForLevel(1)),
+    );
+    expect(
+      HeartProgression.diamondJackpotChanceForLevel(5),
+      lessThanOrEqualTo(HeartProgression.diamondJackpotChanceForLevel(1)),
+    );
+  });
+
+  test('ProgressStorageService permanently restores Level 3, high score, diamonds, maps, and birds across restarts', () {
+    final Directory tmpDir =
+        Directory.systemTemp.createTempSync('flappy_persist_test_');
+    try {
+      setNativeStorageDirForTesting(tmpDir.path);
+      final SoundController sfx1 = SoundController();
+      final ProgressStorageService store1 = ProgressStorageService(sfx1);
+
+      final PlayerProgressSnapshot initial = store1.load('2026-12-04');
+      expect(initial.currentLevel, 1);
+      expect(initial.bestScore, 0);
+
+      // Reach Level 3 (125 pillars), earn diamonds, unlock & equip map + bird
+      final PlayerProgressSnapshot afterRun = initial.copyWith(
+        totalPillars: 125,
+        currentLevel: 3,
+        highestLevel: 3,
+        bestScore: 44,
+        bestDistance: 310,
+        diamonds: 90,
+        totalDiamondsCollected: 120,
+        totalHearts: 18,
+        goldenHearts: 6,
+        unlockedMaps: <String>[GameMap.skyPastel.id, GameMap.values[1].id],
+        purchasedBirds: <String>[BirdSkin.skyCap.name, BirdSkin.auroraOwl.name],
+        selectedMap: GameMap.values[1].id,
+        selectedBird: BirdSkin.auroraOwl.name,
+        birdUpgrades: <String, int>{BirdSkin.auroraOwl.name: 2},
+        unlockedAchievements: <String>['first_flight', 'level_two_pilot'],
+        sfxEnabled: false,
+      );
+      store1.saveSnapshot(afterRun, immediate: true);
+
+      // Simulate spending 25 diamonds & complete cold restart (clear in-memory cache)
+      store1.saveSnapshot(
+        afterRun.copyWith(diamonds: 65),
+        immediate: true,
+      );
+      setNativeStorageDirForTesting(tmpDir.path);
+
+      final SoundController sfx2 = SoundController();
+      final ProgressStorageService store2 = ProgressStorageService(sfx2);
+      final PlayerProgressSnapshot restored = store2.load('2026-12-04');
+
+      expect(restored.currentLevel, 3);
+      expect(restored.highestLevel, 3);
+      expect(restored.bestScore, 44);
+      expect(restored.bestDistance, 310);
+      expect(restored.totalPillars, 125);
+      expect(restored.diamonds, 65);
+      expect(restored.totalDiamondsCollected, 120);
+      expect(restored.totalHearts, 18);
+      expect(restored.goldenHearts, 6);
+      expect(restored.selectedMap, GameMap.values[1].id);
+      expect(restored.selectedBird, BirdSkin.auroraOwl.name);
+      expect(restored.unlockedMaps, contains(GameMap.values[1].id));
+      expect(restored.purchasedBirds, contains(BirdSkin.auroraOwl.name));
+      expect(restored.birdUpgrades[BirdSkin.auroraOwl.name], 2);
+      expect(restored.unlockedAchievements, contains('level_two_pilot'));
+      expect(restored.sfxEnabled, isFalse);
+
+      // Verify distinct map, bird purchase & startup SFX enum values and toggle safety
+      expect(GameSfx.values.contains(GameSfx.mapUnlock), isTrue);
+      expect(GameSfx.values.contains(GameSfx.birdUnlock), isTrue);
+      expect(GameSfx.values.contains(GameSfx.startup), isTrue);
+      expect(sfx2.sfxEnabled, isTrue);
+      sfx2.playStartupOnce();
+      sfx2.playStartupOnce();
+      sfx2.sfxEnabled = false;
+      expect(sfx2.sfxEnabled, isFalse);
+
+      // Verify backup file heals corrupted primary save on restart
+      final File primary =
+          File('${tmpDir.path}${Platform.pathSeparator}flappy_progress_kv.json');
+      primary.writeAsStringSync('{corrupted_json!!!');
+      setNativeStorageDirForTesting(tmpDir.path);
+      final ProgressStorageService store3 =
+          ProgressStorageService(SoundController());
+      final PlayerProgressSnapshot recovered = store3.load('2026-12-04');
+      expect(recovered.currentLevel, 3);
+      expect(recovered.bestScore, 44);
+      expect(recovered.diamonds, 65);
+      expect(recovered.sfxEnabled, isFalse);
+    } finally {
+      setNativeStorageDirForTesting(null);
+      if (tmpDir.existsSync()) {
+        tmpDir.deleteSync(recursive: true);
+      }
+    }
   });
 }
 

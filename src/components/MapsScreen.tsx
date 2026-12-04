@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BIRD_SKINS,
   BirdSkin,
@@ -16,6 +16,7 @@ import {
   pillarsSpanForCurrentLevel,
   rankTitleForLevel,
 } from '../game/types';
+import { DiamondIcon } from './DiamondIcon';
 
 function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
   const cx = 320 * map.celestialX;
@@ -235,6 +236,17 @@ export function MapsScreen({
     isError: boolean;
   } | null>(null);
   const [filterMode, setFilterMode] = useState<MapFilterMode>('all');
+  const [justUnlockedMap, setJustUnlockedMap] = useState<GameMap | null>(null);
+  const unlockingRef = useRef(false);
+  const unlockAnimTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (unlockAnimTimerRef.current !== null) {
+        window.clearTimeout(unlockAnimTimerRef.current);
+      }
+    };
+  }, []);
 
   const level = levelFromTotalPillars(totalPillars);
   const rankTitle = rankTitleForLevel(level);
@@ -257,6 +269,7 @@ export function MapsScreen({
   }, [filterMode, unlockedMaps]);
 
   const handleCardAction = (mapKey: GameMap) => {
+    if (unlockingRef.current) return;
     const map = getMapConfig(mapKey);
     const unlocked = isMapUnlocked(mapKey, unlockedMaps);
     if (unlocked) {
@@ -267,22 +280,37 @@ export function MapsScreen({
     if (diamonds < map.diamondPrice) {
       const deficit = map.diamondPrice - diamonds;
       setFeedbackMsg({
-        text: `Insufficient Diamonds: need ${deficit} more ◆ (${diamonds}/${map.diamondPrice} ◆) to unlock #${map.stageNumber} ${map.label}.`,
+        text: `Need ${deficit.toLocaleString()} more Diamonds (${diamonds.toLocaleString()}/${map.diamondPrice.toLocaleString()}) to unlock #${map.stageNumber} ${map.label}.`,
         isError: true,
       });
       return;
     }
-    const ok = onUnlockMap(mapKey);
-    if (ok) {
-      setFeedbackMsg({
-        text: `Unlocked #${map.stageNumber} ${map.label} (${MAP_TIERS[map.mapTier].label}) for ${map.diamondPrice} ◆!`,
-        isError: false,
-      });
+    unlockingRef.current = true;
+    try {
+      const ok = onUnlockMap(mapKey);
+      if (ok) {
+        setJustUnlockedMap(mapKey);
+        if (unlockAnimTimerRef.current !== null) {
+          window.clearTimeout(unlockAnimTimerRef.current);
+        }
+        unlockAnimTimerRef.current = window.setTimeout(() => {
+          setJustUnlockedMap(null);
+          unlockAnimTimerRef.current = null;
+        }, 700);
+        setFeedbackMsg({
+          text: `Map Unlocked! #${map.stageNumber} ${map.label} (${MAP_TIERS[map.mapTier].label}) is ready to play.`,
+          isError: false,
+        });
+      }
+    } finally {
+      window.setTimeout(() => {
+        unlockingRef.current = false;
+      }, 220);
     }
   };
 
   return (
-    <div className="absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden">
+    <div className="absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Header */}
       <div className="bg-white border-b border-[#1E3A5F]/12 shadow-[0_4px_14px_rgba(15,39,68,0.06)] px-3.5 sm:px-4 py-3 shrink-0">
         <div className="max-w-5xl mx-auto">
@@ -307,7 +335,7 @@ export function MapsScreen({
             </div>
 
             <div className="px-3 py-1.5 min-h-[38px] rounded-xl bg-[#E0F2FE] border border-[#0284C7]/35 flex items-center gap-1.5 shrink-0">
-              <span className="text-[#0284C7] text-sm font-black">◆</span>
+              <DiamondIcon size={16} />
               <span className="text-[#0369A1] text-sm font-black tabular-nums">
                 {diamonds.toLocaleString()}
               </span>
@@ -415,7 +443,9 @@ export function MapsScreen({
             return (
               <div
                 key={mapKey}
-                className={`text-left rounded-[18px] bg-white overflow-hidden shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between ${
+                className={`text-left rounded-[18px] bg-white overflow-hidden shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between transition-all ${
+                  justUnlockedMap === mapKey ? 'animate-unlock-pop ' : ''
+                }${
                   active
                     ? 'border-2 border-[#0EA5E9]'
                     : 'border border-[#1E3A5F]/15'
@@ -441,8 +471,9 @@ export function MapsScreen({
 
                     {!unlocked && (
                       <div className="absolute inset-0 bg-[#15325B]/45 flex items-center justify-center">
-                        <span className="px-3 py-1.5 rounded-xl bg-[#15325B]/92 border border-white/40 text-white text-xs font-black tabular-nums">
-                          🔒 {price.toLocaleString()} ◆
+                        <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#15325B]/92 border border-white/40 text-white text-xs font-black tabular-nums">
+                          <span>🔒 {price.toLocaleString()}</span>
+                          <DiamondIcon size={13} />
                         </span>
                       </div>
                     )}
@@ -476,7 +507,7 @@ export function MapsScreen({
                         {map.biomeName} · {map.description}
                       </p>
                       <span
-                        className={`text-xs font-black shrink-0 tabular-nums ${
+                        className={`inline-flex items-center gap-1 text-xs font-black shrink-0 tabular-nums ${
                           unlocked
                             ? 'text-[#10B981]'
                             : canAfford
@@ -484,11 +515,16 @@ export function MapsScreen({
                               : 'text-[#64748B]'
                         }`}
                       >
-                        {price === 0
-                          ? 'Starter'
-                          : unlocked
-                            ? 'Unlocked'
-                            : `${price.toLocaleString()} ◆`}
+                        {price === 0 ? (
+                          'Starter'
+                        ) : unlocked ? (
+                          'Unlocked'
+                        ) : (
+                          <>
+                            <span>{price.toLocaleString()}</span>
+                            <DiamondIcon size={12} />
+                          </>
+                        )}
                       </span>
                     </div>
 
@@ -516,15 +552,23 @@ export function MapsScreen({
                       <button
                         type="button"
                         onClick={() => handleCardAction(mapKey)}
-                        className={`w-full min-h-[38px] flex items-center justify-center rounded-xl text-xs font-black tabular-nums transition-transform active:scale-[0.98] cursor-pointer ${
+                        className={`w-full min-h-[38px] flex items-center justify-center gap-1 rounded-xl text-xs font-black tabular-nums transition-transform active:scale-[0.98] cursor-pointer ${
                           canAfford
                             ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
                             : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                         }`}
                       >
-                        {canAfford
-                          ? `Unlock · ${price.toLocaleString()} ◆`
-                          : `Need ${deficit.toLocaleString()} more ◆`}
+                        {canAfford ? (
+                          <>
+                            <span>Unlock · {price.toLocaleString()}</span>
+                            <DiamondIcon size={13} />
+                          </>
+                        ) : (
+                          <>
+                            <span>Need {deficit.toLocaleString()} more</span>
+                            <DiamondIcon size={12} />
+                          </>
+                        )}
                       </button>
                     </div>
                   ) : (

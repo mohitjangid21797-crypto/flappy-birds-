@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
 import 'pixel_sprites.dart';
@@ -17,6 +18,7 @@ class BirdShop extends StatelessWidget {
     this.rarityFilter,
     this.birdUpgrades = const <String, int>{},
     this.onUpgradePremiumSkin,
+    this.justUnlockedId,
   });
 
   final int diamonds;
@@ -29,6 +31,7 @@ class BirdShop extends StatelessWidget {
   final ValueChanged<PremiumBirdSkin> onSelectPremiumSkin;
   final Map<String, int> birdUpgrades;
   final ValueChanged<PremiumBirdSkin>? onUpgradePremiumSkin;
+  final String? justUnlockedId;
 
   @override
   Widget build(BuildContext context) {
@@ -111,13 +114,20 @@ class BirdShop extends StatelessWidget {
                         color: const Color(0xFF0284C7).withValues(alpha: 0.35),
                       ),
                     ),
-                    child: Text(
-                      '◆ $diamonds',
-                      style: const TextStyle(
-                        color: Color(0xFF0369A1),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w900,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const DiamondIcon(size: 14),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$diamonds',
+                          style: const TextStyle(
+                            color: Color(0xFF0369A1),
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -164,11 +174,12 @@ class BirdShop extends StatelessWidget {
                         purchasedBirds,
                       ),
                       equipped: selectedPremiumSkin == skin,
+                      isJustUnlocked: justUnlockedId == skin.name,
                       onPurchase: () => onPurchasePremiumSkin(skin),
-                      onEquip: () => onSelectPremiumSkin(skin),
                       onUpgrade: onUpgradePremiumSkin == null
                           ? null
                           : () => onUpgradePremiumSkin!(skin),
+                      onEquip: () => onSelectPremiumSkin(skin),
                     ))
                 .toList();
 
@@ -222,6 +233,7 @@ class _PremiumSkinCard extends StatelessWidget {
     required this.onPurchase,
     required this.onEquip,
     this.onUpgrade,
+    this.isJustUnlocked = false,
   });
 
   final PremiumBirdSkin skin;
@@ -233,6 +245,7 @@ class _PremiumSkinCard extends StatelessWidget {
   final VoidCallback onPurchase;
   final VoidCallback onEquip;
   final VoidCallback? onUpgrade;
+  final bool isJustUnlocked;
 
   @override
   Widget build(BuildContext context) {
@@ -261,29 +274,38 @@ class _PremiumSkinCard extends StatelessWidget {
     final double magnetScore =
         ((resolved.heartMagnetScale - 0.85) / 1.10).clamp(0.25, 1.0);
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: equipped
-              ? GameColors.accentSky
-              : (owned
-                  ? const Color(0xFF10B981).withValues(alpha: 0.6)
-                  : GameColors.panelBorder.withValues(alpha: 0.14)),
-          width: equipped ? 2.0 : 1.2,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x140F2744),
-            blurRadius: 14,
-            offset: Offset(0, 4),
+    return AnimatedScale(
+      scale: isJustUnlocked ? 1.03 : 1.0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutBack,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isJustUnlocked
+                ? const Color(0xFF0284C7)
+                : (equipped
+                    ? GameColors.accentSky
+                    : (owned
+                        ? const Color(0xFF10B981).withValues(alpha: 0.6)
+                        : GameColors.panelBorder.withValues(alpha: 0.14))),
+            width: isJustUnlocked || equipped ? 2.2 : 1.2,
           ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+          boxShadow: [
+            BoxShadow(
+              color: isJustUnlocked
+                  ? const Color(0x380284C7)
+                  : const Color(0x140F2744),
+              blurRadius: isJustUnlocked ? 18 : 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -359,22 +381,35 @@ class _PremiumSkinCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        Text(
-                          owned
-                              ? (upgradeLevel > 0
-                                  ? 'Owned · Lv$upgradeLevel'
-                                  : 'Owned')
-                              : '${skin.diamondPrice} ◆',
-                          style: TextStyle(
-                            color: owned
-                                ? const Color(0xFF10B981)
-                                : (canAfford
-                                    ? const Color(0xFF0284C7)
-                                    : const Color(0xFF64748B)),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                        if (owned)
+                          Text(
+                            upgradeLevel > 0
+                                ? 'Owned · Lv$upgradeLevel'
+                                : 'Owned',
+                            style: const TextStyle(
+                              color: Color(0xFF10B981),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          )
+                        else
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${skin.diamondPrice}',
+                                style: TextStyle(
+                                  color: canAfford
+                                      ? const Color(0xFF0284C7)
+                                      : const Color(0xFF64748B),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              const SizedBox(width: 3),
+                              const DiamondIcon(size: 12),
+                            ],
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 2),
@@ -491,16 +526,28 @@ class _PremiumSkinCard extends StatelessWidget {
                                 GameColors.panelBorder.withValues(alpha: 0.14),
                           ),
                   ),
-                  child: Text(
-                    canAfford
-                        ? 'Unlock · ${skin.diamondPrice} ◆'
-                        : 'Need $deficit more ◆ ($diamonds/${skin.diamondPrice} ◆)',
-                    style: TextStyle(
-                      color:
-                          canAfford ? Colors.white : const Color(0xFF64748B),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          canAfford
+                              ? 'Unlock · ${skin.diamondPrice}'
+                              : 'Need $deficit more ($diamonds/${skin.diamondPrice})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color:
+                                canAfford ? Colors.white : const Color(0xFF64748B),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const DiamondIcon(size: 12),
+                    ],
                   ),
                 ),
               ),
@@ -564,20 +611,32 @@ class _PremiumSkinCard extends StatelessWidget {
                                           .withValues(alpha: 0.14),
                                     )),
                         ),
-                        child: Text(
-                          isMaxUpgrade
-                              ? 'MAX Lv5'
-                              : 'Up +1 · $upgradeCost ◆',
-                          style: TextStyle(
-                            color: isMaxUpgrade
-                                ? const Color(0xFF15803D)
-                                : (canUpgrade
-                                    ? Colors.white
-                                    : const Color(0xFF64748B)),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
+                        child: isMaxUpgrade
+                            ? const Text(
+                                'MAX Lv5',
+                                style: TextStyle(
+                                  color: Color(0xFF15803D),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Up +1 · $upgradeCost',
+                                    style: TextStyle(
+                                      color: canUpgrade
+                                          ? Colors.white
+                                          : const Color(0xFF64748B),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  const DiamondIcon(size: 11),
+                                ],
+                              ),
                       ),
                     ),
                   ),
@@ -586,6 +645,7 @@ class _PremiumSkinCard extends StatelessWidget {
             ),
         ],
       ),
+    ),
     );
   }
 }

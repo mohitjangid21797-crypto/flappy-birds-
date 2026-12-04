@@ -869,6 +869,22 @@ export interface HeartPickup {
   collected: boolean;
 }
 
+export interface DiamondPickup {
+  x: number;
+  baseY: number;
+  phase: number;
+  bobAmplitude: number;
+  bobSpeed: number;
+  collectRadius: number;
+  value: number;
+  collected: boolean;
+}
+
+export function distanceMetersFromScroll(worldScroll: number): number {
+  if (!Number.isFinite(worldScroll) || worldScroll <= 0) return 0;
+  return Math.floor(worldScroll / 36);
+}
+
 export interface SkyCloud {
   x: number;
   y: number;
@@ -1042,9 +1058,9 @@ export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
     label: 'Platinum Map',
     shortLabel: 'Platinum',
     order: 5,
-    color: '#0F766E',
-    bgColor: '#CCFBF1',
-    borderColor: '#14B8A6',
+    color: '#334155',
+    bgColor: '#F8FAFC',
+    borderColor: '#94A3B8',
     stageRange: '81 – 100',
   },
 };
@@ -2168,6 +2184,83 @@ export function heartVerticalOffsetForLevel(
   return dir * Math.min(34, (level - 1) * 7);
 }
 
+// Free Fire-style rare Diamond logic: diamonds are rare premium pickups that become
+// harder to encounter and harder to catch cleanly as player level increases.
+export function pillarsPerDiamondForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  if (lv <= 1) return 12;
+  return 12 + (lv - 1) * 5 + Math.floor((lv - 1) * (lv - 2) * 1.5);
+}
+
+export function diamondDropChanceForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  return Math.max(0.15, Number((0.68 - (lv - 1) * 0.09).toFixed(4)));
+}
+
+export function diamondBobAmplitudeForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  return 8 + Math.min(30, (lv - 1) * 5);
+}
+
+export function diamondBobSpeedForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  return 4.8 + Math.min(4.2, (lv - 1) * 0.7);
+}
+
+export function diamondCollectRadiusForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  return Math.max(17, 25 - (lv - 1) * 1.6);
+}
+
+export function diamondVerticalOffsetForLevel(
+  level: number,
+  spawnIndex: number
+): number {
+  const lv = Math.max(1, Math.floor(level));
+  const dir = spawnIndex % 2 === 0 ? 1 : -1;
+  return dir * Math.min(38, 12 + (lv - 1) * 6);
+}
+
+export function diamondJackpotChanceForLevel(level: number): number {
+  const lv = Math.max(1, Math.floor(level));
+  return Math.max(0.05, Number((0.22 - (lv - 1) * 0.03).toFixed(4)));
+}
+
+export interface HeartProgressionState {
+  totalPillars: number;
+  diamonds: number;
+  totalHearts: number;
+  goldenHearts: number;
+  lastHeartsRemaining: number;
+  unlockedMaps: string[];
+  purchasedBirds: string[];
+  unlockedAchievements: string[];
+  birdUpgrades: Record<string, number>;
+}
+
+export function normalizeUnlockedMaps(ids: readonly string[]): string[] {
+  const out = new Set<string>(['skyPastel']);
+  for (const id of ids) {
+    if (typeof id === 'string' && id in GAME_MAPS) {
+      out.add(id);
+    }
+  }
+  return Array.from(out);
+}
+
+export function normalizePurchasedBirds(ids: readonly string[]): string[] {
+  const out = new Set<string>(['skyCap']);
+  for (const id of ids) {
+    if (
+      typeof id === 'string' &&
+      (id in BIRD_SKINS || id in PREMIUM_BIRD_SKINS)
+    ) {
+      out.add(id);
+    }
+  }
+  return Array.from(out);
+}
+
 export function isMapUnlocked(
   map: GameMap,
   unlockedMapIds: readonly string[] = ['skyPastel']
@@ -2479,18 +2572,18 @@ export const RANK_CATEGORIES: Record<RankCategory, RankCategoryConfig> = {
   platinum: {
     id: 'platinum',
     title: 'Platinum',
-    primaryColor: '#06B6D4',
-    darkColor: '#164E63',
-    highlightColor: '#CFFAFE',
-    badgeBgColor: '#ECFEFF',
+    primaryColor: '#CBD5E1',
+    darkColor: '#334155',
+    highlightColor: '#FFFFFF',
+    badgeBgColor: '#F8FAFC',
   },
   diamond: {
     id: 'diamond',
     title: 'Diamond',
-    primaryColor: '#3B82F6',
-    darkColor: '#1E3A8A',
-    highlightColor: '#DBEAFE',
-    badgeBgColor: '#EFF6FF',
+    primaryColor: '#38BDF8',
+    darkColor: '#0369A1',
+    highlightColor: '#E0F2FE',
+    badgeBgColor: '#F0F9FF',
   },
   heroic: {
     id: 'heroic',

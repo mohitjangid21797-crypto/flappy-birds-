@@ -1,14 +1,21 @@
-import { BIRD_SKINS, BirdSkin } from './types';
+import { BIRD_SKINS, BirdSkin, DifficultyLevel, GameMode } from './types';
+import {
+  progressStorage,
+  registerProgressLifecycleHooks,
+} from './progressStorage';
 
 export type SoundType =
   | 'flap'
   | 'score'
   | 'milestone'
+  | 'mapUnlock'
+  | 'birdUnlock'
   | 'heart'
   | 'shield'
   | 'hit'
   | 'die'
-  | 'swoosh';
+  | 'swoosh'
+  | 'startup';
 
 // Cmaj7 -> Am7 -> Fmaj7 -> G6 daytime sky arcade groove (120 BPM, 0.25s per eighth note)
 const BGM_BARS: ReadonlyArray<{ bass: number; arp: readonly number[] }> = [
@@ -27,6 +34,7 @@ class WebSoundEngine {
   private skin: BirdSkin = 'skyCap';
   private activePitchScale: number | null = null;
   private _muted = false;
+  private _sfxEnabled = true;
   private _paused = false;
   private bgmWanted = false;
   private bgmTimer: number | null = null;
@@ -34,9 +42,44 @@ class WebSoundEngine {
   private bgmNextTime = 0;
   private unlockBound = false;
   private audioUnlocked = false;
+  private lastPurchaseSfxAt = 0;
+  private hasPlayedStartup = false;
 
   constructor() {
     this.bindMobileUnlock();
+  }
+
+  public async preload(): Promise<void> {
+    this.configureAudioSession();
+    const ctx = this.ensureContext();
+    if (ctx) {
+      this.getNoiseBuffer(ctx);
+    }
+  }
+
+  public playStartupOnce(): boolean {
+    if (this.hasPlayedStartup || this._muted || !this._sfxEnabled) {
+      return false;
+    }
+    this.hasPlayedStartup = true;
+    this.configureAudioSession();
+    const ctx = this.ensureContext();
+    if (!ctx || !this.sfxBus) return false;
+
+    if (ctx.state === 'running') {
+      this.triggerSound(ctx, 'startup');
+      return true;
+    }
+
+    ctx
+      .resume()
+      .then(() => {
+        if (ctx.state === 'running' && !this._muted && this._sfxEnabled) {
+          this.triggerSound(ctx, 'startup');
+        }
+      })
+      .catch(() => {});
+    return true;
   }
 
   public get muted(): boolean {
@@ -53,6 +96,21 @@ class WebSoundEngine {
       );
     }
     this.syncBgmLoop();
+  }
+
+  public get sfxEnabled(): boolean {
+    return this._sfxEnabled;
+  }
+
+  public set sfxEnabled(value: boolean) {
+    this._sfxEnabled = value;
+    if (this.sfxBus && this.ctx) {
+      this.sfxBus.gain.setTargetAtTime(
+        value ? 1.0 : 0,
+        this.ctx.currentTime,
+        0.015
+      );
+    }
   }
 
   public setPaused(paused: boolean): void {
@@ -143,7 +201,7 @@ class WebSoundEngine {
       master.gain.setValueAtTime(this._muted ? 0 : 0.92, ctx.currentTime);
 
       const sfx = ctx.createGain();
-      sfx.gain.setValueAtTime(1.0, ctx.currentTime);
+      sfx.gain.setValueAtTime(this._sfxEnabled ? 1.0 : 0, ctx.currentTime);
 
       const bgm = ctx.createGain();
       bgm.gain.setValueAtTime(0.28, ctx.currentTime);
@@ -444,7 +502,15 @@ class WebSoundEngine {
   }
 
   public play(type: SoundType): void {
-    if (this._muted) return;
+    if (this._muted || !this._sfxEnabled) return;
+
+    if (type === 'mapUnlock' || type === 'birdUnlock') {
+      const nowMs = Date.now();
+      if (nowMs - this.lastPurchaseSfxAt < 220) {
+        return;
+      }
+      this.lastPurchaseSfxAt = nowMs;
+    }
 
     this.configureAudioSession();
     const ctx = this.ensureContext();
@@ -467,7 +533,7 @@ class WebSoundEngine {
 
   private triggerSound(ctx: AudioContext, type: SoundType): void {
     const bus = this.sfxBus;
-    if (!bus || this._muted) return;
+    if (!bus || this._muted || !this._sfxEnabled) return;
 
     const now = ctx.currentTime;
     const pitch =
@@ -513,6 +579,26 @@ class WebSoundEngine {
         this.playMarimbaNote(ctx, bus, t, idx === 3 ? 0.25 : 0.12, f, 0.25);
         this.playTone(ctx, bus, t, 0.12, f * 2, f * 2.02, f * 2, 0.07, 'sine');
       });
+    } else if (type === 'mapUnlock') {
+      // Warm ascending horizon unlock arpeggio (C5 -> E5 -> G5 -> B5 -> D6)
+      this.playFilteredNoise(ctx, bus, now, 0.1, 'bandpass', 700, 2200, 0.08, 1.4);
+      const mapNotes = [523.25, 659.25, 783.99, 987.77, 1174.66];
+      mapNotes.forEach((freq, idx) => {
+        const t = now + idx * 0.06;
+        const dur = idx === mapNotes.length - 1 ? 0.28 : 0.14;
+        this.playMarimbaNote(ctx, bus, t, dur, freq, 0.24 + idx * 0.015);
+      });
+      this.playTone(ctx, bus, now + 0.24, 0.26, 587.33, 587.33, 587.33, 0.12, 'sine');
+    } else if (type === 'birdUnlock') {
+      // Crisp celebratory sparkle triad (G5 -> B5 -> D6 -> G6)
+      this.playFilteredNoise(ctx, bus, now, 0.08, 'bandpass', 1400, 3800, 0.09, 1.8);
+      const birdNotes = [783.99, 987.77, 1174.66, 1567.98];
+      birdNotes.forEach((freq, idx) => {
+        const t = now + idx * 0.055;
+        const dur = idx === birdNotes.length - 1 ? 0.30 : 0.13;
+        this.playMarimbaNote(ctx, bus, t, dur, freq, 0.24 + idx * 0.015);
+        this.playTone(ctx, bus, t, dur * 0.6, freq * 1.5, freq * 1.5, freq * 1.5, 0.07, 'triangle');
+      });
     } else if (type === 'heart') {
       const notes = [1046.5, 1318.51, 1567.98, 2093.0];
       notes.forEach((freq, idx) => {
@@ -556,95 +642,146 @@ class WebSoundEngine {
     } else if (type === 'swoosh') {
       this.playFilteredNoise(ctx, bus, now, 0.11, 'bandpass', 520, 2100, 0.12, 1.4);
       this.playMarimbaNote(ctx, bus, now + 0.01, 0.08, 880 * pitch * jitter, 0.16);
+    } else if (type === 'startup') {
+      // Subtle cinematic startup chord swell (Cmaj9 shimmer, never loud or jarring)
+      this.playFilteredNoise(ctx, bus, now, 0.24, 'bandpass', 420, 1800, 0.045, 1.3);
+      this.playTone(ctx, bus, now, 0.62, 261.63, 261.63, 261.63, 0.085, 'sine');
+      const startupNotes = [392.0, 523.25, 659.25, 783.99, 1046.5];
+      startupNotes.forEach((freq, idx) => {
+        const t = now + 0.05 + idx * 0.072;
+        const dur = idx === startupNotes.length - 1 ? 0.42 : 0.24;
+        this.playTone(ctx, bus, t, dur, freq, freq * 1.002, freq, 0.075 + idx * 0.008, 'sine');
+        this.playTone(ctx, bus, t, dur * 0.45, freq * 2, freq * 2, freq * 2, 0.025, 'triangle');
+      });
     }
   }
 }
 
 export const soundEngine = new WebSoundEngine();
 
+export function loadPlayerProgressSnapshot() {
+  return progressStorage.load();
+}
+
+export function flushPlayerProgress(): boolean {
+  return progressStorage.flush();
+}
+
+export function initProgressPersistence(): () => void {
+  return registerProgressLifecycleHooks();
+}
+
 export function loadBestScore(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_best_score');
-    return raw ? parseInt(raw, 10) || 0 : 0;
-  } catch {
-    return 0;
-  }
+  return progressStorage.load().bestScore;
 }
 
 export function saveBestScore(score: number): void {
-  try {
-    window.localStorage.setItem('flappy_best_score', String(score));
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({ bestScore: Math.max(prev.bestScore, Math.floor(score)) }),
+    { immediate: true }
+  );
+}
+
+export function loadBestDistance(): number {
+  return progressStorage.load().bestDistance;
+}
+
+export function saveBestDistance(distance: number, immediate = true): void {
+  progressStorage.update(
+    (prev) => ({
+      bestDistance: Math.max(prev.bestDistance, Math.floor(distance)),
+    }),
+    { immediate }
+  );
+}
+
+export function loadCurrentLevel(): number {
+  return progressStorage.load().currentLevel;
+}
+
+export function saveCurrentLevel(level: number): void {
+  progressStorage.update(
+    (prev) => ({
+      currentLevel: Math.max(1, Math.floor(level)),
+      highestLevel: Math.max(prev.highestLevel, Math.floor(level)),
+    }),
+    { immediate: true }
+  );
+}
+
+export function loadHighestLevel(): number {
+  return progressStorage.load().highestLevel;
+}
+
+export function saveHighestLevel(level: number): void {
+  progressStorage.update(
+    (prev) => ({
+      highestLevel: Math.max(prev.highestLevel, Math.floor(level)),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadTotalHearts(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_total_hearts');
-    return raw ? parseInt(raw, 10) || 0 : 0;
-  } catch {
-    return 0;
-  }
+  return progressStorage.load().totalHearts;
 }
 
 export function saveTotalHearts(hearts: number): void {
-  try {
-    window.localStorage.setItem('flappy_total_hearts', String(hearts));
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({ totalHearts: Math.max(prev.totalHearts, Math.floor(hearts)) }),
+    { immediate: true }
+  );
 }
 
 export function loadSelectedMap(): string | null {
-  try {
-    const raw = window.localStorage.getItem('flappy_selected_map');
-    return raw && raw.length > 0 ? raw : null;
-  } catch {
-    return null;
-  }
+  return progressStorage.load().selectedMap;
 }
 
 export function saveSelectedMap(mapId: string): void {
-  try {
-    window.localStorage.setItem('flappy_selected_map', mapId);
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(() => ({ selectedMap: mapId }), { immediate: true });
 }
 
 export function loadDifficulty(): string | null {
-  try {
-    const raw = window.localStorage.getItem('flappy_difficulty');
-    return raw && raw.length > 0 ? raw : null;
-  } catch {
-    return null;
-  }
+  return progressStorage.load().difficulty;
 }
 
 export function saveDifficulty(difficulty: string): void {
-  try {
-    window.localStorage.setItem('flappy_difficulty', difficulty);
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    () => ({ difficulty: difficulty as DifficultyLevel }),
+    { immediate: true }
+  );
+}
+
+export function loadMode(): GameMode {
+  return progressStorage.load().mode;
+}
+
+export function saveMode(mode: GameMode): void {
+  progressStorage.update(() => ({ mode }), { immediate: true });
+}
+
+export function loadMuted(): boolean {
+  return progressStorage.load().muted;
+}
+
+export function saveMuted(muted: boolean): void {
+  progressStorage.update(() => ({ muted }), { immediate: true });
+}
+
+export function loadSfxEnabled(): boolean {
+  return progressStorage.load().sfxEnabled;
+}
+
+export function saveSfxEnabled(sfxEnabled: boolean): void {
+  progressStorage.update(() => ({ sfxEnabled }), { immediate: true });
 }
 
 export function loadSelectedBird(): string | null {
-  try {
-    const raw = window.localStorage.getItem('flappy_selected_bird');
-    return raw && raw.length > 0 ? raw : null;
-  } catch {
-    return null;
-  }
+  return progressStorage.load().selectedBird;
 }
 
 export function saveSelectedBird(birdId: string): void {
-  try {
-    window.localStorage.setItem('flappy_selected_bird', birdId);
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(() => ({ selectedBird: birdId }), { immediate: true });
 }
 
 export function loadSpentHearts(): number {
@@ -668,201 +805,128 @@ export function saveSpentHearts(hearts: number): void {
 }
 
 export function loadPurchasedBirds(): string[] {
-  try {
-    const raw = window.localStorage.getItem('flappy_purchased_birds');
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((x): x is string => typeof x === 'string')
-      : [];
-  } catch {
-    return [];
-  }
+  return progressStorage.load().purchasedBirds;
 }
 
 export function savePurchasedBirds(ids: readonly string[]): void {
-  try {
-    window.localStorage.setItem('flappy_purchased_birds', JSON.stringify(ids));
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({
+      purchasedBirds: Array.from(new Set([...prev.purchasedBirds, ...ids])),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadSelectedPremiumBird(): string | null {
-  try {
-    const raw = window.localStorage.getItem('flappy_selected_premium_bird');
-    return raw && raw.length > 0 ? raw : null;
-  } catch {
-    return null;
-  }
+  return progressStorage.load().selectedPremiumBird;
 }
 
 export function saveSelectedPremiumBird(skinId: string | null): void {
-  try {
-    if (!skinId) {
-      window.localStorage.removeItem('flappy_selected_premium_bird');
-    } else {
-      window.localStorage.setItem('flappy_selected_premium_bird', skinId);
-    }
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    () => ({ selectedPremiumBird: skinId }),
+    { immediate: true }
+  );
 }
 
 export function loadBirdUpgrades(): Record<string, number> {
-  try {
-    const raw = window.localStorage.getItem('flappy_bird_upgrades');
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return {};
-    }
-    const result: Record<string, number> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof v === 'number' && Number.isFinite(v)) {
-        result[k] = Math.max(0, Math.min(5, Math.floor(v)));
-      }
-    }
-    return result;
-  } catch {
-    return {};
-  }
+  return progressStorage.load().birdUpgrades;
 }
 
 export function saveBirdUpgrades(upgrades: Record<string, number>): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_bird_upgrades',
-      JSON.stringify(upgrades)
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    () => ({ birdUpgrades: { ...upgrades } }),
+    { immediate: true }
+  );
 }
 
 export function loadGoldenHearts(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_golden_hearts');
-    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
-  } catch {
-    return 0;
-  }
+  return progressStorage.load().goldenHearts;
 }
 
 export function saveGoldenHearts(hearts: number): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_golden_hearts',
-      String(Math.max(0, hearts))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({
+      goldenHearts: Math.max(prev.goldenHearts, Math.floor(hearts)),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadDiamonds(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_diamonds');
-    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
-  } catch {
-    return 0;
-  }
+  return progressStorage.load().diamonds;
 }
 
 export function saveDiamonds(diamonds: number): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_diamonds',
-      String(Math.max(0, Math.floor(diamonds)))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    () => ({ diamonds: Math.max(0, Math.floor(diamonds)) }),
+    { immediate: true }
+  );
+}
+
+export function loadTotalDiamondsCollected(): number {
+  return progressStorage.load().totalDiamondsCollected;
+}
+
+export function saveTotalDiamondsCollected(totalDiamonds: number): void {
+  progressStorage.update(
+    (prev) => ({
+      totalDiamondsCollected: Math.max(
+        prev.totalDiamondsCollected,
+        Math.floor(totalDiamonds)
+      ),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadTotalPillars(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_total_pillars');
-    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
-  } catch {
-    return 0;
-  }
+  return progressStorage.load().totalPillars;
 }
 
 export function saveTotalPillars(pillars: number): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_total_pillars',
-      String(Math.max(0, Math.floor(pillars)))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({
+      totalPillars: Math.max(prev.totalPillars, Math.floor(pillars)),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadUnlockedMaps(): string[] {
-  try {
-    const raw = window.localStorage.getItem('flappy_unlocked_maps');
-    if (!raw) return ['skyPastel'];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return ['skyPastel'];
-    const ids = parsed.filter((x): x is string => typeof x === 'string');
-    if (!ids.includes('skyPastel')) ids.unshift('skyPastel');
-    return ids;
-  } catch {
-    return ['skyPastel'];
-  }
+  return progressStorage.load().unlockedMaps;
 }
 
 export function saveUnlockedMaps(ids: readonly string[]): void {
-  try {
-    const unique = Array.from(new Set(['skyPastel', ...ids]));
-    window.localStorage.setItem('flappy_unlocked_maps', JSON.stringify(unique));
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({
+      unlockedMaps: Array.from(new Set(['skyPastel', ...prev.unlockedMaps, ...ids])),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadAchievements(): string[] {
-  try {
-    const raw = window.localStorage.getItem('flappy_achievements');
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((x): x is string => typeof x === 'string')
-      : [];
-  } catch {
-    return [];
-  }
+  return progressStorage.load().unlockedAchievements;
 }
 
 export function saveAchievements(ids: readonly string[]): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_achievements',
-      JSON.stringify(Array.from(new Set(ids)))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    (prev) => ({
+      unlockedAchievements: Array.from(
+        new Set([...prev.unlockedAchievements, ...ids])
+      ),
+    }),
+    { immediate: true }
+  );
 }
 
 export function loadLastHeartsRemaining(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_last_hearts_remaining');
-    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 1;
-  } catch {
-    return 1;
-  }
+  return progressStorage.load().lastHeartsRemaining;
 }
 
 export function saveLastHeartsRemaining(hearts: number): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_last_hearts_remaining',
-      String(Math.max(0, Math.floor(hearts)))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
+  progressStorage.update(
+    () => ({ lastHeartsRemaining: Math.max(0, Math.floor(hearts)) }),
+    { immediate: true }
+  );
 }

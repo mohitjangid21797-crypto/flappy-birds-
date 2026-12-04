@@ -2,13 +2,21 @@ import 'package:material_ui/material_ui.dart';
 
 import 'game/flappy_game_screen.dart';
 import 'game/game_config.dart';
+import 'game/splash_screen.dart';
 
 void main() {
   runApp(const FlappyBirdApp());
 }
 
-class FlappyBirdApp extends StatelessWidget {
+class FlappyBirdApp extends StatefulWidget {
   const FlappyBirdApp({super.key});
+
+  @override
+  State<FlappyBirdApp> createState() => _FlappyBirdAppState();
+}
+
+class _FlappyBirdAppState extends State<FlappyBirdApp> {
+  SplashBootPayload? _bootPayload;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +30,25 @@ class FlappyBirdApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const FlappyGameScreen(key: ValueKey('flappy_2130_v4')),
+      home: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 340),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeOutCubic,
+        child: _bootPayload == null
+            ? SplashScreen(
+                key: const ValueKey('splash_3d_screen'),
+                onComplete: (SplashBootPayload payload) {
+                  if (!mounted) return;
+                  setState(() {
+                    _bootPayload = payload;
+                  });
+                },
+              )
+            : FlappyGameScreen(
+                key: const ValueKey('flappy_2130_v4'),
+                bootPayload: _bootPayload,
+              ),
+      ),
     );
   }
 }

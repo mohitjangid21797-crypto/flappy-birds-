@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
+import 'sfx.dart';
 
 class MapsScreenResult {
   const MapsScreenResult({
@@ -25,6 +27,7 @@ class MapsScreen extends StatefulWidget {
     required this.totalPillars,
     required this.unlockedMaps,
     this.selectedBird = BirdSkin.skyCap,
+    this.sfx,
   });
 
   final GameMap selectedMap;
@@ -32,6 +35,7 @@ class MapsScreen extends StatefulWidget {
   final int totalPillars;
   final List<String> unlockedMaps;
   final BirdSkin selectedBird;
+  final SoundController? sfx;
 
   @override
   State<MapsScreen> createState() => _MapsScreenState();
@@ -43,6 +47,8 @@ class _MapsScreenState extends State<MapsScreen> {
   late List<String> _unlockedMaps;
   String? _feedbackText;
   bool _feedbackIsError = false;
+  bool _isUnlocking = false;
+  String? _justUnlockedMapId;
   // null = All, 'unlocked' = Unlocked, else MapTier.name
   String? _filterMode;
 
@@ -85,24 +91,40 @@ class _MapsScreenState extends State<MapsScreen> {
       return;
     }
 
+    if (_isUnlocking) return;
+    _isUnlocking = true;
+
     final DiamondPurchaseResult<String> res =
         HeartProgression.unlockMapWithDiamonds(map, _diamonds, _unlockedMaps);
     if (!res.ok) {
+      _isUnlocking = false;
       final int deficit = math.max(0, map.diamondPrice - _diamonds);
       setState(() {
         _feedbackText =
-            'Insufficient Diamonds: need $deficit more ◆ ($_diamonds/${map.diamondPrice} ◆) to unlock #${map.stageNumber} ${map.label}.';
+            'Insufficient Diamonds: need $deficit more Diamonds ($_diamonds/${map.diamondPrice}) to unlock #${map.stageNumber} ${map.label}.';
         _feedbackIsError = true;
       });
       return;
     }
+
+    widget.sfx?.play(GameSfx.mapUnlock);
+
     setState(() {
       _diamonds = res.diamonds;
       _unlockedMaps = res.unlockedIds;
       _currentSelection = map;
+      _justUnlockedMapId = map.id;
       _feedbackText =
-          'Unlocked #${map.stageNumber} ${map.label} (${map.mapTier.label}) for ${map.diamondPrice} ◆!';
+          'Map Unlocked! #${map.stageNumber} ${map.label} (${map.mapTier.label}) for ${map.diamondPrice} Diamonds.';
       _feedbackIsError = false;
+    });
+    _isUnlocking = false;
+    Future<void>.delayed(const Duration(milliseconds: 950), () {
+      if (mounted && _justUnlockedMapId == map.id) {
+        setState(() {
+          _justUnlockedMapId = null;
+        });
+      }
     });
   }
 
@@ -232,14 +254,7 @@ class _MapsScreenState extends State<MapsScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text(
-                              '◆',
-                              style: TextStyle(
-                                color: Color(0xFF0284C7),
-                                fontSize: 15,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
+                            const DiamondIcon(size: 15),
                             const SizedBox(width: 4),
                             Text(
                               '$_diamonds',
@@ -400,7 +415,7 @@ class _MapsScreenState extends State<MapsScreen> {
                       ? 3
                       : (constraints.maxWidth >= 460 ? 2 : 1);
                   final double aspectRatio =
-                      crossAxisCount == 1 ? 1.38 : 0.85;
+                      crossAxisCount == 1 ? 1.30 : 0.78;
                   return GridView.builder(
                     padding: const EdgeInsets.all(14),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -417,6 +432,7 @@ class _MapsScreenState extends State<MapsScreen> {
                           HeartProgression.isMapUnlocked(map, _unlockedMaps);
                       final bool selected =
                           unlocked && map.id == _currentSelection.id;
+                      final bool isJustUnlocked = _justUnlockedMapId == map.id;
                       final bool birdMatches =
                           map.recommendedBird == widget.selectedBird;
                       final int price = map.diamondPrice;
@@ -426,27 +442,36 @@ class _MapsScreenState extends State<MapsScreen> {
                           ? 1.0
                           : (_diamonds / price).clamp(0.0, 1.0);
 
-                      return Material(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: selected
-                                  ? GameColors.accentSky
-                                  : GameColors.panelBorder
-                                      .withValues(alpha: 0.14),
-                              width: selected ? 2.0 : 1.2,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x140F2744),
-                                blurRadius: 14,
-                                offset: Offset(0, 4),
+                      return AnimatedScale(
+                        scale: isJustUnlocked ? 1.03 : 1.0,
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutBack,
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 250),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: isJustUnlocked
+                                    ? const Color(0xFF0284C7)
+                                    : (selected
+                                        ? GameColors.accentSky
+                                        : GameColors.panelBorder
+                                            .withValues(alpha: 0.14)),
+                                width: isJustUnlocked || selected ? 2.2 : 1.2,
                               ),
-                            ],
-                          ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: isJustUnlocked
+                                      ? const Color(0x380284C7)
+                                      : const Color(0x140F2744),
+                                  blurRadius: isJustUnlocked ? 18 : 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -540,13 +565,15 @@ class _MapsScreenState extends State<MapsScreen> {
                                                 ),
                                                 const SizedBox(width: 5),
                                                 Text(
-                                                  '$price ◆',
+                                                  '$price',
                                                   style: const TextStyle(
                                                     color: Colors.white,
                                                     fontSize: 12,
                                                     fontWeight: FontWeight.w900,
                                                   ),
                                                 ),
+                                                const SizedBox(width: 3),
+                                                const DiamondIcon(size: 12),
                                               ],
                                             ),
                                           ),
@@ -645,22 +672,35 @@ class _MapsScreenState extends State<MapsScreen> {
                                           ),
                                         ),
                                         const SizedBox(width: 6),
-                                        Text(
-                                          price == 0
-                                              ? 'Starter'
-                                              : (unlocked
-                                                  ? 'Unlocked'
-                                                  : '$price ◆'),
-                                          style: TextStyle(
-                                            color: unlocked
-                                                ? const Color(0xFF10B981)
-                                                : (canAfford
-                                                    ? const Color(0xFF0284C7)
-                                                    : const Color(0xFF64748B)),
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w900,
+                                        if (price == 0 || unlocked)
+                                          Text(
+                                            price == 0 ? 'Starter' : 'Unlocked',
+                                            style: TextStyle(
+                                              color: unlocked
+                                                  ? const Color(0xFF10B981)
+                                                  : const Color(0xFF64748B),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          )
+                                        else
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                '$price',
+                                                style: TextStyle(
+                                                  color: canAfford
+                                                      ? const Color(0xFF0284C7)
+                                                      : const Color(0xFF64748B),
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              const DiamondIcon(size: 11.5),
+                                            ],
                                           ),
-                                        ),
                                       ],
                                     ),
                                     const SizedBox(height: 5),
@@ -705,9 +745,12 @@ class _MapsScreenState extends State<MapsScreen> {
                                           borderRadius:
                                               BorderRadius.circular(10),
                                           child: Container(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 44,
+                                            ),
                                             width: double.infinity,
                                             padding: const EdgeInsets.symmetric(
-                                              vertical: 7.5,
+                                              vertical: 8,
                                             ),
                                             alignment: Alignment.center,
                                             decoration: BoxDecoration(
@@ -722,17 +765,33 @@ class _MapsScreenState extends State<MapsScreen> {
                                                               alpha: 0.14),
                                                     ),
                                             ),
-                                            child: Text(
-                                              canAfford
-                                                  ? 'Unlock · $price ◆'
-                                                  : 'Need $deficit more ◆',
-                                              style: TextStyle(
-                                                color: canAfford
-                                                    ? Colors.white
-                                                    : const Color(0xFF64748B),
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w900,
-                                              ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    canAfford
+                                                        ? 'Unlock · $price'
+                                                        : 'Need $deficit more',
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: canAfford
+                                                          ? Colors.white
+                                                          : const Color(
+                                                              0xFF64748B),
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 4),
+                                                const DiamondIcon(size: 11.5),
+                                              ],
                                             ),
                                           ),
                                         ),
@@ -748,9 +807,12 @@ class _MapsScreenState extends State<MapsScreen> {
                                           borderRadius:
                                               BorderRadius.circular(10),
                                           child: Container(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 44,
+                                            ),
                                             width: double.infinity,
                                             padding: const EdgeInsets.symmetric(
-                                              vertical: 7.5,
+                                              vertical: 8,
                                             ),
                                             alignment: Alignment.center,
                                             child: Text(
@@ -771,6 +833,7 @@ class _MapsScreenState extends State<MapsScreen> {
                               ),
                             ],
                           ),
+                        ),
                         ),
                       );
                     },

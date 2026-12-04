@@ -20,6 +20,7 @@ class FlappyScenePainter extends CustomPainter {
     required this.invulnTimer,
     required this.pipes,
     required this.hearts,
+    this.diamonds = const <DiamondPickup>[],
     required this.clouds,
     required this.particles,
     required this.feedbacks,
@@ -44,6 +45,7 @@ class FlappyScenePainter extends CustomPainter {
   final double invulnTimer;
   final List<PipePair> pipes;
   final List<HeartPickup> hearts;
+  final List<DiamondPickup> diamonds;
   final List<SkyCloud> clouds;
   final List<FlapParticle> particles;
   final List<FloatingFeedback> feedbacks;
@@ -108,6 +110,7 @@ class FlappyScenePainter extends CustomPainter {
     _drawPastelHills(canvas, size, groundTop, nightProgress);
     _drawPipes3D(canvas, groundTop);
     _drawHearts3D(canvas);
+    _drawDiamonds3D(canvas);
     _drawGroundTiles(canvas, size, groundTop);
     _drawParticles(canvas);
     _drawBird3D(canvas);
@@ -2291,6 +2294,201 @@ class FlappyScenePainter extends CustomPainter {
               : const Color(0xFF4A0810)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.0,
+      );
+
+      canvas.restore();
+    }
+  }
+
+  void _drawDiamonds3D(Canvas canvas) {
+    for (final DiamondPickup d in diamonds) {
+      if (d.collected) continue;
+      final double y = d.baseY +
+          math.sin(elapsedTime * d.bobSpeed + d.phase) * d.bobAmplitude;
+      final double pulse =
+          1.0 + 0.09 * math.sin(elapsedTime * 6.5 + d.phase);
+      final double spinX =
+          0.72 + 0.28 * math.cos(elapsedTime * 3.8 + d.phase);
+      final bool isJackpot = d.value > 1;
+
+      canvas.save();
+      canvas.translate(d.x, y);
+
+      final double auraPulse =
+          0.85 + 0.15 * math.sin(elapsedTime * 8.0 + d.phase);
+      canvas.drawCircle(
+        Offset.zero,
+        (isJackpot ? 27.0 : 22.0) * auraPulse,
+        Paint()
+          ..color = (isJackpot
+                  ? const Color(0xFF38BDF8)
+                  : const Color(0xFF0EA5E9))
+              .withValues(alpha: isJackpot ? 0.36 : 0.26),
+      );
+      if (isJackpot) {
+        canvas.drawCircle(
+          Offset.zero,
+          21.0 * auraPulse,
+          Paint()
+            ..color = const Color(0xFFBAE6FD).withValues(alpha: 0.82)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
+
+      final int twinkleCount = isJackpot ? 4 : 2;
+      for (int g = 0; g < twinkleCount; g++) {
+        final double ang =
+            elapsedTime * 2.8 + d.phase + g * ((math.pi * 2) / twinkleCount);
+        final double gx = math.cos(ang) * 19.0;
+        final double gy = math.sin(ang) * 16.0;
+        final Path sparkle = Path()
+          ..moveTo(gx, gy - 3.6)
+          ..lineTo(gx + 1.2, gy - 1.2)
+          ..lineTo(gx + 3.6, gy)
+          ..lineTo(gx + 1.2, gy + 1.2)
+          ..lineTo(gx, gy + 3.6)
+          ..lineTo(gx - 1.2, gy + 1.2)
+          ..lineTo(gx - 3.6, gy)
+          ..lineTo(gx - 1.2, gy - 1.2)
+          ..close();
+        canvas.drawPath(
+          sparkle,
+          Paint()..color = Colors.white.withValues(alpha: 0.94),
+        );
+      }
+
+      canvas.scale(pulse * spinX, pulse);
+      if (isJackpot) {
+        canvas.scale(1.18, 1.18);
+      }
+
+      // Crown left bevel
+      final Path crownL = Path()
+        ..moveTo(-7.5, -11)
+        ..lineTo(-4.5, -3)
+        ..lineTo(-14, -3)
+        ..close();
+      canvas.drawPath(crownL, Paint()..color = const Color(0xFFBAE6FD));
+
+      // Crown center-left bright facet
+      final Path crownCL = Path()
+        ..moveTo(-7.5, -11)
+        ..lineTo(0, -11)
+        ..lineTo(-4.5, -3)
+        ..close();
+      canvas.drawPath(crownCL, Paint()..color = Colors.white);
+
+      // Crown table
+      final Path table = Path()
+        ..moveTo(0, -11)
+        ..lineTo(7.5, -11)
+        ..lineTo(4.5, -3)
+        ..lineTo(-4.5, -3)
+        ..close();
+      canvas.drawPath(
+        table,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              Colors.white,
+              Color(0xFFBAE6FD),
+              Color(0xFF38BDF8),
+            ],
+          ).createShader(const Rect.fromLTRB(-5, -11, 7.5, -3)),
+      );
+
+      // Crown right bevel
+      final Path crownR = Path()
+        ..moveTo(7.5, -11)
+        ..lineTo(14, -3)
+        ..lineTo(4.5, -3)
+        ..close();
+      canvas.drawPath(crownR, Paint()..color = const Color(0xFF38BDF8));
+
+      // Pavilion left
+      final Path pavL = Path()
+        ..moveTo(-14, -3)
+        ..lineTo(-4.5, -3)
+        ..lineTo(0, 14)
+        ..close();
+      canvas.drawPath(
+        pavL,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[Color(0xFF38BDF8), Color(0xFF0369A1)],
+          ).createShader(const Rect.fromLTRB(-14, -3, 0, 14)),
+      );
+
+      // Pavilion center
+      final Path pavC = Path()
+        ..moveTo(-4.5, -3)
+        ..lineTo(4.5, -3)
+        ..lineTo(0, 14)
+        ..close();
+      canvas.drawPath(
+        pavC,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0xFF7DD3FC),
+              Color(0xFF0EA5E9),
+              Color(0xFF075985),
+            ],
+          ).createShader(const Rect.fromLTRB(-4.5, -3, 4.5, 14)),
+      );
+
+      // Pavilion right
+      final Path pavR = Path()
+        ..moveTo(4.5, -3)
+        ..lineTo(14, -3)
+        ..lineTo(0, 14)
+        ..close();
+      canvas.drawPath(
+        pavR,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[Color(0xFF0284C7), Color(0xFF0C4A6E)],
+          ).createShader(const Rect.fromLTRB(4.5, -3, 14, 14)),
+      );
+
+      // Internal facet lines
+      final Paint facetStroke = Paint()
+        ..color = const Color(0xC7E0F2FE)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.0
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawLine(const Offset(-14, -3), const Offset(14, -3), facetStroke);
+      canvas.drawLine(const Offset(-7.5, -11), const Offset(-4.5, -3), facetStroke);
+      canvas.drawLine(const Offset(-4.5, -3), const Offset(0, 14), facetStroke);
+      canvas.drawLine(const Offset(4.5, -3), const Offset(0, 14), facetStroke);
+      canvas.drawLine(const Offset(7.5, -11), const Offset(4.5, -3), facetStroke);
+      canvas.drawLine(const Offset(0, -11), const Offset(-4.5, -3), facetStroke);
+      canvas.drawLine(const Offset(0, -11), const Offset(4.5, -3), facetStroke);
+
+      // Outer sapphire rim
+      final Path outer = Path()
+        ..moveTo(-7.5, -11)
+        ..lineTo(7.5, -11)
+        ..lineTo(14, -3)
+        ..lineTo(0, 14)
+        ..lineTo(-14, -3)
+        ..close();
+      canvas.drawPath(
+        outer,
+        Paint()
+          ..color = const Color(0xFF0C4A6E)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8
+          ..strokeJoin = StrokeJoin.round,
       );
 
       canvas.restore();

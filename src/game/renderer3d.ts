@@ -1,4 +1,6 @@
 import {
+  BirdSkin,
+  DiamondPickup,
   FlapParticle,
   FloatingFeedback,
   GameMap,
@@ -14,7 +16,6 @@ import {
   resolveActiveBirdCapabilities,
   SkinPalette,
   SkyCloud,
-  BirdSkin,
 } from './types';
 import { Starfield } from './starfield';
 
@@ -37,6 +38,7 @@ export interface SceneRenderState {
   invulnTimer: number;
   pipes: PipePair[];
   hearts: HeartPickup[];
+  diamonds?: DiamondPickup[];
   clouds: SkyCloud[];
   particles: FlapParticle[];
   feedbacks: FloatingFeedback[];
@@ -107,6 +109,9 @@ export function renderFlappyScene(
   drawPastelHills(ctx, s.width, groundTop, s.worldScroll, nightProgress, mapCfg);
   drawPipes3D(ctx, s.pipes, groundTop, s.elapsedTime, mapCfg);
   drawHearts3D(ctx, s.hearts, s.elapsedTime);
+  if (s.diamonds && s.diamonds.length > 0) {
+    drawDiamonds3D(ctx, s.diamonds, s.elapsedTime);
+  }
   drawGroundTiles(ctx, s.width, groundTop, s.worldScroll, mapCfg);
   drawParticles(ctx, s.particles);
 
@@ -2087,6 +2092,179 @@ function drawHearts3D(
 
     ctx.strokeStyle = isGolden ? '#78350F' : '#4A0810';
     ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.restore();
+  }
+}
+
+function drawDiamonds3D(
+  ctx: CanvasRenderingContext2D,
+  diamonds: DiamondPickup[],
+  elapsedTime: number
+): void {
+  for (const d of diamonds) {
+    if (d.collected) continue;
+    const amp = d.bobAmplitude ?? 8;
+    const spd = d.bobSpeed ?? 4.8;
+    const y = d.baseY + Math.sin(elapsedTime * spd + d.phase) * amp;
+    const pulse = 1 + 0.09 * Math.sin(elapsedTime * 6.5 + d.phase);
+    const spinX = 0.72 + 0.28 * Math.cos(elapsedTime * 3.8 + d.phase);
+    const isJackpot = d.value > 1;
+
+    ctx.save();
+    ctx.translate(d.x, y);
+
+    // Outer crystalline aura ring
+    const auraPulse = 0.85 + 0.15 * Math.sin(elapsedTime * 8 + d.phase);
+    ctx.fillStyle = isJackpot
+      ? 'rgba(56, 189, 248, 0.36)'
+      : 'rgba(14, 165, 233, 0.26)';
+    ctx.beginPath();
+    ctx.arc(0, 0, (isJackpot ? 27 : 22) * auraPulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isJackpot) {
+      ctx.strokeStyle = 'rgba(186, 230, 253, 0.82)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 21 * auraPulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Orbiting sparkle twinkles around the floating crystal
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    const twinkleCount = isJackpot ? 4 : 2;
+    for (let i = 0; i < twinkleCount; i++) {
+      const ang =
+        elapsedTime * 2.8 + d.phase + (i * Math.PI * 2) / twinkleCount;
+      const gx = Math.cos(ang) * 19;
+      const gy = Math.sin(ang) * 16;
+      ctx.beginPath();
+      ctx.moveTo(gx, gy - 3.6);
+      ctx.lineTo(gx + 1.2, gy - 1.2);
+      ctx.lineTo(gx + 3.6, gy);
+      ctx.lineTo(gx + 1.2, gy + 1.2);
+      ctx.lineTo(gx, gy + 3.6);
+      ctx.lineTo(gx - 1.2, gy + 1.2);
+      ctx.lineTo(gx - 3.6, gy);
+      ctx.lineTo(gx - 1.2, gy - 1.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.scale(pulse * spinX, pulse);
+
+    const s = isJackpot ? 1.18 : 1.0;
+    ctx.scale(s, s);
+
+    // Brilliant faceted diamond geometry centered at (0, 0)
+    // Crown left bevel
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -11);
+    ctx.lineTo(-4.5, -3);
+    ctx.lineTo(-14, -3);
+    ctx.closePath();
+    ctx.fillStyle = '#BAE6FD';
+    ctx.fill();
+
+    // Crown center-left bright facet
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -11);
+    ctx.lineTo(0, -11);
+    ctx.lineTo(-4.5, -3);
+    ctx.closePath();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+
+    // Crown table center
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(7.5, -11);
+    ctx.lineTo(4.5, -3);
+    ctx.lineTo(-4.5, -3);
+    ctx.closePath();
+    const tableGrad = ctx.createLinearGradient(-5, -11, 7, -3);
+    tableGrad.addColorStop(0, '#FFFFFF');
+    tableGrad.addColorStop(0.55, '#BAE6FD');
+    tableGrad.addColorStop(1, '#38BDF8');
+    ctx.fillStyle = tableGrad;
+    ctx.fill();
+
+    // Crown right bevel
+    ctx.beginPath();
+    ctx.moveTo(7.5, -11);
+    ctx.lineTo(14, -3);
+    ctx.lineTo(4.5, -3);
+    ctx.closePath();
+    ctx.fillStyle = '#38BDF8';
+    ctx.fill();
+
+    // Pavilion left
+    ctx.beginPath();
+    ctx.moveTo(-14, -3);
+    ctx.lineTo(-4.5, -3);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    const pavLeftGrad = ctx.createLinearGradient(-14, -3, 0, 14);
+    pavLeftGrad.addColorStop(0, '#38BDF8');
+    pavLeftGrad.addColorStop(1, '#0369A1');
+    ctx.fillStyle = pavLeftGrad;
+    ctx.fill();
+
+    // Pavilion center facet
+    ctx.beginPath();
+    ctx.moveTo(-4.5, -3);
+    ctx.lineTo(4.5, -3);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    const pavCenterGrad = ctx.createLinearGradient(0, -3, 0, 14);
+    pavCenterGrad.addColorStop(0, '#7DD3FC');
+    pavCenterGrad.addColorStop(0.55, '#0EA5E9');
+    pavCenterGrad.addColorStop(1, '#075985');
+    ctx.fillStyle = pavCenterGrad;
+    ctx.fill();
+
+    // Pavilion right shadow
+    ctx.beginPath();
+    ctx.moveTo(4.5, -3);
+    ctx.lineTo(14, -3);
+    ctx.lineTo(0, 14);
+    ctx.closePath();
+    const pavRightGrad = ctx.createLinearGradient(4, -3, 14, 14);
+    pavRightGrad.addColorStop(0, '#0284C7');
+    pavRightGrad.addColorStop(1, '#0C4A6E');
+    ctx.fillStyle = pavRightGrad;
+    ctx.fill();
+
+    // Internal highlight facet seams
+    ctx.strokeStyle = 'rgba(224, 242, 254, 0.78)';
+    ctx.lineWidth = 1;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-14, -3);
+    ctx.lineTo(14, -3);
+    ctx.moveTo(-7.5, -11);
+    ctx.lineTo(-4.5, -3);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(4.5, -3);
+    ctx.lineTo(7.5, -11);
+    ctx.moveTo(0, -11);
+    ctx.lineTo(-4.5, -3);
+    ctx.moveTo(0, -11);
+    ctx.lineTo(4.5, -3);
+    ctx.stroke();
+
+    // Crisp outer rim
+    ctx.beginPath();
+    ctx.moveTo(-7.5, -11);
+    ctx.lineTo(7.5, -11);
+    ctx.lineTo(14, -3);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(-14, -3);
+    ctx.closePath();
+    ctx.strokeStyle = '#0C4A6E';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
 
     ctx.restore();

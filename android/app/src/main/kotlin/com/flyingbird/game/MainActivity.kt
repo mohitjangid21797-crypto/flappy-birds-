@@ -16,6 +16,7 @@ class MainActivity : FlutterActivity() {
     private var bgmFile: File? = null
     private var bgmPlayer: MediaPlayer? = null
     private var isMuted = false
+    private var isSfxEnabled = true
     private var bgmRequested = false
     private var appInForeground = true
 
@@ -64,6 +65,10 @@ class MainActivity : FlutterActivity() {
                 "setMuted" -> {
                     isMuted = call.argument<Boolean>("muted") ?: false
                     syncBgmPlayback()
+                    result.success(null)
+                }
+                "setSfxEnabled" -> {
+                    isSfxEnabled = call.argument<Boolean>("enabled") ?: true
                     result.success(null)
                 }
                 else -> result.notImplemented()
@@ -116,7 +121,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun playSfx(name: String, volume: Float, rate: Float) {
-        if (isMuted) return
+        if (isMuted || !isSfxEnabled) return
         val pool = soundPool ?: return
         val id = soundIds[name] ?: return
         if (loadedIds.contains(id) || id != 0) {

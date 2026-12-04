@@ -105,6 +105,28 @@ class HeartPickup {
   final bool isGolden;
 }
 
+class DiamondPickup {
+  DiamondPickup({
+    required this.x,
+    required this.baseY,
+    required this.phase,
+    this.bobAmplitude = 8.0,
+    this.bobSpeed = 4.8,
+    this.collectRadius = 25.0,
+    this.value = 1,
+    this.collected = false,
+  });
+
+  double x;
+  double baseY;
+  final double phase;
+  final double bobAmplitude;
+  final double bobSpeed;
+  final double collectRadius;
+  final int value;
+  bool collected;
+}
+
 class SkyCloud {
   SkyCloud({
     required this.x,
@@ -436,6 +458,49 @@ class HeartProgression {
     if (level <= 1) return 0.0;
     final double dir = spawnIndex.isEven ? 1.0 : -1.0;
     return dir * math.min(34.0, (level - 1) * 7.0);
+  }
+
+  static int distanceMetersFromScroll(double worldScroll) {
+    if (!worldScroll.isFinite || worldScroll <= 0) return 0;
+    return (worldScroll / 36.0).floor();
+  }
+
+  // Free Fire-style rare Diamond logic: rare drop intervals & level-scaling difficulty.
+  static int pillarsPerDiamondForLevel(int level) {
+    final int lv = math.max(1, level);
+    if (lv <= 1) return 12;
+    return 12 + (lv - 1) * 5 + (((lv - 1) * (lv - 2) * 3) ~/ 2);
+  }
+
+  static double diamondDropChanceForLevel(int level) {
+    final int lv = math.max(1, level);
+    return math.max(0.15, 0.68 - (lv - 1) * 0.09);
+  }
+
+  static double diamondBobAmplitudeForLevel(int level) {
+    final int lv = math.max(1, level);
+    return 8.0 + math.min(30.0, (lv - 1) * 5.0);
+  }
+
+  static double diamondBobSpeedForLevel(int level) {
+    final int lv = math.max(1, level);
+    return 4.8 + math.min(4.2, (lv - 1) * 0.7);
+  }
+
+  static double diamondCollectRadiusForLevel(int level) {
+    final int lv = math.max(1, level);
+    return math.max(17.0, 25.0 - (lv - 1) * 1.6);
+  }
+
+  static double diamondVerticalOffsetForLevel(int level, int spawnIndex) {
+    final int lv = math.max(1, level);
+    final double dir = spawnIndex.isEven ? 1.0 : -1.0;
+    return dir * math.min(38.0, 12.0 + (lv - 1) * 6.0);
+  }
+
+  static double diamondJackpotChanceForLevel(int level) {
+    final int lv = math.max(1, level);
+    return math.max(0.05, 0.22 - (lv - 1) * 0.03);
   }
 
   static bool isMapUnlocked(GameMap map, List<String> unlockedMapIds) =>
