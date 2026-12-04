@@ -16,17 +16,39 @@ enum MedalTier {
   bronze,
   silver,
   gold,
+  diamond,
   platinum,
 }
 
 extension MedalTierConfig on MedalTier {
   String get label => switch (this) {
-        MedalTier.none => 'NONE',
-        MedalTier.bronze => 'BRONZE',
-        MedalTier.silver => 'SILVER',
-        MedalTier.gold => 'GOLD',
-        MedalTier.platinum => 'PLATINUM',
+        MedalTier.none => 'No Medal',
+        MedalTier.bronze => 'Bronze',
+        MedalTier.silver => 'Silver',
+        MedalTier.gold => 'Gold',
+        MedalTier.diamond => 'Diamond',
+        MedalTier.platinum => 'Platinum',
       };
+
+  String get rankRequirement => switch (this) {
+        MedalTier.platinum => '1st Place',
+        MedalTier.diamond => '2nd Place',
+        MedalTier.gold => '3rd Place',
+        MedalTier.silver => '4th Place',
+        MedalTier.bronze => '5th Place',
+        MedalTier.none => '6th Place onwards',
+      };
+
+  static MedalTier fromLeaderboardRank(int rank) {
+    return switch (rank) {
+      1 => MedalTier.platinum,
+      2 => MedalTier.diamond,
+      3 => MedalTier.gold,
+      4 => MedalTier.silver,
+      5 => MedalTier.bronze,
+      _ => MedalTier.none,
+    };
+  }
 
   static MedalTier fromScore(int score) {
     if (score >= 40) return MedalTier.platinum;
@@ -362,7 +384,11 @@ class EconomyLeaderboardEntry {
       return b.achievementsCount.compareTo(a.achievementsCount);
     }
     if (b.bestScore != a.bestScore) return b.bestScore.compareTo(a.bestScore);
-    return b.totalPillars.compareTo(a.totalPillars);
+    if (b.totalPillars != a.totalPillars) {
+      return b.totalPillars.compareTo(a.totalPillars);
+    }
+    if (a.isPlayer != b.isPlayer) return a.isPlayer ? -1 : 1;
+    return a.id.compareTo(b.id);
   }
 }
 

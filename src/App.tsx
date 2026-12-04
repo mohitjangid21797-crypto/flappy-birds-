@@ -12,6 +12,7 @@ import {
   RankProgressCardButton,
   RankUp3DShowcase,
 } from './components/RankBadgeModal';
+import { RankMedalIcon } from './components/RankMedalIcon';
 import { SettingsModal } from './components/SettingsModal';
 import { SplashInitResult, SplashScreen } from './components/SplashScreen';
 import {
@@ -80,7 +81,7 @@ import {
   GamePhase,
   getBirdUpgradeLevel,
   getMapConfig,
-  getMedalFromScore,
+  getMedalDisplayName,
   getModeConfig,
   getObstacleDamageHearts,
   getPipeBoundsAt,
@@ -2237,7 +2238,8 @@ export function App() {
     PHYSICS.maxHearts,
     activeBirdCfg.maxHearts
   );
-  const medal = getMedalFromScore(ui.score);
+  const medal = playerEconomyRow?.medal ?? 'NONE';
+  const medalName = playerEconomyRow?.medalName ?? getMedalDisplayName(medal);
   const pillarsIntoLvl = pillarsIntoCurrentLevel(ui.totalPillars);
   const pillarsSpanLvl = pillarsSpanForCurrentLevel(ui.totalPillars);
   const pillarsRemainingLvl = pillarsRemainingToNextLevel(ui.totalPillars);
@@ -2630,12 +2632,12 @@ export function App() {
                   }}
                   className="min-h-[44px] px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 flex items-center justify-between text-xs font-extrabold text-[#15325B] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
                 >
-                  <span className="inline-flex items-center gap-1.5">
-                    <span>🏆</span>
-                    <span>Leaderboard</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <RankMedalIcon tier={medal} size={20} />
+                    <span className="truncate">Leaderboard</span>
                   </span>
-                  <span className="text-[10.5px] font-black text-[#0284C7] tabular-nums">
-                    #{playerEconomyRow?.rank ?? '-'}
+                  <span className="text-[10.5px] font-black text-[#0284C7] tabular-nums shrink-0">
+                    #{playerEconomyRow?.rank ?? '-'} · {medalName}
                   </span>
                 </button>
 
@@ -2802,27 +2804,16 @@ export function App() {
             <div className="mt-4 flex items-center justify-between">
               <div className="flex flex-col items-center">
                 <span className="text-[10.5px] font-extrabold tracking-widest text-[#64748B]">
-                  MEDAL
+                  RANK MEDAL
                 </span>
-                <div
-                  className={`mt-1.5 w-[58px] h-[58px] rounded-full border-2 flex items-center justify-center shadow-[0_4px_10px_rgba(15,39,68,0.14)] ${
-                    medal === 'PLATINUM'
-                      ? 'bg-gradient-to-br from-[#FFFFFF] to-[#CBD5E1] border-[#94A3B8] text-[#334155]'
-                      : medal === 'GOLD'
-                        ? 'bg-gradient-to-br from-[#FDE68A] to-[#F59E0B] border-[#15325B]/25 text-white'
-                        : medal === 'SILVER'
-                          ? 'bg-gradient-to-br from-[#F1F5F9] to-[#94A3B8] border-[#15325B]/25 text-white'
-                          : medal === 'BRONZE'
-                            ? 'bg-gradient-to-br from-[#E7A96D] to-[#CD7F32] border-[#15325B]/25 text-white'
-                            : 'bg-[#E2E8F0] border-[#CBD5E1] text-[#94A3B8]'
-                  }`}
-                >
-                  <svg viewBox="0 0 24 24" className="w-7 h-7" fill="currentColor">
-                    <path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z" />
-                  </svg>
+                <div className="mt-1.5 flex items-center justify-center">
+                  <RankMedalIcon tier={medal} size={60} />
                 </div>
-                <span className="mt-1.5 text-[11px] font-extrabold text-[#15325B]">
-                  {medal}
+                <span className="mt-1.5 text-[11.5px] font-black text-[#15325B]">
+                  {medalName}
+                </span>
+                <span className="text-[10px] font-bold text-[#64748B] tabular-nums">
+                  Rank #{playerEconomyRow?.rank ?? '-'}
                 </span>
               </div>
 
@@ -2984,9 +2975,12 @@ export function App() {
                   setLeaderboardTab('ranking');
                   setShowLeaderboardModal(true);
                 }}
-                className="px-3.5 min-h-[48px] h-12 rounded-[14px] bg-[#F1F5F9] border border-[#1E3A5F]/15 text-[#15325B] font-black text-xs shadow-[0_4px_0_#CBD5E1] active:translate-y-0.5 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 min-h-[48px] h-12 rounded-[14px] bg-[#F1F5F9] border border-[#1E3A5F]/15 text-[#15325B] font-black text-xs shadow-[0_4px_0_#CBD5E1] active:translate-y-0.5 cursor-pointer whitespace-nowrap"
               >
-                🏆 #{playerEconomyRow?.rank ?? '-'}
+                <RankMedalIcon tier={medal} size={18} />
+                <span className="tabular-nums">
+                  #{playerEconomyRow?.rank ?? '-'} {medalName}
+                </span>
               </button>
               <button
                 type="button"
@@ -3366,6 +3360,9 @@ export function App() {
                 <p className="text-[11px] font-bold text-[#64748B]">
                   Ranked by: Highest Lv → Lowest ♥ → Highest Gems → Achievements
                 </p>
+                <p className="mt-0.5 text-[10.5px] font-extrabold text-[#0369A1]">
+                  Rank Medals: #1 Platinum · #2 Diamond · #3 Gold · #4 Silver · #5 Bronze · #6+ No Medal
+                </p>
               </div>
               <button
                 type="button"
@@ -3404,60 +3401,90 @@ export function App() {
             {leaderboardTab === 'ranking' ? (
               <div className="mt-3 space-y-2">
                 {economyLeaderboard.map((row) => {
-                  const isTop1 = row.rank === 1;
-                  const isTop2 = row.rank === 2;
-                  const isTop3 = row.rank === 3;
-                  const rowCardClass = isTop1
-                    ? 'bg-[#FFFBEB] border-[#F59E0B]'
-                    : isTop2
-                      ? 'bg-[#F8FAFC] border-[#94A3B8]'
-                      : isTop3
-                        ? 'bg-[#FFF7ED] border-[#CD7F32]'
-                        : row.isPlayer
-                          ? 'bg-[#E0F2FE] border-[#0284C7]'
-                          : 'bg-[#F8FAFC] border-[#1E3A5F]/10';
-                  const rankBadgeClass = isTop1
-                    ? 'bg-[#F59E0B] text-white'
-                    : isTop2
-                      ? 'bg-[#94A3B8] text-white'
-                      : isTop3
-                        ? 'bg-[#CD7F32] text-white'
-                        : row.isPlayer
-                          ? 'bg-[#0284C7] text-white'
-                          : 'bg-[#E2E8F0] text-[#475569]';
+                  const rowCardClass =
+                    row.medal === 'PLATINUM'
+                      ? 'bg-gradient-to-r from-[#F8FAFC] to-[#EFF6FF] border-[#94A3B8]'
+                      : row.medal === 'DIAMOND'
+                        ? 'bg-[#EFF6FF] border-[#38BDF8]'
+                        : row.medal === 'GOLD'
+                          ? 'bg-[#FFFBEB] border-[#F59E0B]'
+                          : row.medal === 'SILVER'
+                            ? 'bg-[#F8FAFC] border-[#CBD5E1]'
+                            : row.medal === 'BRONZE'
+                              ? 'bg-[#FFF7ED] border-[#CD7F32]'
+                              : row.isPlayer
+                                ? 'bg-[#E0F2FE] border-[#0284C7]'
+                                : 'bg-[#F8FAFC] border-[#1E3A5F]/10';
+                  const rankBadgeClass =
+                    row.medal === 'PLATINUM'
+                      ? 'bg-[#334155] text-white'
+                      : row.medal === 'DIAMOND'
+                        ? 'bg-[#0284C7] text-white'
+                        : row.medal === 'GOLD'
+                          ? 'bg-[#D97706] text-white'
+                          : row.medal === 'SILVER'
+                            ? 'bg-[#64748B] text-white'
+                            : row.medal === 'BRONZE'
+                              ? 'bg-[#B45309] text-white'
+                              : row.isPlayer
+                                ? 'bg-[#0284C7] text-white'
+                                : 'bg-[#E2E8F0] text-[#475569]';
+                  const medalNameClass =
+                    row.medal === 'PLATINUM'
+                      ? 'text-[#334155]'
+                      : row.medal === 'DIAMOND'
+                        ? 'text-[#0369A1]'
+                        : row.medal === 'GOLD'
+                          ? 'text-[#B45309]'
+                          : row.medal === 'SILVER'
+                            ? 'text-[#475569]'
+                            : row.medal === 'BRONZE'
+                              ? 'text-[#9A3412]'
+                              : 'text-[#64748B]';
                   return (
                     <div
                       key={row.id}
                       className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border ${rowCardClass}`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[11.5px] font-black shrink-0 tabular-nums ${rankBadgeClass}`}
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 tabular-nums ${rankBadgeClass}`}
                         >
-                          {row.rank}
+                          #{row.rank}
                         </span>
+                        <RankMedalIcon tier={row.medal} size={32} />
                         <div className="min-w-0">
                           <div className="text-xs font-extrabold text-[#15325B] truncate">
                             {row.name}
                             {row.isPlayer ? ' (You)' : ''}
                           </div>
-                          <div className="text-[10.5px] font-bold text-[#64748B] truncate tabular-nums">
-                            {row.achievementsCount} ach · Best {row.bestScore} ·{' '}
-                            {row.totalPillars}p
+                          <div className="flex items-center gap-1.5 text-[10.5px] font-bold truncate tabular-nums">
+                            <span className={`font-black ${medalNameClass}`}>
+                              {row.medalName}
+                            </span>
+                            <span className="text-[#94A3B8]" aria-hidden="true">
+                              ·
+                            </span>
+                            <span className="text-[#64748B]">
+                              Best {row.bestScore} · {row.totalPillars}p
+                            </span>
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-black tabular-nums">
-                        <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white">
-                          LV {row.level}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#FFF1F2] text-[#E5253A] border border-[#FECDD3]">
-                          {row.heartsRemaining} ♥
-                        </span>
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0284C7] border border-[#BAE6FD]">
+                      <div className="flex flex-col items-end shrink-0 text-[11px] font-black tabular-nums">
+                        <div className="flex items-center gap-1.5 text-[#15325B]">
+                          <span>LV {row.level}</span>
+                          <span className="text-[#94A3B8]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="text-[#E5253A]">
+                            {row.heartsRemaining} ♥
+                          </span>
+                        </div>
+                        <div className="mt-0.5 inline-flex items-center gap-1 text-[#0284C7]">
                           <span>{row.diamonds.toLocaleString()}</span>
                           <DiamondIcon size={11} />
-                        </span>
+                        </div>
                       </div>
                     </div>
                   );

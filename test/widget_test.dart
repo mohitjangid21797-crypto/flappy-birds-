@@ -576,6 +576,73 @@ void main() {
       }
     }
   });
+
+  test('Rank-based medal assignment maps 1st..6th+ dynamically without duplicates or Diamond confusion', () {
+    expect(MedalTierConfig.fromLeaderboardRank(1), MedalTier.platinum);
+    expect(MedalTierConfig.fromLeaderboardRank(2), MedalTier.diamond);
+    expect(MedalTierConfig.fromLeaderboardRank(3), MedalTier.gold);
+    expect(MedalTierConfig.fromLeaderboardRank(4), MedalTier.silver);
+    expect(MedalTierConfig.fromLeaderboardRank(5), MedalTier.bronze);
+    expect(MedalTierConfig.fromLeaderboardRank(6), MedalTier.none);
+    expect(MedalTierConfig.fromLeaderboardRank(9), MedalTier.none);
+
+    expect(MedalTier.platinum.label, 'Platinum');
+    expect(MedalTier.diamond.label, 'Diamond');
+    expect(MedalTier.gold.label, 'Gold');
+    expect(MedalTier.silver.label, 'Silver');
+    expect(MedalTier.bronze.label, 'Bronze');
+    expect(MedalTier.none.label, 'No Medal');
+
+    // High Diamond balance at Level 1 still places 6th+ -> No Medal
+    final richLowRows = EconomyLeaderboardService.buildLeaderboard(
+      level: 1,
+      heartsRemaining: 0,
+      diamonds: 50000,
+      achievementsCount: 0,
+      bestScore: 5,
+      totalPillars: 10,
+    );
+    final richLowPlayer = richLowRows.firstWhere((r) => r.entry.isPlayer);
+    expect(richLowPlayer.rank, greaterThanOrEqualTo(6));
+    expect(richLowPlayer.medal, MedalTier.none);
+    expect(richLowPlayer.medalName, 'No Medal');
+
+    // Top 5 medals are strictly unique and ordered Platinum..Bronze
+    expect(richLowRows[0].medal, MedalTier.platinum);
+    expect(richLowRows[1].medal, MedalTier.diamond);
+    expect(richLowRows[2].medal, MedalTier.gold);
+    expect(richLowRows[3].medal, MedalTier.silver);
+    expect(richLowRows[4].medal, MedalTier.bronze);
+    expect(richLowRows[5].medal, MedalTier.none);
+
+    // 3rd place -> Gold
+    final thirdRows = EconomyLeaderboardService.buildLeaderboard(
+      level: 4,
+      heartsRemaining: 0,
+      diamonds: 700,
+      achievementsCount: 5,
+      bestScore: 40,
+      totalPillars: 300,
+    );
+    final atThird = thirdRows.firstWhere((r) => r.entry.isPlayer);
+    expect(atThird.rank, 3);
+    expect(atThird.medal, MedalTier.gold);
+
+    // Climb from 3rd to 1st -> Platinum, and former 1st drops to 2nd -> Diamond
+    final firstRows = EconomyLeaderboardService.buildLeaderboard(
+      level: 8,
+      heartsRemaining: 0,
+      diamonds: 700,
+      achievementsCount: 5,
+      bestScore: 70,
+      totalPillars: 850,
+    );
+    final atFirst = firstRows.firstWhere((r) => r.entry.isPlayer);
+    expect(atFirst.rank, 1);
+    expect(atFirst.medal, MedalTier.platinum);
+    expect(firstRows[1].entry.id, 'rival_sky_monarch');
+    expect(firstRows[1].medal, MedalTier.diamond);
+  });
 }
 
 

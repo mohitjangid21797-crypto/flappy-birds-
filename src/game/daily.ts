@@ -1,7 +1,10 @@
 import {
   BirdSkin,
-  EconomyLeaderboardEntry,
   compareLeaderboardEntries,
+  EconomyLeaderboardEntry,
+  getMedalDisplayName,
+  getMedalForLeaderboardRank,
+  MedalTier,
 } from './types';
 import { progressStorage } from './progressStorage';
 
@@ -253,6 +256,8 @@ export function buildDailyLeaderboard(
 
 export interface RankedEconomyLeaderboardRow extends EconomyLeaderboardEntry {
   rank: number;
+  medal: MedalTier;
+  medalName: string;
 }
 
 const ECONOMY_RIVALS: Omit<EconomyLeaderboardEntry, 'isPlayer'>[] = [
@@ -328,19 +333,23 @@ const ECONOMY_RIVALS: Omit<EconomyLeaderboardEntry, 'isPlayer'>[] = [
   },
 ];
 
-export function buildEconomyLeaderboard(player: {
-  name?: string;
-  level: number;
-  heartsRemaining: number;
-  diamonds: number;
-  achievementsCount: number;
-  bestScore: number;
-  totalPillars: number;
-}): RankedEconomyLeaderboardRow[] {
+export function buildEconomyLeaderboard(
+  player: {
+    id?: string;
+    name?: string;
+    level: number;
+    heartsRemaining: number;
+    diamonds: number;
+    achievementsCount: number;
+    bestScore: number;
+    totalPillars: number;
+  },
+  rivals: ReadonlyArray<Omit<EconomyLeaderboardEntry, 'isPlayer'>> = ECONOMY_RIVALS
+): RankedEconomyLeaderboardRow[] {
   const entries: EconomyLeaderboardEntry[] = [
-    ...ECONOMY_RIVALS.map((r) => ({ ...r, isPlayer: false })),
+    ...rivals.map((r) => ({ ...r, isPlayer: false })),
     {
-      id: 'player_you',
+      id: player.id ?? 'player_you',
       name: player.name ?? 'You',
       level: Math.max(1, player.level),
       heartsRemaining: Math.max(0, player.heartsRemaining),
@@ -352,8 +361,20 @@ export function buildEconomyLeaderboard(player: {
     },
   ];
   entries.sort(compareLeaderboardEntries);
-  return entries.map((entry, idx) => ({
-    ...entry,
-    rank: idx + 1,
-  }));
+  const assignedTopMedals = new Set<MedalTier>();
+  return entries.map((entry, idx) => {
+    const rank = idx + 1;
+    let medal = getMedalForLeaderboardRank(rank);
+    if (medal !== 'NONE' && assignedTopMedals.has(medal)) {
+      medal = 'NONE';
+    } else if (medal !== 'NONE') {
+      assignedTopMedals.add(medal);
+    }
+    return {
+      ...entry,
+      rank,
+      medal,
+      medalName: getMedalDisplayName(medal),
+    };
+  });
 }

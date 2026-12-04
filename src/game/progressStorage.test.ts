@@ -8,6 +8,7 @@ import {
   UNIFIED_BACKUP_KEY,
   UNIFIED_SAVE_KEY,
 } from './progressStorage.ts';
+import { buildEconomyLeaderboard } from './daily.ts';
 import {
   diamondBobAmplitudeForLevel,
   diamondBobSpeedForLevel,
@@ -16,6 +17,8 @@ import {
   diamondJackpotChanceForLevel,
   diamondVerticalOffsetForLevel,
   distanceMetersFromScroll,
+  getMedalDisplayName,
+  getMedalForLeaderboardRank,
   levelFromTotalPillars,
   pillarsPerDiamondForLevel,
   unlockBirdWithDiamonds,
@@ -250,4 +253,80 @@ test('Startup audio respects sfxEnabled and muted flags cleanly', async () => {
     soundEngine.muted = prevMuted;
     soundEngine.sfxEnabled = prevSfx;
   }
+});
+
+test('Rank-based medal assignment maps #1..#6+ strictly, updates dynamically, and prevents duplicates', () => {
+  assert.equal(getMedalForLeaderboardRank(1), 'PLATINUM');
+  assert.equal(getMedalForLeaderboardRank(2), 'DIAMOND');
+  assert.equal(getMedalForLeaderboardRank(3), 'GOLD');
+  assert.equal(getMedalForLeaderboardRank(4), 'SILVER');
+  assert.equal(getMedalForLeaderboardRank(5), 'BRONZE');
+  assert.equal(getMedalForLeaderboardRank(6), 'NONE');
+  assert.equal(getMedalForLeaderboardRank(10), 'NONE');
+  assert.equal(getMedalDisplayName('PLATINUM'), 'Platinum');
+  assert.equal(getMedalDisplayName('DIAMOND'), 'Diamond');
+  assert.equal(getMedalDisplayName('GOLD'), 'Gold');
+  assert.equal(getMedalDisplayName('SILVER'), 'Silver');
+  assert.equal(getMedalDisplayName('BRONZE'), 'Bronze');
+  assert.equal(getMedalDisplayName('NONE'), 'No Medal');
+
+  // Even with huge diamonds (50,000), a Level 1 player in 6th+ gets No Medal
+  const lowLevelRichRows = buildEconomyLeaderboard({
+    level: 1,
+    heartsRemaining: 0,
+    diamonds: 50000,
+    achievementsCount: 0,
+    bestScore: 5,
+    totalPillars: 10,
+  });
+  const richLowPlayer = lowLevelRichRows.find((r) => r.isPlayer);
+  assert.ok(richLowPlayer);
+  assert.ok(richLowPlayer.rank >= 6);
+  assert.equal(richLowPlayer.medal, 'NONE');
+  assert.equal(richLowPlayer.medalName, 'No Medal');
+
+  // Verify ranks 1..5 have unique medals and 6+ have NONE
+  assert.deepEqual(
+    lowLevelRichRows.slice(0, 6).map((r) => [r.rank, r.medal]),
+    [
+      [1, 'PLATINUM'],
+      [2, 'DIAMOND'],
+      [3, 'GOLD'],
+      [4, 'SILVER'],
+      [5, 'BRONZE'],
+      [6, 'NONE'],
+    ]
+  );
+
+  // Move player to 3rd place -> Gold
+  const thirdPlaceRows = buildEconomyLeaderboard({
+    level: 4,
+    heartsRemaining: 0,
+    diamonds: 700,
+    achievementsCount: 5,
+    bestScore: 40,
+    totalPillars: 300,
+  });
+  const atThird = thirdPlaceRows.find((r) => r.isPlayer);
+  assert.equal(atThird?.rank, 3);
+  assert.equal(atThird?.medal, 'GOLD');
+  assert.equal(atThird?.medalName, 'Gold');
+
+  // Advance player from 3rd to 1st place -> medal automatically becomes Platinum
+  const firstPlaceRows = buildEconomyLeaderboard({
+    level: 8,
+    heartsRemaining: 0,
+    diamonds: 700,
+    achievementsCount: 5,
+    bestScore: 70,
+    totalPillars: 850,
+  });
+  const atFirst = firstPlaceRows.find((r) => r.isPlayer);
+  assert.equal(atFirst?.rank, 1);
+  assert.equal(atFirst?.medal, 'PLATINUM');
+  assert.equal(atFirst?.medalName, 'Platinum');
+  // Previous #1 rival demotes to 2nd place -> Diamond
+  assert.equal(firstPlaceRows[1]?.id, 'rival_sky_monarch');
+  assert.equal(firstPlaceRows[1]?.medal, 'DIAMOND');
+  assert.equal(firstPlaceRows[1]?.medalName, 'Diamond');
 });

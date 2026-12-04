@@ -80,7 +80,88 @@ export function getObstacleDamageHearts(kind: ObstacleKind): number {
   return kind === 'teslaCoil' || kind === 'skyDrone' ? 2 : 1;
 }
 
-export type MedalTier = 'NONE' | 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
+export type MedalTier =
+  | 'NONE'
+  | 'BRONZE'
+  | 'SILVER'
+  | 'GOLD'
+  | 'DIAMOND'
+  | 'PLATINUM';
+
+export interface MedalInfo {
+  tier: MedalTier;
+  name: string;
+  shortLabel: string;
+  rankRequirement: string;
+  description: string;
+}
+
+export const MEDAL_INFO: Record<MedalTier, MedalInfo> = {
+  PLATINUM: {
+    tier: 'PLATINUM',
+    name: 'Platinum',
+    shortLabel: 'PLATINUM',
+    rankRequirement: '1st Place',
+    description: 'Awarded automatically to the #1 leaderboard player',
+  },
+  DIAMOND: {
+    tier: 'DIAMOND',
+    name: 'Diamond',
+    shortLabel: 'DIAMOND',
+    rankRequirement: '2nd Place',
+    description: 'Awarded automatically to the #2 leaderboard player',
+  },
+  GOLD: {
+    tier: 'GOLD',
+    name: 'Gold',
+    shortLabel: 'GOLD',
+    rankRequirement: '3rd Place',
+    description: 'Awarded automatically to the #3 leaderboard player',
+  },
+  SILVER: {
+    tier: 'SILVER',
+    name: 'Silver',
+    shortLabel: 'SILVER',
+    rankRequirement: '4th Place',
+    description: 'Awarded automatically to the #4 leaderboard player',
+  },
+  BRONZE: {
+    tier: 'BRONZE',
+    name: 'Bronze',
+    shortLabel: 'BRONZE',
+    rankRequirement: '5th Place',
+    description: 'Awarded automatically to the #5 leaderboard player',
+  },
+  NONE: {
+    tier: 'NONE',
+    name: 'No Medal',
+    shortLabel: 'NO MEDAL',
+    rankRequirement: '6th Place onwards',
+    description: 'Reach Top 5 on the leaderboard to earn a medal',
+  },
+};
+
+export function getMedalForLeaderboardRank(rank: number): MedalTier {
+  if (!Number.isFinite(rank) || rank < 1) return 'NONE';
+  switch (Math.floor(rank)) {
+    case 1:
+      return 'PLATINUM';
+    case 2:
+      return 'DIAMOND';
+    case 3:
+      return 'GOLD';
+    case 4:
+      return 'SILVER';
+    case 5:
+      return 'BRONZE';
+    default:
+      return 'NONE';
+  }
+}
+
+export function getMedalDisplayName(tier: MedalTier): string {
+  return MEDAL_INFO[tier].name;
+}
 
 export interface ModeConfig {
   id: GameMode;
@@ -2523,7 +2604,9 @@ export function compareLeaderboardEntries(
     return b.achievementsCount - a.achievementsCount;
   }
   if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-  return b.totalPillars - a.totalPillars;
+  if (b.totalPillars !== a.totalPillars) return b.totalPillars - a.totalPillars;
+  if (a.isPlayer !== b.isPlayer) return a.isPlayer ? -1 : 1;
+  return a.id.localeCompare(b.id);
 }
 
 export type RankCategory =

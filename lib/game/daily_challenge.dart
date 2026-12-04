@@ -329,11 +329,15 @@ class DailyChallengeService {
 class RankedEconomyLeaderboardRow {
   const RankedEconomyLeaderboardRow({
     required this.rank,
+    required this.medal,
     required this.entry,
   });
 
   final int rank;
+  final MedalTier medal;
   final EconomyLeaderboardEntry entry;
+
+  String get medalName => medal.label;
 }
 
 class EconomyLeaderboardService {
@@ -425,9 +429,10 @@ class EconomyLeaderboardService {
     required int achievementsCount,
     required int bestScore,
     required int totalPillars,
+    List<EconomyLeaderboardEntry>? rivalsOverride,
   }) {
     final List<EconomyLeaderboardEntry> combined = <EconomyLeaderboardEntry>[
-      ..._rivals,
+      ...(rivalsOverride ?? _rivals),
       EconomyLeaderboardEntry(
         id: 'player_you',
         name: name,
@@ -441,9 +446,24 @@ class EconomyLeaderboardService {
       ),
     ];
     combined.sort(EconomyLeaderboardEntry.compare);
-    return <RankedEconomyLeaderboardRow>[
-      for (int i = 0; i < combined.length; i++)
-        RankedEconomyLeaderboardRow(rank: i + 1, entry: combined[i]),
-    ];
+    final Set<MedalTier> assignedTopMedals = <MedalTier>{};
+    final List<RankedEconomyLeaderboardRow> rows = <RankedEconomyLeaderboardRow>[];
+    for (int i = 0; i < combined.length; i++) {
+      final int rank = i + 1;
+      MedalTier medal = MedalTierConfig.fromLeaderboardRank(rank);
+      if (medal != MedalTier.none && assignedTopMedals.contains(medal)) {
+        medal = MedalTier.none;
+      } else if (medal != MedalTier.none) {
+        assignedTopMedals.add(medal);
+      }
+      rows.add(
+        RankedEconomyLeaderboardRow(
+          rank: rank,
+          medal: medal,
+          entry: combined[i],
+        ),
+      );
+    }
+    return rows;
   }
 }
