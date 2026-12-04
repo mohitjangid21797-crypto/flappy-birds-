@@ -510,6 +510,88 @@
           );
         } catch (e) {}
       };
+
+      window.flappyGetDiamonds = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_diamonds');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetDiamonds = function (diamonds) {
+        try {
+          window.localStorage.setItem(
+            'flappy_diamonds',
+            String(Math.max(0, Math.floor(diamonds)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetTotalPillars = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_total_pillars');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetTotalPillars = function (pillars) {
+        try {
+          window.localStorage.setItem(
+            'flappy_total_pillars',
+            String(Math.max(0, Math.floor(pillars)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetUnlockedMaps = function () {
+        try {
+          return window.localStorage.getItem('flappy_unlocked_maps') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetUnlockedMaps = function (json) {
+        try {
+          window.localStorage.setItem('flappy_unlocked_maps', String(json));
+        } catch (e) {}
+      };
+
+      window.flappyGetAchievements = function () {
+        try {
+          return window.localStorage.getItem('flappy_achievements') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetAchievements = function (json) {
+        try {
+          window.localStorage.setItem('flappy_achievements', String(json));
+        } catch (e) {}
+      };
+
+      window.flappyGetLastHeartsRemaining = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_last_hearts_remaining');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 1;
+        } catch (e) {
+          return 1;
+        }
+      };
+
+      window.flappySetLastHeartsRemaining = function (hearts) {
+        try {
+          window.localStorage.setItem(
+            'flappy_last_hearts_remaining',
+            String(Math.max(0, Math.floor(hearts)))
+          );
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

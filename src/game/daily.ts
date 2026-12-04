@@ -1,4 +1,8 @@
-import { BirdSkin } from './types';
+import {
+  BirdSkin,
+  EconomyLeaderboardEntry,
+  compareLeaderboardEntries,
+} from './types';
 
 export interface DailyRunEntry {
   id: string;
@@ -251,6 +255,113 @@ export function buildDailyLeaderboard(
 
   return combined.map((row, idx) => ({
     ...row,
+    rank: idx + 1,
+  }));
+}
+
+export interface RankedEconomyLeaderboardRow extends EconomyLeaderboardEntry {
+  rank: number;
+}
+
+const ECONOMY_RIVALS: Omit<EconomyLeaderboardEntry, 'isPlayer'>[] = [
+  {
+    id: 'rival_sky_monarch',
+    name: 'Aether Monarch',
+    level: 7,
+    heartsRemaining: 1,
+    diamonds: 1680,
+    achievementsCount: 8,
+    bestScore: 68,
+    totalPillars: 740,
+  },
+  {
+    id: 'rival_aurora_wing',
+    name: 'Aurora Wing',
+    level: 5,
+    heartsRemaining: 0,
+    diamonds: 920,
+    achievementsCount: 7,
+    bestScore: 52,
+    totalPillars: 410,
+  },
+  {
+    id: 'rival_gale_striker',
+    name: 'Gale Striker',
+    level: 4,
+    heartsRemaining: 1,
+    diamonds: 610,
+    achievementsCount: 5,
+    bestScore: 39,
+    totalPillars: 290,
+  },
+  {
+    id: 'rival_canyon_glider',
+    name: 'Canyon Glider',
+    level: 4,
+    heartsRemaining: 2,
+    diamonds: 610,
+    achievementsCount: 4,
+    bestScore: 34,
+    totalPillars: 260,
+  },
+  {
+    id: 'rival_cloud_drifter',
+    name: 'Cloud Drifter',
+    level: 3,
+    heartsRemaining: 1,
+    diamonds: 340,
+    achievementsCount: 4,
+    bestScore: 28,
+    totalPillars: 185,
+  },
+  {
+    id: 'rival_sky_hopper',
+    name: 'Sky Hopper',
+    level: 2,
+    heartsRemaining: 0,
+    diamonds: 145,
+    achievementsCount: 2,
+    bestScore: 19,
+    totalPillars: 82,
+  },
+  {
+    id: 'rival_rookie_wing',
+    name: 'Rookie Wing',
+    level: 1,
+    heartsRemaining: 1,
+    diamonds: 45,
+    achievementsCount: 1,
+    bestScore: 9,
+    totalPillars: 24,
+  },
+];
+
+export function buildEconomyLeaderboard(player: {
+  name?: string;
+  level: number;
+  heartsRemaining: number;
+  diamonds: number;
+  achievementsCount: number;
+  bestScore: number;
+  totalPillars: number;
+}): RankedEconomyLeaderboardRow[] {
+  const entries: EconomyLeaderboardEntry[] = [
+    ...ECONOMY_RIVALS.map((r) => ({ ...r, isPlayer: false })),
+    {
+      id: 'player_you',
+      name: player.name ?? 'You',
+      level: Math.max(1, player.level),
+      heartsRemaining: Math.max(0, player.heartsRemaining),
+      diamonds: Math.max(0, player.diamonds),
+      achievementsCount: Math.max(0, player.achievementsCount),
+      bestScore: Math.max(0, player.bestScore),
+      totalPillars: Math.max(0, player.totalPillars),
+      isPlayer: true,
+    },
+  ];
+  entries.sort(compareLeaderboardEntries);
+  return entries.map((entry, idx) => ({
+    ...entry,
     rank: idx + 1,
   }));
 }

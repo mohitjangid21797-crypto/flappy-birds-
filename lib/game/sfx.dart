@@ -225,4 +225,24 @@ class SoundController {
   int loadGoldenHearts() => readWebGoldenHearts() ?? 0;
 
   void saveGoldenHearts(int hearts) => writeWebGoldenHearts(hearts);
+
+  int loadDiamonds() => readWebDiamonds() ?? 0;
+
+  void saveDiamonds(int diamonds) => writeWebDiamonds(diamonds);
+
+  int loadTotalPillars() => readWebTotalPillars() ?? 0;
+
+  void saveTotalPillars(int pillars) => writeWebTotalPillars(pillars);
+
+  String? loadUnlockedMapsJson() => readWebUnlockedMaps();
+
+  void saveUnlockedMapsJson(String json) => writeWebUnlockedMaps(json);
+
+  String? loadAchievementsJson() => readWebAchievements();
+
+  void saveAchievementsJson(String json) => writeWebAchievements(json);
+
+  int loadLastHeartsRemaining() => readWebLastHeartsRemaining() ?? 1;
+
+  void saveLastHeartsRemaining(int hearts) => writeWebLastHeartsRemaining(hearts);
 }

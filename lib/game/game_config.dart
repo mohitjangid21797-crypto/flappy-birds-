@@ -534,6 +534,43 @@ enum BirdHeadgear {
   prismTiara,
 }
 
+enum BirdRarity {
+  common,
+  rare,
+  epic,
+  legendary,
+}
+
+extension BirdRarityConfig on BirdRarity {
+  String get label => switch (this) {
+        BirdRarity.common => 'Common',
+        BirdRarity.rare => 'Rare',
+        BirdRarity.epic => 'Epic',
+        BirdRarity.legendary => 'Legendary',
+      };
+
+  Color get color => switch (this) {
+        BirdRarity.common => const Color(0xFF475569),
+        BirdRarity.rare => const Color(0xFF0369A1),
+        BirdRarity.epic => const Color(0xFF7E22CE),
+        BirdRarity.legendary => const Color(0xFFB45309),
+      };
+
+  Color get bgColor => switch (this) {
+        BirdRarity.common => const Color(0xFFF1F5F9),
+        BirdRarity.rare => const Color(0xFFE0F2FE),
+        BirdRarity.epic => const Color(0xFFF3E8FF),
+        BirdRarity.legendary => const Color(0xFFFEF3C7),
+      };
+
+  Color get borderColor => switch (this) {
+        BirdRarity.common => const Color(0xFF94A3B8),
+        BirdRarity.rare => const Color(0xFF38BDF8),
+        BirdRarity.epic => const Color(0xFFC084FC),
+        BirdRarity.legendary => const Color(0xFFF59E0B),
+      };
+}
+
 enum BirdSkin {
   skyCap,
   solarAce,
@@ -574,6 +611,19 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.cosmicVoid => 'Apex Starlight Champion',
       };
 
+  BirdRarity get rarity => switch (this) {
+        BirdSkin.skyCap => BirdRarity.common,
+        BirdSkin.solarAce => BirdRarity.common,
+        BirdSkin.emeraldJet => BirdRarity.common,
+        BirdSkin.auroraOwl => BirdRarity.rare,
+        BirdSkin.emberPhoenix => BirdRarity.rare,
+        BirdSkin.frostGlider => BirdRarity.rare,
+        BirdSkin.duneSwift => BirdRarity.epic,
+        BirdSkin.coralDiver => BirdRarity.epic,
+        BirdSkin.neonCyber => BirdRarity.legendary,
+        BirdSkin.cosmicVoid => BirdRarity.legendary,
+      };
+
   String get capabilitySummary => switch (this) {
         BirdSkin.skyCap =>
           'Steady lift & crisp control across calm valley winds',
@@ -601,30 +651,17 @@ extension BirdSkinConfig on BirdSkin {
 
   String get homeBiomeName => GameMap.biomeNames[homeBiomeIndex];
 
-  int get unlockHearts => switch (this) {
+  int get diamondPrice => switch (this) {
         BirdSkin.skyCap => 0,
-        BirdSkin.solarAce => 0,
-        BirdSkin.emeraldJet => 0,
-        BirdSkin.auroraOwl => 150,
-        BirdSkin.emberPhoenix => 300,
-        BirdSkin.frostGlider => 500,
-        BirdSkin.duneSwift => 750,
-        BirdSkin.coralDiver => 1050,
-        BirdSkin.neonCyber => 1400,
-        BirdSkin.cosmicVoid => 1800,
-      };
-
-  int get shopPrice => switch (this) {
-        BirdSkin.skyCap => 0,
-        BirdSkin.solarAce => 0,
-        BirdSkin.emeraldJet => 0,
-        BirdSkin.auroraOwl => 40,
-        BirdSkin.emberPhoenix => 70,
-        BirdSkin.frostGlider => 110,
-        BirdSkin.duneSwift => 160,
-        BirdSkin.coralDiver => 220,
-        BirdSkin.neonCyber => 300,
-        BirdSkin.cosmicVoid => 400,
+        BirdSkin.solarAce => 40,
+        BirdSkin.emeraldJet => 75,
+        BirdSkin.auroraOwl => 140,
+        BirdSkin.emberPhoenix => 220,
+        BirdSkin.frostGlider => 310,
+        BirdSkin.duneSwift => 460,
+        BirdSkin.coralDiver => 620,
+        BirdSkin.neonCyber => 980,
+        BirdSkin.cosmicVoid => 1350,
       };
 
   double get gravityScale => switch (this) {
@@ -898,11 +935,18 @@ extension PremiumBirdSkinConfig on PremiumBirdSkin {
           ],
       };
 
-  int get shopPrice => switch (this) {
-        PremiumBirdSkin.royalSovereign => 25,
-        PremiumBirdSkin.shadowPhantom => 45,
-        PremiumBirdSkin.heartSeraph => 75,
-        PremiumBirdSkin.prismaticApex => 110,
+  BirdRarity get rarity => switch (this) {
+        PremiumBirdSkin.royalSovereign => BirdRarity.epic,
+        PremiumBirdSkin.shadowPhantom => BirdRarity.epic,
+        PremiumBirdSkin.heartSeraph => BirdRarity.legendary,
+        PremiumBirdSkin.prismaticApex => BirdRarity.legendary,
+      };
+
+  int get diamondPrice => switch (this) {
+        PremiumBirdSkin.royalSovereign => 750,
+        PremiumBirdSkin.shadowPhantom => 880,
+        PremiumBirdSkin.heartSeraph => 1550,
+        PremiumBirdSkin.prismaticApex => 2100,
       };
 
   double get gravityScale => switch (this) {
@@ -1371,6 +1415,64 @@ class _BiomeBlueprint {
   final List<String> stageFlavor;
 }
 
+enum MapTier {
+  bronze,
+  silver,
+  gold,
+  diamond,
+  platinum,
+}
+
+extension MapTierConfig on MapTier {
+  String get label => switch (this) {
+        MapTier.bronze => 'Bronze Map',
+        MapTier.silver => 'Silver Map',
+        MapTier.gold => 'Gold Map',
+        MapTier.diamond => 'Diamond Map',
+        MapTier.platinum => 'Platinum Map',
+      };
+
+  String get shortLabel => switch (this) {
+        MapTier.bronze => 'Bronze',
+        MapTier.silver => 'Silver',
+        MapTier.gold => 'Gold',
+        MapTier.diamond => 'Diamond',
+        MapTier.platinum => 'Platinum',
+      };
+
+  String get stageRange => switch (this) {
+        MapTier.bronze => '1 – 20',
+        MapTier.silver => '21 – 40',
+        MapTier.gold => '41 – 60',
+        MapTier.diamond => '61 – 80',
+        MapTier.platinum => '81 – 100',
+      };
+
+  Color get color => switch (this) {
+        MapTier.bronze => const Color(0xFFB45309),
+        MapTier.silver => const Color(0xFF475569),
+        MapTier.gold => const Color(0xFFD97706),
+        MapTier.diamond => const Color(0xFF0284C7),
+        MapTier.platinum => const Color(0xFF0F766E),
+      };
+
+  Color get bgColor => switch (this) {
+        MapTier.bronze => const Color(0xFFFEF3C7),
+        MapTier.silver => const Color(0xFFF1F5F9),
+        MapTier.gold => const Color(0xFFFEF9C3),
+        MapTier.diamond => const Color(0xFFE0F2FE),
+        MapTier.platinum => const Color(0xFFCCFBF1),
+      };
+
+  Color get borderColor => switch (this) {
+        MapTier.bronze => const Color(0xFFD97706),
+        MapTier.silver => const Color(0xFF94A3B8),
+        MapTier.gold => const Color(0xFFF59E0B),
+        MapTier.diamond => const Color(0xFF38BDF8),
+        MapTier.platinum => const Color(0xFF14B8A6),
+      };
+}
+
 class GameMap {
   const GameMap._({
     required this.id,
@@ -1378,10 +1480,11 @@ class GameMap {
     required this.stageNumber,
     required this.biomeIndex,
     required this.biomeName,
+    required this.mapTier,
     required this.label,
     required this.description,
     required this.traitLabel,
-    required this.requiredHearts,
+    required this.diamondPrice,
     required this.recommendedBird,
     required this.gravityScale,
     required this.speedScale,
@@ -1422,10 +1525,11 @@ class GameMap {
   final int stageNumber;
   final int biomeIndex;
   final String biomeName;
+  final MapTier mapTier;
   final String label;
   final String description;
   final String traitLabel;
-  final int requiredHearts;
+  final int diamondPrice;
   final BirdSkin recommendedBird;
   final double gravityScale;
   final double speedScale;
@@ -1490,10 +1594,21 @@ class GameMap {
     return null;
   }
 
-  static int requiredHeartsForIndex(int idx) {
+  static MapTier mapTierForIndex(int idx) {
+    if (idx < 20) return MapTier.bronze;
+    if (idx < 40) return MapTier.silver;
+    if (idx < 60) return MapTier.gold;
+    if (idx < 80) return MapTier.diamond;
+    return MapTier.platinum;
+  }
+
+  static int diamondPriceForIndex(int idx) {
     if (idx <= 0) return 0;
-    if (idx == 1) return 100;
-    return 100 + (idx - 1) * 25 + (((idx - 1) * (idx - 2)) ~/ 2);
+    if (idx < 20) return 25 + (idx - 1) * 10;
+    if (idx < 40) return 300 + (idx - 20) * 25;
+    if (idx < 60) return 950 + (idx - 40) * 55;
+    if (idx < 80) return 2400 + (idx - 60) * 110;
+    return 5200 + (idx - 80) * 200;
   }
 
   static Color _shiftHslColor(
@@ -2283,10 +2398,11 @@ class GameMap {
             stageNumber: stageNumber,
             biomeIndex: b,
             biomeName: bp.name,
+            mapTier: mapTierForIndex(idx),
             label: bp.stageNames[s],
             description: bp.stageFlavor[s],
             traitLabel: '${terrainStyle.label} · ${atmosphereKind.label}',
-            requiredHearts: requiredHeartsForIndex(idx),
+            diamondPrice: diamondPriceForIndex(idx),
             recommendedBird: bp.recommendedBird,
             gravityScale: gravityScale,
             speedScale: speedScale,

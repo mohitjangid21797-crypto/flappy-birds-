@@ -53,3 +53,23 @@ void writeWebBirdUpgrades(String json) {}
 int? readWebGoldenHearts() => null;
 
 void writeWebGoldenHearts(int hearts) {}
+
+int? readWebDiamonds() => null;
+
+void writeWebDiamonds(int diamonds) {}
+
+int? readWebTotalPillars() => null;
+
+void writeWebTotalPillars(int pillars) {}
+
+String? readWebUnlockedMaps() => null;
+
+void writeWebUnlockedMaps(String json) {}
+
+String? readWebAchievements() => null;
+
+void writeWebAchievements(String json) {}
+
+int? readWebLastHeartsRemaining() => null;
+
+void writeWebLastHeartsRemaining(int hearts) {}

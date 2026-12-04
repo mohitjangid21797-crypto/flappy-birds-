@@ -13,6 +13,7 @@ import {
 } from './components/RankBadgeModal';
 import {
   buildDailyLeaderboard,
+  buildEconomyLeaderboard,
   createSeededRng,
   DailyChallengeStorage,
   getCountdownToReset,
@@ -22,38 +23,48 @@ import {
   recordDailyRun,
 } from './game/daily';
 import {
+  loadAchievements,
   loadBestScore,
   loadBirdUpgrades,
+  loadDiamonds,
   loadDifficulty,
   loadGoldenHearts,
+  loadLastHeartsRemaining,
   loadPurchasedBirds,
   loadSelectedBird,
   loadSelectedMap,
   loadSelectedPremiumBird,
-  loadSpentHearts,
   loadTotalHearts,
+  loadTotalPillars,
+  loadUnlockedMaps,
+  saveAchievements,
   saveBestScore,
   saveBirdUpgrades,
+  saveDiamonds,
   saveDifficulty,
   saveGoldenHearts,
+  saveLastHeartsRemaining,
   savePurchasedBirds,
   saveSelectedBird,
   saveSelectedMap,
   saveSelectedPremiumBird,
-  saveSpentHearts,
   saveTotalHearts,
+  saveTotalPillars,
+  saveUnlockedMaps,
   soundEngine,
 } from './game/sfx';
 import { drawCool3DBird, renderFlappyScene } from './game/renderer3d';
 import {
+  ACHIEVEMENTS,
+  AchievementDef,
   applyDifficultyToGameModes,
   BIRD_SKIN_ORDER,
   BIRD_SKINS,
   BirdSkin,
-  birdUnlockedBetween,
   DIFFICULTIES,
   DIFFICULTY_ORDER,
   DifficultyLevel,
+  evaluateNewAchievements,
   FlapParticle,
   FloatingFeedback,
   GAME_MAP_ORDER,
@@ -61,7 +72,6 @@ import {
   GameMap,
   GameMode,
   GamePhase,
-  getAvailableHearts,
   getBirdUpgradeLevel,
   getMapConfig,
   getMedalFromScore,
@@ -74,22 +84,23 @@ import {
   heartBobSpeedForLevel,
   heartCollectRadiusForLevel,
   HeartPickup,
-  heartsIntoCurrentLevel,
-  heartsSpanForCurrentLevel,
   heartVerticalOffsetForLevel,
   isBirdUnlocked,
   isGoldenHeartSpawnIndex,
   isHomeTurfMatch,
   isMapUnlocked,
   isPremiumSkinUnlocked,
-  levelFromTotalHearts,
+  levelFromTotalPillars,
   MAX_BIRD_UPGRADE_LEVEL,
-  mapUnlockedBetween,
-  nextLockedMap,
+  nextAffordableOrLockedMap,
   ObstacleKind,
   PHYSICS,
+  pillarsIntoCurrentLevel,
   pillarsPerHeartForLevel,
+  pillarsRemainingToNextLevel,
+  pillarsSpanForCurrentLevel,
   PipePair,
+  PREMIUM_BIRD_SKIN_ORDER,
   PREMIUM_BIRD_SKINS,
   PremiumBirdSkin,
   RANK_CATEGORIES,
@@ -98,6 +109,9 @@ import {
   rankTitleForLevel,
   resolveActiveBirdCapabilities,
   SkyCloud,
+  unlockBirdWithDiamonds,
+  unlockMapWithDiamonds,
+  upgradeBirdWithDiamonds,
 } from './game/types';
 
 function BirdThumbnail({
@@ -143,28 +157,50 @@ function BirdThumbnail({
   );
 }
 
-function getInitialSelectedMap(totalHearts: number): GameMap {
+function getInitialUnlockedMaps(): string[] {
+  const base = loadUnlockedMaps();
+  const saved = loadSelectedMap();
+  if (saved && GAME_MAP_ORDER.includes(saved) && !base.includes(saved)) {
+    const merged = [...base, saved];
+    saveUnlockedMaps(merged);
+    return merged;
+  }
+  return base;
+}
+
+function getInitialSelectedMap(unlockedMaps: readonly string[]): GameMap {
   const saved = loadSelectedMap();
   if (saved && GAME_MAP_ORDER.includes(saved)) {
-    if (isMapUnlocked(saved, totalHearts)) return saved;
+    if (isMapUnlocked(saved, unlockedMaps)) return saved;
   }
   return 'skyPastel';
 }
 
-function getInitialSelectedBird(
-  totalHearts: number,
-  purchasedBirds: string[]
-): BirdSkin {
+function getInitialPurchasedBirds(): string[] {
+  const base = loadPurchasedBirds();
+  const merged = new Set<string>(['skyCap', ...base]);
+  const saved = loadSelectedBird();
+  if (saved && saved in BIRD_SKINS && !merged.has(saved)) {
+    merged.add(saved);
+  }
+  const list = Array.from(merged);
+  if (list.length !== base.length) {
+    savePurchasedBirds(list);
+  }
+  return list;
+}
+
+function getInitialSelectedBird(purchasedBirds: readonly string[]): BirdSkin {
   const saved = loadSelectedBird();
   if (saved && saved in BIRD_SKINS) {
     const bird = saved as BirdSkin;
-    if (isBirdUnlocked(bird, totalHearts, purchasedBirds)) return bird;
+    if (isBirdUnlocked(bird, purchasedBirds)) return bird;
   }
   return 'skyCap';
 }
 
 function getInitialSelectedPremiumSkin(
-  purchasedBirds: string[]
+  purchasedBirds: readonly string[]
 ): PremiumBirdSkin | null {
   const saved = loadSelectedPremiumBird();
   if (saved && saved in PREMIUM_BIRD_SKINS) {
@@ -194,27 +230,31 @@ interface UiSnapshot {
   score: number;
   bestScore: number;
   heartsRemaining: number;
+  lastHeartsRemaining: number;
   heartsCollected: number;
   pillarsSinceLastHeart: number;
   totalHearts: number;
   goldenHearts: number;
   goldenHeartsEarnedRun: number;
-  spentHearts: number;
+  diamonds: number;
+  diamondsEarnedRun: number;
+  totalPillars: number;
+  pillarsClearedRun: number;
+  unlockedMaps: string[];
   purchasedBirds: string[];
   birdUpgrades: Record<string, number>;
+  unlockedAchievements: string[];
+  runUnlockedAchievements: AchievementDef[];
   playerLevel: number;
   levelBannerTimer: number;
   bannerLevel: number;
-  bannerUnlockedMap: GameMap | null;
-  bannerUnlockedBird: BirdSkin | null;
+  bannerAchievementText: string | null;
   rankBannerTimer: number;
   bannerRank: RankBadge | null;
   bannerPrevRank: RankBadge | null;
   rankShowcaseKey: number;
   maxHeartsBannerTimer: number;
   bannerMilestoneScore: number;
-  runUnlockedMap: GameMap | null;
-  runUnlockedBird: BirdSkin | null;
   runUnlockedRank: RankBadge | null;
   isNewBest: boolean;
   isNewDailyBest: boolean;
@@ -233,6 +273,8 @@ export function App() {
   const [showMapsScreen, setShowMapsScreen] = useState(false);
   const [showBirdsScreen, setShowBirdsScreen] = useState(false);
   const [showRankLadder, setShowRankLadder] = useState(false);
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [leaderboardTab, setLeaderboardTab] = useState<'ranking' | 'achievements'>('ranking');
   const [dailyCountdown, setDailyCountdown] = useState(() =>
     getCountdownToReset()
   );
@@ -240,17 +282,18 @@ export function App() {
 
   const initialTotalHearts = useRef<number>(loadTotalHearts());
   const initialGoldenHearts = useRef<number>(loadGoldenHearts());
-  const initialSpentHearts = useRef<number>(loadSpentHearts());
-  const initialPurchasedBirds = useRef<string[]>(loadPurchasedBirds());
+  const initialDiamonds = useRef<number>(loadDiamonds());
+  const initialTotalPillars = useRef<number>(loadTotalPillars());
+  const initialLastHeartsRemaining = useRef<number>(loadLastHeartsRemaining());
+  const initialUnlockedMaps = useRef<string[]>(getInitialUnlockedMaps());
+  const initialPurchasedBirds = useRef<string[]>(getInitialPurchasedBirds());
   const initialBirdUpgrades = useRef<Record<string, number>>(loadBirdUpgrades());
+  const initialUnlockedAchievements = useRef<string[]>(loadAchievements());
   const initialMap = useRef<GameMap>(
-    getInitialSelectedMap(initialTotalHearts.current)
+    getInitialSelectedMap(initialUnlockedMaps.current)
   );
   const initialBird = useRef<BirdSkin>(
-    getInitialSelectedBird(
-      initialTotalHearts.current,
-      initialPurchasedBirds.current
-    )
+    getInitialSelectedBird(initialPurchasedBirds.current)
   );
   const initialPremiumSkin = useRef<PremiumBirdSkin | null>(
     getInitialSelectedPremiumSkin(initialPurchasedBirds.current)
@@ -292,27 +335,31 @@ export function App() {
         initialBirdUpgrades.current
       )
     ).startingHearts,
+    lastHeartsRemaining: initialLastHeartsRemaining.current,
     heartsCollected: 0,
     pillarsSinceLastHeart: 0,
     totalHearts: initialTotalHearts.current,
     goldenHearts: initialGoldenHearts.current,
     goldenHeartsEarnedRun: 0,
-    spentHearts: initialSpentHearts.current,
+    diamonds: initialDiamonds.current,
+    diamondsEarnedRun: 0,
+    totalPillars: initialTotalPillars.current,
+    pillarsClearedRun: 0,
+    unlockedMaps: initialUnlockedMaps.current,
     purchasedBirds: initialPurchasedBirds.current,
     birdUpgrades: initialBirdUpgrades.current,
-    playerLevel: levelFromTotalHearts(initialTotalHearts.current),
+    unlockedAchievements: initialUnlockedAchievements.current,
+    runUnlockedAchievements: [],
+    playerLevel: levelFromTotalPillars(initialTotalPillars.current),
     levelBannerTimer: 0,
     bannerLevel: 1,
-    bannerUnlockedMap: null,
-    bannerUnlockedBird: null,
+    bannerAchievementText: null,
     rankBannerTimer: 0,
     bannerRank: null,
     bannerPrevRank: null,
     rankShowcaseKey: 0,
     maxHeartsBannerTimer: 0,
     bannerMilestoneScore: 0,
-    runUnlockedMap: null,
-    runUnlockedBird: null,
     runUnlockedRank: null,
     isNewBest: false,
     isNewDailyBest: false,
@@ -343,27 +390,31 @@ export function App() {
     score: 0,
     bestScore: loadBestScore(),
     heartsRemaining: 1,
+    lastHeartsRemaining: initialLastHeartsRemaining.current,
     heartsCollected: 0,
     pillarsSinceLastHeart: 0,
     heartSpawnsCount: 0,
     totalHearts: initialTotalHearts.current,
     goldenHearts: initialGoldenHearts.current,
     goldenHeartsEarnedRun: 0,
-    spentHearts: initialSpentHearts.current,
+    diamonds: initialDiamonds.current,
+    diamondsEarnedRun: 0,
+    totalPillars: initialTotalPillars.current,
+    pillarsClearedRun: 0,
+    unlockedMaps: initialUnlockedMaps.current,
     purchasedBirds: initialPurchasedBirds.current,
     birdUpgrades: initialBirdUpgrades.current,
+    unlockedAchievements: initialUnlockedAchievements.current,
+    runUnlockedAchievements: [] as AchievementDef[],
     levelBannerTimer: 0,
     bannerLevel: 1,
-    bannerUnlockedMap: null as GameMap | null,
-    bannerUnlockedBird: null as BirdSkin | null,
+    bannerAchievementText: null as string | null,
     rankBannerTimer: 0,
     bannerRank: null as RankBadge | null,
     bannerPrevRank: null as RankBadge | null,
     rankShowcaseKey: 0,
     maxHeartsBannerTimer: 0,
     bannerMilestoneScore: 0,
-    runUnlockedMap: null as GameMap | null,
-    runUnlockedBird: null as BirdSkin | null,
     runUnlockedRank: null as RankBadge | null,
     pipesSpawnedCount: 0,
     isNewBest: false,
@@ -432,27 +483,31 @@ export function App() {
       score: s.score,
       bestScore: s.bestScore,
       heartsRemaining: s.heartsRemaining,
+      lastHeartsRemaining: s.lastHeartsRemaining,
       heartsCollected: s.heartsCollected,
       pillarsSinceLastHeart: s.pillarsSinceLastHeart,
       totalHearts: s.totalHearts,
       goldenHearts: s.goldenHearts,
       goldenHeartsEarnedRun: s.goldenHeartsEarnedRun,
-      spentHearts: s.spentHearts,
+      diamonds: s.diamonds,
+      diamondsEarnedRun: s.diamondsEarnedRun,
+      totalPillars: s.totalPillars,
+      pillarsClearedRun: s.pillarsClearedRun,
+      unlockedMaps: s.unlockedMaps,
       purchasedBirds: s.purchasedBirds,
       birdUpgrades: s.birdUpgrades,
-      playerLevel: levelFromTotalHearts(s.totalHearts),
+      unlockedAchievements: s.unlockedAchievements,
+      runUnlockedAchievements: s.runUnlockedAchievements,
+      playerLevel: levelFromTotalPillars(s.totalPillars),
       levelBannerTimer: s.levelBannerTimer,
       bannerLevel: s.bannerLevel,
-      bannerUnlockedMap: s.bannerUnlockedMap,
-      bannerUnlockedBird: s.bannerUnlockedBird,
+      bannerAchievementText: s.bannerAchievementText,
       rankBannerTimer: s.rankBannerTimer,
       bannerRank: s.bannerRank,
       bannerPrevRank: s.bannerPrevRank,
       rankShowcaseKey: s.rankShowcaseKey,
       maxHeartsBannerTimer: s.maxHeartsBannerTimer,
       bannerMilestoneScore: s.bannerMilestoneScore,
-      runUnlockedMap: s.runUnlockedMap,
-      runUnlockedBird: s.runUnlockedBird,
       runUnlockedRank: s.runUnlockedRank,
       isNewBest: s.isNewBest,
       isNewDailyBest: s.isNewDailyBest,
@@ -581,7 +636,7 @@ export function App() {
       charge += 1;
     }
     s.pillarsSinceLastHeart += charge;
-    const playerLevel = levelFromTotalHearts(s.totalHearts);
+    const playerLevel = levelFromTotalPillars(s.totalPillars);
     const pillarsNeeded = pillarsPerHeartForLevel(playerLevel);
     const spawnCenterY = Math.max(
       58,
@@ -648,6 +703,9 @@ export function App() {
     s.score = 0;
     s.heartsCollected = 0;
     s.goldenHeartsEarnedRun = 0;
+    s.diamondsEarnedRun = 0;
+    s.pillarsClearedRun = 0;
+    s.runUnlockedAchievements = [];
     s.heartSpawnsCount = 0;
     s.heartsRemaining = cfg.heartsEnabled ? birdCfg.startingHearts : 0;
     s.pillarsSinceLastHeart = 0;
@@ -658,11 +716,8 @@ export function App() {
     s.scorePop = 0;
     s.isNewBest = false;
     s.isNewDailyBest = false;
-    s.runUnlockedMap = null;
-    s.runUnlockedBird = null;
     s.runUnlockedRank = null;
-    s.bannerUnlockedMap = null;
-    s.bannerUnlockedBird = null;
+    s.bannerAchievementText = null;
     s.bannerRank = null;
     s.bannerPrevRank = null;
     s.levelBannerTimer = 0;
@@ -686,12 +741,19 @@ export function App() {
     setShowMapsScreen(false);
     setShowBirdsScreen(false);
     setShowRankLadder(false);
+    setShowLeaderboardModal(false);
     syncUi();
   }, [getActiveBirdCfg, syncUi]);
 
   const flap = useCallback(() => {
     const s = stateRef.current;
-    if (showDailyBoard || showMapsScreen || showBirdsScreen || showRankLadder) {
+    if (
+      showDailyBoard ||
+      showMapsScreen ||
+      showBirdsScreen ||
+      showRankLadder ||
+      showLeaderboardModal
+    ) {
       return;
     }
     if (s.phase === 'paused' || s.phase === 'dying') return;
@@ -722,6 +784,9 @@ export function App() {
       s.score = 0;
       s.heartsCollected = 0;
       s.goldenHeartsEarnedRun = 0;
+      s.diamondsEarnedRun = 0;
+      s.pillarsClearedRun = 0;
+      s.runUnlockedAchievements = [];
       s.heartSpawnsCount = 0;
       s.heartsRemaining = cfg.heartsEnabled ? birdCfg.startingHearts : 0;
       s.pillarsSinceLastHeart = 0;
@@ -729,11 +794,8 @@ export function App() {
       s.invulnTimer = 0;
       s.isNewBest = false;
       s.isNewDailyBest = false;
-      s.runUnlockedMap = null;
-      s.runUnlockedBird = null;
       s.runUnlockedRank = null;
-      s.bannerUnlockedMap = null;
-      s.bannerUnlockedBird = null;
+      s.bannerAchievementText = null;
       s.bannerRank = null;
       s.bannerPrevRank = null;
       s.levelBannerTimer = 0;
@@ -808,6 +870,7 @@ export function App() {
     getActiveBirdCfg,
     showBirdsScreen,
     showDailyBoard,
+    showLeaderboardModal,
     showMapsScreen,
     showRankLadder,
     spawnPipe,
@@ -919,10 +982,73 @@ export function App() {
       return dx * dx + dy * dy < r * r;
     };
 
+    const checkAndAwardAchievements = (includeRunRewards = true): number => {
+      const s = stateRef.current;
+      const unlockedBirdsCount =
+        BIRD_SKIN_ORDER.filter((b) => isBirdUnlocked(b, s.purchasedBirds)).length +
+        PREMIUM_BIRD_SKIN_ORDER.filter((p) =>
+          isPremiumSkinUnlocked(p, s.purchasedBirds)
+        ).length;
+      const unlockedMapsCount = GAME_MAP_ORDER.filter((m) =>
+        isMapUnlocked(m, s.unlockedMaps)
+      ).length;
+      const { newlyUnlocked, bonusDiamonds } = evaluateNewAchievements(
+        {
+          totalPillars: s.totalPillars,
+          bestScore: s.bestScore,
+          goldenHearts: s.goldenHearts,
+          unlockedBirdsCount,
+          unlockedMapsCount,
+        },
+        s.unlockedAchievements
+      );
+      if (newlyUnlocked.length > 0) {
+        s.unlockedAchievements = [
+          ...s.unlockedAchievements,
+          ...newlyUnlocked.map((a) => a.id),
+        ];
+        saveAchievements(s.unlockedAchievements);
+        if (includeRunRewards) {
+          s.runUnlockedAchievements = [
+            ...s.runUnlockedAchievements,
+            ...newlyUnlocked,
+          ];
+        }
+        if (bonusDiamonds > 0) {
+          s.diamonds += bonusDiamonds;
+          if (includeRunRewards) {
+            s.diamondsEarnedRun += bonusDiamonds;
+          }
+          saveDiamonds(s.diamonds);
+        }
+        s.bannerAchievementText = `${newlyUnlocked[0].title} (+${bonusDiamonds} ◆)`;
+        if (s.levelBannerTimer <= 0) {
+          s.bannerLevel = levelFromTotalPillars(s.totalPillars);
+          s.levelBannerTimer = 3.0;
+        }
+        const birdX = getBirdX(s.width);
+        if (s.phase === 'playing') {
+          s.feedbacks.push({
+            x: birdX,
+            y: s.birdY - 56,
+            text: `★ ${newlyUnlocked[0].title} +${bonusDiamonds} ◆`,
+            color: '#0284C7',
+            life: 1.5,
+            maxLife: 1.5,
+          });
+        }
+        soundEngine.play('milestone');
+      }
+      return bonusDiamonds;
+    };
+
     const finalizeGameOver = () => {
       const s = stateRef.current;
       s.phase = 'gameOver';
       s.gameOverCooldown = 0.35;
+      s.lastHeartsRemaining = Math.max(0, s.heartsRemaining);
+      saveLastHeartsRemaining(s.lastHeartsRemaining);
+      checkAndAwardAchievements(true);
       if (s.mode === 'dailyChallenge') {
         const todayKey = getDailyDateKey();
         const { storage, isNewDailyBest } = recordDailyRun(
@@ -939,6 +1065,14 @@ export function App() {
       }
       soundEngine.stopBgm();
       syncUi();
+    };
+
+    const awardDiamonds = (amount: number) => {
+      if (amount <= 0) return;
+      const s = stateRef.current;
+      s.diamonds += amount;
+      s.diamondsEarnedRun += amount;
+      saveDiamonds(s.diamonds);
     };
 
     const awardGoldenHearts = (amount: number): boolean => {
@@ -992,7 +1126,7 @@ export function App() {
       return false;
     };
 
-    const incrementScore = (points: number) => {
+    const incrementScore = (points: number, isPillarClear = false) => {
       const s = stateRef.current;
       const cfg = GAME_MODES[s.mode];
       const prevScore = s.score;
@@ -1002,6 +1136,65 @@ export function App() {
         s.bestScore = s.score;
         s.isNewBest = true;
         saveBestScore(s.bestScore);
+      }
+
+      if (isPillarClear) {
+        const prevLevel = levelFromTotalPillars(s.totalPillars);
+        s.totalPillars += 1;
+        s.pillarsClearedRun += 1;
+        saveTotalPillars(s.totalPillars);
+        const newLevel = levelFromTotalPillars(s.totalPillars);
+
+        // Award Diamonds strictly for gameplay milestones/pillars (never Hearts!)
+        const pillarDiamonds = 2 + (s.score > 0 && s.score % 10 === 0 ? 10 : 0);
+        awardDiamonds(pillarDiamonds);
+        if (s.score > 0 && s.score % 10 === 0) {
+          const birdX = getBirdX(s.width);
+          s.feedbacks.push({
+            x: birdX,
+            y: s.birdY - 48,
+            text: `+${pillarDiamonds} ◆`,
+            color: '#0284C7',
+            life: 1.2,
+            maxLife: 1.2,
+          });
+        }
+
+        if (newLevel > prevLevel) {
+          const birdX = getBirdX(s.width);
+          s.bannerLevel = newLevel;
+          s.bannerAchievementText = null;
+          s.levelBannerTimer = 3.2;
+          s.flashAlpha = Math.max(s.flashAlpha, 0.35);
+          soundEngine.play('milestone');
+          s.feedbacks.push({
+            x: birdX,
+            y: s.birdY - 38,
+            text: `LEVEL UP! LV ${newLevel}`,
+            color: '#F59E0B',
+            life: 1.5,
+            maxLife: 1.5,
+          });
+          for (let i = 0; i < 18; i++) {
+            const a = ((Math.PI * 2) / 18) * i;
+            const spd = 95 + Math.random() * 115;
+            s.particles.push({
+              x: birdX,
+              y: s.birdY,
+              vx: Math.cos(a) * spd,
+              vy: Math.sin(a) * spd - 45,
+              size: 6 + Math.random() * 3.5,
+              life: 0.65,
+              maxLife: 0.65,
+              color:
+                i % 3 === 0
+                  ? '#F59E0B'
+                  : i % 3 === 1
+                    ? '#38BDF8'
+                    : '#FFFFFF',
+            });
+          }
+        }
       }
 
       let promotedFromMilestone = false;
@@ -1033,6 +1226,8 @@ export function App() {
         const activeBird = getActiveBirdCfg();
         const maxH = Math.max(PHYSICS.maxHearts, activeBird.maxHearts);
         s.heartsRemaining = maxH;
+        s.lastHeartsRemaining = maxH;
+        saveLastHeartsRemaining(maxH);
         s.bannerMilestoneScore = newTier * milestoneStep;
         s.maxHeartsBannerTimer = 2.8;
         s.flashAlpha = Math.max(s.flashAlpha, 0.35);
@@ -1063,6 +1258,8 @@ export function App() {
           soundEngine.play('heart');
         }
       }
+
+      checkAndAwardAchievements(true);
     };
 
     const consumeShield = (
@@ -1077,6 +1274,8 @@ export function App() {
       const hitR = PHYSICS.birdHitRadius * birdCfg.hitRadiusScale;
 
       s.heartsRemaining = Math.max(0, s.heartsRemaining - damage);
+      s.lastHeartsRemaining = s.heartsRemaining;
+      saveLastHeartsRemaining(s.heartsRemaining);
       s.invulnTimer = birdCfg.invulnDuration;
       s.flashAlpha = damage >= 2 ? 0.62 : 0.45;
       s.shakeTimer = damage >= 2 ? 0.22 : 0.16;
@@ -1383,7 +1582,7 @@ export function App() {
             pipe.x -= speed * dt;
             if (!pipe.passed && pipe.x + PHYSICS.pipeWidth / 2 < birdX) {
               pipe.passed = true;
-              incrementScore(1);
+              incrementScore(1, true);
               soundEngine.play(
                 s.score > 0 && s.score % 10 === 0 ? 'milestone' : 'score'
               );
@@ -1408,28 +1607,19 @@ export function App() {
               const dy = hy - s.birdY;
               if (dx * dx + dy * dy <= collectRadius * collectRadius) {
                 h.collected = true;
-                const prevTotalHearts = s.totalHearts;
-                const prevLevel = levelFromTotalHearts(prevTotalHearts);
+                // Hearts are strictly lifelines & passive Lifeline Mastery (never unlock maps/birds)
                 s.heartsCollected += 1;
                 s.totalHearts += 1;
                 saveTotalHearts(s.totalHearts);
-                const newLevel = levelFromTotalHearts(s.totalHearts);
-                const unlocked = mapUnlockedBetween(
-                  prevTotalHearts,
-                  s.totalHearts
-                );
-                const unlockedBird = birdUnlockedBetween(
-                  prevTotalHearts,
-                  s.totalHearts
-                );
 
                 let promotedRank = false;
                 if (h.isGolden) {
                   promotedRank = awardGoldenHearts(1);
+                  awardDiamonds(5);
                   s.feedbacks.push({
                     x: h.x,
                     y: hy - 34,
-                    text: '+1 GOLDEN ♥',
+                    text: '+1 GOLDEN ♥ · +5 ◆',
                     color: '#B45309',
                     life: 1.25,
                     maxLife: 1.25,
@@ -1441,6 +1631,8 @@ export function App() {
                   s.heartsRemaining < effectiveMaxHearts
                 ) {
                   s.heartsRemaining += 1;
+                  s.lastHeartsRemaining = s.heartsRemaining;
+                  saveLastHeartsRemaining(s.heartsRemaining);
                   s.feedbacks.push({
                     x: h.x,
                     y: hy - 14,
@@ -1451,7 +1643,7 @@ export function App() {
                   });
                 } else {
                   const bonusPts = h.isGolden ? 3 : 2;
-                  incrementScore(bonusPts);
+                  incrementScore(bonusPts, false);
                   s.feedbacks.push({
                     x: h.x,
                     y: hy - 14,
@@ -1462,59 +1654,8 @@ export function App() {
                   });
                 }
 
-                if (
-                  newLevel > prevLevel ||
-                  unlocked !== null ||
-                  unlockedBird !== null
-                ) {
-                  s.bannerLevel = newLevel;
-                  s.bannerUnlockedMap = unlocked;
-                  s.bannerUnlockedBird = unlockedBird;
-                  if (unlocked) {
-                    s.runUnlockedMap = unlocked;
-                  }
-                  if (unlockedBird) {
-                    s.runUnlockedBird = unlockedBird;
-                  }
-                  s.levelBannerTimer = 3.2;
-                  s.flashAlpha = Math.max(s.flashAlpha, 0.35);
-                  soundEngine.play('milestone');
-                  const unlockMsg =
-                    unlocked && unlockedBird
-                      ? `LV ${newLevel} · ${getMapConfig(unlocked).label} & ${BIRD_SKINS[unlockedBird].label}!`
-                      : unlockedBird
-                        ? `LV ${newLevel} · ${BIRD_SKINS[unlockedBird].label} UNLOCKED!`
-                        : unlocked
-                          ? `LV ${newLevel} · ${getMapConfig(unlocked).label} UNLOCKED!`
-                          : `LEVEL UP! LV ${newLevel}`;
-                  s.feedbacks.push({
-                    x: birdX,
-                    y: s.birdY - 38,
-                    text: unlockMsg,
-                    color: '#F59E0B',
-                    life: 1.5,
-                    maxLife: 1.5,
-                  });
-                  for (let i = 0; i < 18; i++) {
-                    const a = ((Math.PI * 2) / 18) * i;
-                    const spd = 95 + Math.random() * 115;
-                    s.particles.push({
-                      x: birdX,
-                      y: s.birdY,
-                      vx: Math.cos(a) * spd,
-                      vy: Math.sin(a) * spd - 45,
-                      size: 6 + Math.random() * 3.5,
-                      life: 0.65,
-                      maxLife: 0.65,
-                      color:
-                        i % 3 === 0
-                          ? '#F59E0B'
-                          : i % 3 === 1
-                            ? '#FF8096'
-                            : '#FFFFFF',
-                    });
-                  }
-                } else if (!promotedRank) {
+                checkAndAwardAchievements(true);
+                if (!promotedRank) {
                   soundEngine.play('heart');
                 }
 
@@ -1820,6 +1961,16 @@ export function App() {
         };
   const dailyLeaderboard = buildDailyLeaderboard(ui.dailyStorage);
   const playerBestDailyRow = dailyLeaderboard.find((r) => r.isPlayerBest);
+  const economyLeaderboard = buildEconomyLeaderboard({
+    level: ui.playerLevel,
+    heartsRemaining:
+      ui.phase === 'gameOver' ? ui.heartsRemaining : ui.lastHeartsRemaining,
+    diamonds: ui.diamonds,
+    achievementsCount: ui.unlockedAchievements.length,
+    bestScore: ui.bestScore,
+    totalPillars: ui.totalPillars,
+  });
+  const playerEconomyRow = economyLeaderboard.find((r) => r.isPlayer);
   const activeDifficultyCfg = DIFFICULTIES[ui.difficulty];
   const activeMapCfg = getMapConfig(ui.gameMap);
   const activeBirdCfg = resolveActiveBirdCapabilities(
@@ -1834,20 +1985,21 @@ export function App() {
     activeBirdCfg.maxHearts
   );
   const medal = getMedalFromScore(ui.score);
-  const heartsIntoLvl = heartsIntoCurrentLevel(ui.totalHearts);
-  const heartsSpanLvl = heartsSpanForCurrentLevel(ui.totalHearts);
+  const pillarsIntoLvl = pillarsIntoCurrentLevel(ui.totalPillars);
+  const pillarsSpanLvl = pillarsSpanForCurrentLevel(ui.totalPillars);
+  const pillarsRemainingLvl = pillarsRemainingToNextLevel(ui.totalPillars);
   const levelProgressPct = Math.min(
     100,
-    Math.round((heartsIntoLvl / heartsSpanLvl) * 100)
+    Math.round((pillarsIntoLvl / pillarsSpanLvl) * 100)
   );
-  const upcomingMap = nextLockedMap(ui.totalHearts);
+  const upcomingMap = nextAffordableOrLockedMap(ui.unlockedMaps);
   const pillarsPerHeart = pillarsPerHeartForLevel(ui.playerLevel);
   const rankTitle = rankTitleForLevel(ui.playerLevel);
   const unlockedMapsCount = GAME_MAP_ORDER.filter((m) =>
-    isMapUnlocked(m, ui.totalHearts)
+    isMapUnlocked(m, ui.unlockedMaps)
   ).length;
   const unlockedBirdsCount = BIRD_SKIN_ORDER.filter((b) =>
-    isBirdUnlocked(b, ui.totalHearts, ui.purchasedBirds)
+    isBirdUnlocked(b, ui.purchasedBirds)
   ).length;
 
   return (
@@ -1885,6 +2037,9 @@ export function App() {
                 </span>
                 <span className="px-1.5 py-0.5 rounded-md bg-[#15325B] text-white text-[10px] sm:text-[11px] font-black shrink-0 tabular-nums">
                   LV {ui.playerLevel}
+                </span>
+                <span className="px-1.5 py-0.5 rounded-md bg-[#E0F2FE] border border-[#38BDF8]/60 text-[#0284C7] text-[10px] sm:text-[11px] font-black shrink-0 tabular-nums">
+                  ◆ {ui.diamonds.toLocaleString()}
                 </span>
                 <span className="hidden sm:inline text-[12.5px] font-extrabold text-[#15325B] truncate">
                   {ui.mode === 'dailyChallenge'
@@ -1966,16 +2121,12 @@ export function App() {
         (ui.levelBannerTimer > 0 || ui.maxHeartsBannerTimer > 0) && (
           <div className="pointer-events-none absolute top-[72px] sm:top-[84px] inset-x-3 flex flex-col items-center gap-1.5 z-10">
             {ui.levelBannerTimer > 0 && (
-              <div className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-[#15325B]/95 border-2 border-[#F59E0B] shadow-[0_6px_16px_rgba(15,39,68,0.28)] flex items-center gap-2 text-white text-[11.5px] sm:text-[13px] font-black tracking-wide max-w-full">
-                <span className="text-[#F59E0B] shrink-0">★</span>
+              <div className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-[#15325B]/95 border-2 border-[#38BDF8] shadow-[0_6px_16px_rgba(15,39,68,0.28)] flex items-center gap-2 text-white text-[11.5px] sm:text-[13px] font-black tracking-wide max-w-full">
+                <span className="text-[#38BDF8] shrink-0">★</span>
                 <span className="truncate">
-                  {ui.bannerUnlockedMap && ui.bannerUnlockedBird
-                    ? `LEVEL ${ui.bannerLevel}! Unlocked ${getMapConfig(ui.bannerUnlockedMap).label} & ${BIRD_SKINS[ui.bannerUnlockedBird].label}!`
-                    : ui.bannerUnlockedBird
-                      ? `LEVEL ${ui.bannerLevel}! Bird Unlocked: ${BIRD_SKINS[ui.bannerUnlockedBird].label}!`
-                      : ui.bannerUnlockedMap
-                        ? `LEVEL ${ui.bannerLevel}! Unlocked ${getMapConfig(ui.bannerUnlockedMap).label}!`
-                        : `LEVEL UP! Reached Lv ${ui.bannerLevel}`}
+                  {ui.bannerAchievementText
+                    ? `ACHIEVEMENT: ${ui.bannerAchievementText}`
+                    : `LEVEL UP! Reached Lv ${ui.bannerLevel} (${ui.totalPillars} Pillars)`}
                 </span>
               </div>
             )}
@@ -1986,7 +2137,7 @@ export function App() {
                 </span>
                 <span className="truncate">
                   {ui.bannerMilestoneScore} PTS MILESTONE · {effectiveMaxHearts}{' '}
-                  MAX HEARTS RESTORED!
+                  LIFELINES RESTORED!
                 </span>
               </div>
             )}
@@ -2012,6 +2163,25 @@ export function App() {
       {/* Top-Right Tactile HUD Controls */}
       <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
         {ui.phase === 'ready' && <PWAInstallButton />}
+
+        {ui.phase === 'ready' && (
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.play('swoosh');
+              setLeaderboardTab('ranking');
+              setShowLeaderboardModal(true);
+            }}
+            title="Leaderboard & Achievements"
+            aria-label="Leaderboard and Achievements"
+            className="h-11 px-3 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center gap-1.5 text-[#15325B] text-xs font-extrabold hover:bg-white active:scale-95 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <span>🏆</span>
+            <span className="hidden sm:inline">
+              Rank #{playerEconomyRow?.rank ?? '-'}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"
@@ -2057,14 +2227,17 @@ export function App() {
       {/* Ready / Title Overlay */}
       {ui.phase === 'ready' && (
         <>
-          {/* Top-Left subtle Best Score badge aligned with top-right controls */}
-          {ui.bestScore > 0 && (
-            <div className="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-10 h-11 flex items-center">
+          {/* Top-Left Diamond Wallet + Best Score */}
+          <div className="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-10 h-11 flex items-center gap-1.5">
+            <div className="px-2.5 py-1 rounded-xl bg-[#E0F2FE]/95 border border-[#38BDF8]/70 text-[11.5px] font-black text-[#0284C7] tabular-nums shadow-[0_2px_8px_rgba(15,39,68,0.08)]">
+              ◆ {ui.diamonds.toLocaleString()}
+            </div>
+            {ui.bestScore > 0 && (
               <div className="px-2.5 py-1 rounded-xl bg-white/88 border border-[#1E3A5F]/15 text-[11.5px] font-extrabold text-[#15325B] tabular-nums shadow-[0_2px_8px_rgba(15,39,68,0.08)]">
                 Best · {ui.bestScore}
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Header Block pushed cleanly below top action bar so it never collides */}
           <div className="pointer-events-none absolute top-[58px] sm:top-[52px] inset-x-3 flex flex-col items-center text-center z-10">
@@ -2080,29 +2253,38 @@ export function App() {
               </h1>
             </div>
 
-            <div className="mt-2 px-3 py-1.5 rounded-2xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_4px_12px_rgba(15,39,68,0.1)] w-full max-w-[360px]">
+            <div className="mt-2 px-3 py-1.5 rounded-2xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_4px_12px_rgba(15,39,68,0.1)] w-full max-w-[390px]">
               <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-[#15325B]">
                 <span className="flex items-center gap-1.5 min-w-0 truncate">
                   <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white text-[10px] font-black shrink-0 tabular-nums">
                     LV {ui.playerLevel}
                   </span>
                   <span className="truncate">{rankTitle}</span>
-                  <span className="text-[#E5253A] tabular-nums shrink-0">
+                  <span className="text-[#E5253A] tabular-nums shrink-0" title="Lifeline Hearts Earned">
                     ♥ {ui.totalHearts}
                   </span>
                 </span>
                 <span className="text-[#475569] tabular-nums truncate text-right">
-                  {upcomingMap
-                    ? `${ui.totalHearts}/${getMapConfig(upcomingMap).requiredHearts} ♥ · ${getMapConfig(upcomingMap).label}`
-                    : `${heartsIntoLvl}/${heartsSpanLvl} ♥ · All Open`}
+                  {pillarsIntoLvl}/{pillarsSpanLvl}p · {pillarsRemainingLvl}p to Lv{' '}
+                  {ui.playerLevel + 1}
                 </span>
               </div>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#E5253A] transition-all duration-300"
+                  className="h-full rounded-full bg-[#0284C7] transition-all duration-300"
                   style={{ width: `${levelProgressPct}%` }}
                 />
               </div>
+              {upcomingMap && (
+                <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-[#64748B]">
+                  <span className="truncate">
+                    Next Map: {upcomingMap.label} ({upcomingMap.diamondPrice.toLocaleString()} ◆)
+                  </span>
+                  <span className="text-[#0284C7] font-black shrink-0 tabular-nums">
+                    ◆ {ui.diamonds.toLocaleString()}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -2143,8 +2325,8 @@ export function App() {
                         {activeBirdCfg.label}
                       </div>
                       <div className="text-[10px] font-bold text-[#64748B] tabular-nums leading-tight">
-                        {isHomeMatch ? '★ ' : ''}Shop &amp; Birds {unlockedBirdsCount}/
-                        {BIRD_SKIN_ORDER.length}
+                        {isHomeMatch ? '★ ' : ''}Birds {unlockedBirdsCount}/
+                        {BIRD_SKIN_ORDER.length} · ◆ Shop
                       </div>
                     </div>
                   </div>
@@ -2171,7 +2353,7 @@ export function App() {
                         #{activeMapCfg.stageNumber} {activeMapCfg.label}
                       </div>
                       <div className="text-[10px] font-bold text-[#64748B] tabular-nums leading-tight">
-                        Maps {unlockedMapsCount}/{GAME_MAP_ORDER.length}
+                        Maps {unlockedMapsCount}/{GAME_MAP_ORDER.length} · ◆ Tier
                       </div>
                     </div>
                   </div>
@@ -2276,7 +2458,7 @@ export function App() {
             <p className="pointer-events-none text-[10.5px] sm:text-[11.5px] font-bold text-[#15325B]/90 text-center max-w-[420px] sm:max-w-[520px] truncate px-2">
               {ui.mode === 'dailyChallenge'
                 ? `${dailyCourse.title} (${Math.round(dailyCourse.pipeSpeed)} px/s · ${Math.round(dailyCourse.pipeGap)}px gap) · ⚡/● 2♥ dmg · Reset ${dailyCountdown}`
-                : `${currentRankBadge.label} · ${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap · ⚡/● 2♥ dmg`}
+                : `${currentRankBadge.label} · ${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap · ♥ Lifeline Only · ◆ Unlock`}
             </p>
 
             <div className="pointer-events-none px-6 py-2.5 rounded-xl bg-[#15325B] text-white text-xs sm:text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
@@ -2332,7 +2514,9 @@ export function App() {
                   ? `${activeModeCfg.label} · ${dailyCourse.title} · ${activeBirdCfg.label}`
                   : `${activeModeCfg.label} · ${activeDifficultyCfg.label} · ${activeBirdCfg.label}`}
               </span>
-              <span className="text-[#64748B] shrink-0">2130 Group</span>
+              <span className="text-[#0284C7] font-black shrink-0 tabular-nums">
+                ◆ {ui.diamonds.toLocaleString()}
+              </span>
             </div>
 
             <div className="mt-4 flex items-center justify-between">
@@ -2384,11 +2568,19 @@ export function App() {
                   {ui.bestScore}
                 </span>
 
-                {activeModeCfg.heartsEnabled && (
-                  <span className="mt-1 text-xs font-bold text-[#E5253A] tabular-nums">
-                    Hearts Collected · +{ui.heartsCollected}
+                <div className="mt-1 flex items-center gap-2 text-[11px] font-extrabold tabular-nums">
+                  <span className="text-[#0284C7]">
+                    +{ui.diamondsEarnedRun} ◆
                   </span>
-                )}
+                  <span className="text-[#475569]">
+                    +{ui.pillarsClearedRun}p
+                  </span>
+                  {activeModeCfg.heartsEnabled && (
+                    <span className="text-[#E5253A]">
+                      {ui.heartsRemaining} ♥ left
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -2425,7 +2617,7 @@ export function App() {
               </div>
             )}
 
-            {/* Heart Level Progress Bar */}
+            {/* Pillar-Based Level Progress Bar */}
             <div className="mt-3.5 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15">
               <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-[#15325B]">
                 <span className="flex items-center gap-1.5 min-w-0 truncate">
@@ -2433,19 +2625,15 @@ export function App() {
                     LV {ui.playerLevel}
                   </span>
                   <span className="truncate">{rankTitle}</span>
-                  <span className="text-[#E5253A] tabular-nums shrink-0">
-                    ♥ {ui.totalHearts}
-                  </span>
                 </span>
                 <span className="text-[#475569] tabular-nums truncate text-right">
-                  {upcomingMap
-                    ? `${ui.totalHearts}/${getMapConfig(upcomingMap).requiredHearts} ♥ · ${getMapConfig(upcomingMap).label}`
-                    : `${heartsIntoLvl}/${heartsSpanLvl} ♥ · All Open`}
+                  {pillarsIntoLvl}/{pillarsSpanLvl}p · {pillarsRemainingLvl}p to Lv{' '}
+                  {ui.playerLevel + 1}
                 </span>
               </div>
               <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-[#E5253A] transition-all duration-300"
+                  className="h-full rounded-full bg-[#0284C7] transition-all duration-300"
                   style={{ width: `${levelProgressPct}%` }}
                 />
               </div>
@@ -2487,54 +2675,34 @@ export function App() {
               </div>
             )}
 
-            {ui.runUnlockedMap && (
-              <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#92400E] min-w-0 truncate">
-                  🔓 Unlocked: #{getMapConfig(ui.runUnlockedMap).stageNumber}{' '}
-                  {getMapConfig(ui.runUnlockedMap).label}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const unlocked = ui.runUnlockedMap!;
-                    saveSelectedMap(unlocked);
-                    stateRef.current.gameMap = unlocked;
-                    startNewRunImmediately();
-                  }}
-                  className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-[#15325B] text-white text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
-                >
-                  Play Map
-                </button>
+            {ui.runUnlockedAchievements.length > 0 && (
+              <div className="mt-2 px-3 py-2 rounded-xl bg-[#E0F2FE] border border-[#38BDF8] space-y-1">
+                {ui.runUnlockedAchievements.map((ach) => (
+                  <div
+                    key={ach.id}
+                    className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0C4A6E]"
+                  >
+                    <span className="truncate">★ {ach.title}</span>
+                    <span className="text-[#0284C7] shrink-0 tabular-nums">
+                      +{ach.diamondReward} ◆
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
 
-            {ui.runUnlockedBird && (
-              <div className="mt-2 px-3 py-2 rounded-xl bg-[#E0F2FE] border border-[#0EA5E9] flex items-center justify-between gap-2">
-                <span className="text-xs font-extrabold text-[#0C4A6E] min-w-0 truncate">
-                  ★ Unlocked: {BIRD_SKINS[ui.runUnlockedBird].label}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const unlocked = ui.runUnlockedBird!;
-                    saveSelectedBird(unlocked);
-                    saveSelectedPremiumBird(null);
-                    soundEngine.setSkin(
-                      unlocked,
-                      BIRD_SKINS[unlocked].pitchScale
-                    );
-                    stateRef.current.skin = unlocked;
-                    stateRef.current.premiumSkin = null;
-                    startNewRunImmediately();
-                  }}
-                  className="px-2.5 py-1.5 min-h-[36px] rounded-lg bg-[#15325B] text-white text-[11px] font-extrabold cursor-pointer shrink-0 whitespace-nowrap"
-                >
-                  Equip Bird
-                </button>
-              </div>
-            )}
-
-            <div className="mt-4 flex gap-2.5">
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.play('swoosh');
+                  setLeaderboardTab('ranking');
+                  setShowLeaderboardModal(true);
+                }}
+                className="px-3.5 min-h-[48px] h-12 rounded-[14px] bg-[#F1F5F9] border border-[#1E3A5F]/15 text-[#15325B] font-black text-xs shadow-[0_4px_0_#CBD5E1] active:translate-y-0.5 cursor-pointer whitespace-nowrap"
+              >
+                🏆 #{playerEconomyRow?.rank ?? '-'}
+              </button>
               <button
                 type="button"
                 onClick={startNewRunImmediately}
@@ -2661,8 +2829,61 @@ export function App() {
         <MapsScreen
           selectedMap={ui.gameMap}
           selectedBird={ui.skin}
-          totalHearts={ui.totalHearts}
+          diamonds={ui.diamonds}
+          totalPillars={ui.totalPillars}
+          unlockedMaps={ui.unlockedMaps}
+          onUnlockMap={(mapKey) => {
+            const s = stateRef.current;
+            const res = unlockMapWithDiamonds(
+              mapKey,
+              s.diamonds,
+              s.unlockedMaps
+            );
+            if (!res.ok) return false;
+            s.diamonds = res.diamonds;
+            s.unlockedMaps = res.unlockedIds;
+            saveDiamonds(s.diamonds);
+            saveUnlockedMaps(s.unlockedMaps);
+            s.gameMap = mapKey;
+            saveSelectedMap(mapKey);
+
+            // Evaluate achievements after map unlock
+            const unlockedBirdsCount =
+              BIRD_SKIN_ORDER.filter((b) => isBirdUnlocked(b, s.purchasedBirds))
+                .length +
+              PREMIUM_BIRD_SKIN_ORDER.filter((p) =>
+                isPremiumSkinUnlocked(p, s.purchasedBirds)
+              ).length;
+            const unlockedMapsCountNow = GAME_MAP_ORDER.filter((m) =>
+              isMapUnlocked(m, s.unlockedMaps)
+            ).length;
+            const { newlyUnlocked, bonusDiamonds } = evaluateNewAchievements(
+              {
+                totalPillars: s.totalPillars,
+                bestScore: s.bestScore,
+                goldenHearts: s.goldenHearts,
+                unlockedBirdsCount,
+                unlockedMapsCount: unlockedMapsCountNow,
+              },
+              s.unlockedAchievements
+            );
+            if (newlyUnlocked.length > 0) {
+              s.unlockedAchievements = [
+                ...s.unlockedAchievements,
+                ...newlyUnlocked.map((a) => a.id),
+              ];
+              saveAchievements(s.unlockedAchievements);
+              if (bonusDiamonds > 0) {
+                s.diamonds += bonusDiamonds;
+                saveDiamonds(s.diamonds);
+              }
+            }
+            soundEngine.play('milestone');
+            syncUi();
+            return true;
+          }}
           onSelectMap={(mapKey) => {
+            if (!isMapUnlocked(mapKey, stateRef.current.unlockedMaps)) return;
             soundEngine.play('swoosh');
             saveSelectedMap(mapKey);
             stateRef.current.gameMap = mapKey;
@@ -2681,11 +2902,12 @@ export function App() {
           selectedBird={ui.skin}
           selectedPremiumSkin={ui.premiumSkin}
           selectedMap={ui.gameMap}
+          diamonds={ui.diamonds}
           totalHearts={ui.totalHearts}
-          spentHearts={ui.spentHearts}
           purchasedBirds={ui.purchasedBirds}
           birdUpgrades={ui.birdUpgrades}
           onSelectBird={(birdKey) => {
+            if (!isBirdUnlocked(birdKey, stateRef.current.purchasedBirds)) return;
             saveSelectedBird(birdKey);
             saveSelectedPremiumBird(null);
             soundEngine.setSkin(birdKey, BIRD_SKINS[birdKey].pitchScale);
@@ -2696,6 +2918,11 @@ export function App() {
             syncUi();
           }}
           onSelectPremiumSkin={(premSkin) => {
+            if (
+              !isPremiumSkinUnlocked(premSkin, stateRef.current.purchasedBirds)
+            ) {
+              return;
+            }
             saveSelectedPremiumBird(premSkin);
             soundEngine.setSkin(
               stateRef.current.skin,
@@ -2706,57 +2933,122 @@ export function App() {
             setShowBirdsScreen(false);
             syncUi();
           }}
-          onPurchaseBird={(birdKey, price) => {
+          onPurchaseBird={(birdKey) => {
             const s = stateRef.current;
-            const available = getAvailableHearts(s.totalHearts, s.spentHearts);
-            if (available < price) return false;
-            if (!s.purchasedBirds.includes(birdKey)) {
-              s.purchasedBirds = [...s.purchasedBirds, birdKey];
-              savePurchasedBirds(s.purchasedBirds);
-              s.spentHearts += price;
-              saveSpentHearts(s.spentHearts);
-            }
+            const res = unlockBirdWithDiamonds(
+              birdKey,
+              s.diamonds,
+              s.purchasedBirds
+            );
+            if (!res.ok) return false;
+            s.diamonds = res.diamonds;
+            s.purchasedBirds = res.unlockedIds;
+            saveDiamonds(s.diamonds);
+            savePurchasedBirds(s.purchasedBirds);
             s.skin = birdKey;
             s.premiumSkin = null;
             saveSelectedBird(birdKey);
             saveSelectedPremiumBird(null);
             soundEngine.setSkin(birdKey, BIRD_SKINS[birdKey].pitchScale);
+
+            const unlockedBirdsCountNow =
+              BIRD_SKIN_ORDER.filter((b) => isBirdUnlocked(b, s.purchasedBirds))
+                .length +
+              PREMIUM_BIRD_SKIN_ORDER.filter((p) =>
+                isPremiumSkinUnlocked(p, s.purchasedBirds)
+              ).length;
+            const unlockedMapsCountNow = GAME_MAP_ORDER.filter((m) =>
+              isMapUnlocked(m, s.unlockedMaps)
+            ).length;
+            const { newlyUnlocked, bonusDiamonds } = evaluateNewAchievements(
+              {
+                totalPillars: s.totalPillars,
+                bestScore: s.bestScore,
+                goldenHearts: s.goldenHearts,
+                unlockedBirdsCount: unlockedBirdsCountNow,
+                unlockedMapsCount: unlockedMapsCountNow,
+              },
+              s.unlockedAchievements
+            );
+            if (newlyUnlocked.length > 0) {
+              s.unlockedAchievements = [
+                ...s.unlockedAchievements,
+                ...newlyUnlocked.map((a) => a.id),
+              ];
+              saveAchievements(s.unlockedAchievements);
+              if (bonusDiamonds > 0) {
+                s.diamonds += bonusDiamonds;
+                saveDiamonds(s.diamonds);
+              }
+            }
             soundEngine.play('milestone');
             syncUi();
             return true;
           }}
-          onPurchasePremiumSkin={(premSkin, price) => {
+          onPurchasePremiumSkin={(premSkin) => {
             const s = stateRef.current;
-            const available = getAvailableHearts(s.totalHearts, s.spentHearts);
-            if (available < price) return false;
-            if (!s.purchasedBirds.includes(premSkin)) {
-              s.purchasedBirds = [...s.purchasedBirds, premSkin];
-              savePurchasedBirds(s.purchasedBirds);
-              s.spentHearts += price;
-              saveSpentHearts(s.spentHearts);
-            }
+            const res = unlockBirdWithDiamonds(
+              premSkin,
+              s.diamonds,
+              s.purchasedBirds
+            );
+            if (!res.ok) return false;
+            s.diamonds = res.diamonds;
+            s.purchasedBirds = res.unlockedIds;
+            saveDiamonds(s.diamonds);
+            savePurchasedBirds(s.purchasedBirds);
             s.premiumSkin = premSkin;
             saveSelectedPremiumBird(premSkin);
             soundEngine.setSkin(
               s.skin,
               PREMIUM_BIRD_SKINS[premSkin].pitchScale
             );
+
+            const unlockedBirdsCountNow =
+              BIRD_SKIN_ORDER.filter((b) => isBirdUnlocked(b, s.purchasedBirds))
+                .length +
+              PREMIUM_BIRD_SKIN_ORDER.filter((p) =>
+                isPremiumSkinUnlocked(p, s.purchasedBirds)
+              ).length;
+            const unlockedMapsCountNow = GAME_MAP_ORDER.filter((m) =>
+              isMapUnlocked(m, s.unlockedMaps)
+            ).length;
+            const { newlyUnlocked, bonusDiamonds } = evaluateNewAchievements(
+              {
+                totalPillars: s.totalPillars,
+                bestScore: s.bestScore,
+                goldenHearts: s.goldenHearts,
+                unlockedBirdsCount: unlockedBirdsCountNow,
+                unlockedMapsCount: unlockedMapsCountNow,
+              },
+              s.unlockedAchievements
+            );
+            if (newlyUnlocked.length > 0) {
+              s.unlockedAchievements = [
+                ...s.unlockedAchievements,
+                ...newlyUnlocked.map((a) => a.id),
+              ];
+              saveAchievements(s.unlockedAchievements);
+              if (bonusDiamonds > 0) {
+                s.diamonds += bonusDiamonds;
+                saveDiamonds(s.diamonds);
+              }
+            }
             soundEngine.play('milestone');
             syncUi();
             return true;
           }}
-          onUpgradeBird={(birdId, _label, cost) => {
+          onUpgradeBird={(birdId) => {
             const s = stateRef.current;
-            const currentLv = getBirdUpgradeLevel(birdId, s.birdUpgrades);
-            if (currentLv >= MAX_BIRD_UPGRADE_LEVEL) return false;
-            const available = getAvailableHearts(s.totalHearts, s.spentHearts);
-            if (available < cost) return false;
-            s.spentHearts += cost;
-            saveSpentHearts(s.spentHearts);
-            s.birdUpgrades = {
-              ...s.birdUpgrades,
-              [birdId]: currentLv + 1,
-            };
+            const res = upgradeBirdWithDiamonds(
+              birdId,
+              s.diamonds,
+              s.birdUpgrades
+            );
+            if (!res.ok) return false;
+            s.diamonds = res.diamonds;
+            s.birdUpgrades = res.upgrades;
+            saveDiamonds(s.diamonds);
             saveBirdUpgrades(s.birdUpgrades);
             soundEngine.play('milestone');
             syncUi();
@@ -2767,6 +3059,143 @@ export function App() {
             setShowBirdsScreen(false);
           }}
         />
+      )}
+
+      {showLeaderboardModal && (
+        <div className="absolute inset-0 z-40 bg-[#15325B]/45 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-[430px] max-h-[88dvh] overflow-y-auto p-4 sm:p-5 rounded-[22px] bg-[#FCFDFF] border border-[#1E3A5F]/15 shadow-[0_14px_32px_rgba(15,39,68,0.24)]">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold tracking-widest text-[#0284C7] uppercase">
+                  Progression &amp; Economy
+                </p>
+                <h2 className="text-xl font-black text-[#15325B] truncate">
+                  Leaderboard &amp; Milestones
+                </h2>
+                <p className="text-[11px] font-bold text-[#64748B]">
+                  Ranked by: Highest Lv → Lowest ♥ → Highest ◆ → Achievements
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowLeaderboardModal(false)}
+                className="px-3 py-2 min-h-[38px] rounded-xl bg-[#F1F5F9] text-[#15325B] text-xs font-extrabold hover:bg-[#E2E8F0] cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F1F5F9] border border-[#1E3A5F]/10">
+              <button
+                type="button"
+                onClick={() => setLeaderboardTab('ranking')}
+                className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer ${
+                  leaderboardTab === 'ranking'
+                    ? 'bg-[#15325B] text-white shadow-sm'
+                    : 'text-[#15325B]'
+                }`}
+              >
+                Leaderboard (#{playerEconomyRow?.rank ?? '-'})
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeaderboardTab('achievements')}
+                className={`py-2 rounded-lg text-xs font-extrabold cursor-pointer ${
+                  leaderboardTab === 'achievements'
+                    ? 'bg-[#0284C7] text-white shadow-sm'
+                    : 'text-[#15325B]'
+                }`}
+              >
+                Achievements ({ui.unlockedAchievements.length}/{ACHIEVEMENTS.length})
+              </button>
+            </div>
+
+            {leaderboardTab === 'ranking' ? (
+              <div className="mt-3 space-y-1.5">
+                {economyLeaderboard.map((row) => (
+                  <div
+                    key={row.id}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                      row.isPlayer
+                        ? 'bg-[#E0F2FE] border-[#0284C7]'
+                        : 'bg-[#F8FAFC] border-[#1E3A5F]/10'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 tabular-nums ${
+                          row.rank === 1
+                            ? 'bg-[#F59E0B] text-white'
+                            : row.isPlayer
+                              ? 'bg-[#0284C7] text-white'
+                              : 'bg-[#E2E8F0] text-[#475569]'
+                        }`}
+                      >
+                        {row.rank}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[#15325B] truncate">
+                          {row.name}
+                          {row.isPlayer ? ' (You)' : ''}
+                        </div>
+                        <div className="text-[10.5px] font-bold text-[#64748B] truncate tabular-nums">
+                          {row.achievementsCount} ach · Best {row.bestScore} ·{' '}
+                          {row.totalPillars}p
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-black tabular-nums">
+                      <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white">
+                        LV {row.level}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#FFF1F2] text-[#E5253A] border border-[#FECDD3]">
+                        {row.heartsRemaining} ♥
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-[#E0F2FE] text-[#0284C7] border border-[#BAE6FD]">
+                        {row.diamonds.toLocaleString()} ◆
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="mt-3 space-y-1.5">
+                {ACHIEVEMENTS.map((ach) => {
+                  const unlocked = ui.unlockedAchievements.includes(ach.id);
+                  return (
+                    <div
+                      key={ach.id}
+                      className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+                        unlocked
+                          ? 'bg-[#F0FDF4] border-[#22C55E]/60'
+                          : 'bg-[#F8FAFC] border-[#1E3A5F]/10'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-[#15325B] truncate">
+                          {unlocked ? '✓ ' : ''}
+                          {ach.title}
+                        </div>
+                        <div className="text-[10.5px] font-bold text-[#64748B] truncate">
+                          {ach.description}
+                        </div>
+                      </div>
+                      <span
+                        className={`px-2 py-1 rounded-lg text-[11px] font-black shrink-0 tabular-nums ${
+                          unlocked
+                            ? 'bg-[#22C55E] text-white'
+                            : 'bg-[#E0F2FE] text-[#0284C7]'
+                        }`}
+                      >
+                        {unlocked ? 'Claimed' : `+${ach.diamondReward} ◆`}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       )}
 
       {showRankLadder && (

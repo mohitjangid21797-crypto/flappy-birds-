@@ -179,28 +179,172 @@ class FlapParticle {
   double get alpha => (life / maxLife).clamp(0.0, 1.0);
 }
 
-class HeartProgression {
-  static const List<int> _levelThresholds = <int>[
-    0,
-    1,
-    3,
-    7,
-    14,
-    25,
-    40,
-    60,
-    85,
-    115,
-    155,
-    205,
-    265,
-    340,
-    430,
-    540,
-    670,
-    820,
-  ];
+class DiamondPurchaseResult<T> {
+  const DiamondPurchaseResult({
+    required this.ok,
+    required this.diamonds,
+    required this.unlockedIds,
+    this.reason,
+  });
 
+  final bool ok;
+  final int diamonds;
+  final List<T> unlockedIds;
+  final String? reason;
+}
+
+class BirdUpgradeResult {
+  const BirdUpgradeResult({
+    required this.ok,
+    required this.diamonds,
+    required this.upgrades,
+    required this.newLevel,
+    this.reason,
+  });
+
+  final bool ok;
+  final int diamonds;
+  final Map<String, int> upgrades;
+  final int newLevel;
+  final String? reason;
+}
+
+class AchievementStats {
+  const AchievementStats({
+    required this.totalPillars,
+    required this.bestScore,
+    required this.goldenHearts,
+    required this.unlockedBirdsCount,
+    required this.unlockedMapsCount,
+  });
+
+  final int totalPillars;
+  final int bestScore;
+  final int goldenHearts;
+  final int unlockedBirdsCount;
+  final int unlockedMapsCount;
+}
+
+class AchievementDef {
+  const AchievementDef({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.diamondReward,
+    required this.check,
+  });
+
+  final String id;
+  final String title;
+  final String description;
+  final int diamondReward;
+  final bool Function(AchievementStats stats) check;
+
+  static final List<AchievementDef> all = <AchievementDef>[
+    AchievementDef(
+      id: 'first_flight',
+      title: 'First Flight',
+      description: 'Clear 10 total pillars',
+      diamondReward: 15,
+      check: (AchievementStats s) => s.totalPillars >= 10,
+    ),
+    AchievementDef(
+      id: 'level_two_pilot',
+      title: 'Sky Climber',
+      description: 'Reach Level 2 (50 pillars cleared)',
+      diamondReward: 25,
+      check: (AchievementStats s) => s.totalPillars >= 50,
+    ),
+    AchievementDef(
+      id: 'centurion_pillars',
+      title: 'Centurion Flyer',
+      description: 'Clear 100 total pillars',
+      diamondReward: 40,
+      check: (AchievementStats s) => s.totalPillars >= 100,
+    ),
+    AchievementDef(
+      id: 'level_four_ace',
+      title: 'Horizon Master',
+      description: 'Reach Level 4 (225 pillars cleared)',
+      diamondReward: 65,
+      check: (AchievementStats s) => s.totalPillars >= 225,
+    ),
+    AchievementDef(
+      id: 'sharpshooter_25',
+      title: 'Sharpshooter',
+      description: 'Score 25+ in a single run',
+      diamondReward: 30,
+      check: (AchievementStats s) => s.bestScore >= 25,
+    ),
+    AchievementDef(
+      id: 'ace_pilot_50',
+      title: 'Ace Pilot',
+      description: 'Score 50+ in a single run',
+      diamondReward: 60,
+      check: (AchievementStats s) => s.bestScore >= 50,
+    ),
+    AchievementDef(
+      id: 'golden_seeker',
+      title: 'Golden Seeker',
+      description: 'Collect 5 Golden Hearts',
+      diamondReward: 35,
+      check: (AchievementStats s) => s.goldenHearts >= 5,
+    ),
+    AchievementDef(
+      id: 'collector_bird',
+      title: 'Flock Collector',
+      description: 'Unlock 3 birds with Diamonds',
+      diamondReward: 30,
+      check: (AchievementStats s) => s.unlockedBirdsCount >= 3,
+    ),
+    AchievementDef(
+      id: 'explorer_maps',
+      title: 'World Explorer',
+      description: 'Unlock 5 maps with Diamonds',
+      diamondReward: 45,
+      check: (AchievementStats s) => s.unlockedMapsCount >= 5,
+    ),
+  ];
+}
+
+class EconomyLeaderboardEntry {
+  const EconomyLeaderboardEntry({
+    required this.id,
+    required this.name,
+    required this.level,
+    required this.heartsRemaining,
+    required this.diamonds,
+    required this.achievementsCount,
+    required this.bestScore,
+    required this.totalPillars,
+    required this.isPlayer,
+  });
+
+  final String id;
+  final String name;
+  final int level;
+  final int heartsRemaining;
+  final int diamonds;
+  final int achievementsCount;
+  final int bestScore;
+  final int totalPillars;
+  final bool isPlayer;
+
+  static int compare(EconomyLeaderboardEntry a, EconomyLeaderboardEntry b) {
+    if (b.level != a.level) return b.level.compareTo(a.level);
+    if (a.heartsRemaining != b.heartsRemaining) {
+      return a.heartsRemaining.compareTo(b.heartsRemaining);
+    }
+    if (b.diamonds != a.diamonds) return b.diamonds.compareTo(a.diamonds);
+    if (b.achievementsCount != a.achievementsCount) {
+      return b.achievementsCount.compareTo(a.achievementsCount);
+    }
+    if (b.bestScore != a.bestScore) return b.bestScore.compareTo(a.bestScore);
+    return b.totalPillars.compareTo(a.totalPillars);
+  }
+}
+
+class HeartProgression {
   static const List<String> _rankTitles = <String>[
     'Rookie Pilot',
     'Sky Hopper',
@@ -219,55 +363,56 @@ class HeartProgression {
     return _rankTitles[idx];
   }
 
-  static int totalHeartsForLevel(int level) {
-    if (level <= 1) return 0;
-    if (level <= _levelThresholds.length) {
-      return _levelThresholds[level - 1];
-    }
-    int total = _levelThresholds.last;
-    for (int l = _levelThresholds.length + 1; l <= level; l++) {
-      total += 150 + (l - _levelThresholds.length) * 35;
+  /// Pillar-based progression:
+  /// Lv1: 50, Lv2: 75, Lv3: 100, Lv4: 125, Lv5: 150, Lv6+: +25 per level.
+  static int pillarsRequiredForLevel(int level) {
+    final int safeLevel = math.max(1, level);
+    return 50 + (safeLevel - 1) * 25;
+  }
+
+  static int cumulativePillarsForLevel(int level) {
+    final int safeLevel = math.max(1, level);
+    if (safeLevel <= 1) return 0;
+    int total = 0;
+    for (int l = 1; l < safeLevel; l++) {
+      total += pillarsRequiredForLevel(l);
     }
     return total;
   }
 
-  static int levelFromTotalHearts(int totalHearts) {
-    if (totalHearts <= 0) return 1;
-    for (int lvl = _levelThresholds.length; lvl >= 1; lvl--) {
-      if (totalHearts >= _levelThresholds[lvl - 1]) {
-        if (lvl == _levelThresholds.length &&
-            totalHearts > _levelThresholds.last) {
-          int curLvl = _levelThresholds.length;
-          while (totalHearts >= totalHeartsForLevel(curLvl + 1)) {
-            curLvl += 1;
-          }
-          return curLvl;
-        }
-        return lvl;
+  static int levelFromTotalPillars(int totalPillars) {
+    final int pillars = math.max(0, totalPillars);
+    int level = 1;
+    int threshold = 0;
+    while (true) {
+      final int span = pillarsRequiredForLevel(level);
+      if (pillars < threshold + span) {
+        return level;
       }
+      threshold += span;
+      level += 1;
     }
-    return 1;
   }
 
-  static int heartsIntoCurrentLevel(int totalHearts) {
-    final int lvl = levelFromTotalHearts(totalHearts);
-    return math.max(0, totalHearts - totalHeartsForLevel(lvl));
+  static int pillarsIntoCurrentLevel(int totalPillars) {
+    final int lvl = levelFromTotalPillars(totalPillars);
+    return math.max(0, math.max(0, totalPillars) - cumulativePillarsForLevel(lvl));
   }
 
-  static int heartsSpanForCurrentLevel(int totalHearts) {
-    final int lvl = levelFromTotalHearts(totalHearts);
-    return math.max(1, totalHeartsForLevel(lvl + 1) - totalHeartsForLevel(lvl));
+  static int pillarsSpanForCurrentLevel(int totalPillars) {
+    final int lvl = levelFromTotalPillars(totalPillars);
+    return pillarsRequiredForLevel(lvl);
   }
 
-  static double progressInCurrentLevel(int totalHearts) {
-    final int into = heartsIntoCurrentLevel(totalHearts);
-    final int span = heartsSpanForCurrentLevel(totalHearts);
+  static double progressInCurrentLevel(int totalPillars) {
+    final int into = pillarsIntoCurrentLevel(totalPillars);
+    final int span = pillarsSpanForCurrentLevel(totalPillars);
     return (into / span).clamp(0.0, 1.0);
   }
 
-  static int heartsRemainingToNextLevel(int totalHearts) {
-    final int lvl = levelFromTotalHearts(totalHearts);
-    return math.max(0, totalHeartsForLevel(lvl + 1) - totalHearts);
+  static int pillarsRemainingToNextLevel(int totalPillars) {
+    final int lvl = levelFromTotalPillars(totalPillars);
+    return math.max(0, cumulativePillarsForLevel(lvl + 1) - math.max(0, totalPillars));
   }
 
   static int pillarsPerHeartForLevel(int level) {
@@ -293,21 +438,14 @@ class HeartProgression {
     return dir * math.min(34.0, (level - 1) * 7.0);
   }
 
-  static int availableHearts(int totalHearts, int spentHearts) =>
-      math.max(0, totalHearts - math.max(0, spentHearts));
-
-  static bool canAfford(int totalHearts, int spentHearts, int price) =>
-      availableHearts(totalHearts, spentHearts) >= price;
-
-  static bool isMapUnlocked(GameMap map, int totalHearts) =>
-      totalHearts >= map.requiredHearts;
+  static bool isMapUnlocked(GameMap map, List<String> unlockedMapIds) =>
+      map.diamondPrice == 0 || unlockedMapIds.contains(map.id);
 
   static bool isBirdUnlocked(
-    BirdSkin bird,
-    int totalHearts, {
+    BirdSkin bird, {
     List<String> purchasedIds = const <String>[],
   }) =>
-      totalHearts >= bird.unlockHearts || purchasedIds.contains(bird.name);
+      bird.diamondPrice == 0 || purchasedIds.contains(bird.name);
 
   static bool isPremiumSkinUnlocked(
     PremiumBirdSkin skin,
@@ -318,38 +456,77 @@ class HeartProgression {
   static bool isHomeTurfMatch(BirdSkin bird, GameMap map) =>
       map.recommendedBird == bird;
 
-  static GameMap? mapUnlockedBetween(
-      int prevTotalHearts, int newTotalHearts) {
+  static GameMap? nextLockedMap(List<String> unlockedMapIds) {
     for (final GameMap map in GameMap.values) {
-      final int req = map.requiredHearts;
-      if (req > 0 && prevTotalHearts < req && newTotalHearts >= req) {
-        return map;
-      }
+      if (!isMapUnlocked(map, unlockedMapIds)) return map;
     }
     return null;
   }
 
-  static BirdSkin? birdUnlockedBetween(
-      int prevTotalHearts, int newTotalHearts) {
-    for (final BirdSkin bird in BirdSkin.values) {
-      final int req = bird.unlockHearts;
-      if (req > 0 && prevTotalHearts < req && newTotalHearts >= req) {
-        return bird;
-      }
+  static DiamondPurchaseResult<String> unlockMapWithDiamonds(
+    GameMap map,
+    int diamonds,
+    List<String> unlockedMapIds,
+  ) {
+    if (isMapUnlocked(map, unlockedMapIds)) {
+      return DiamondPurchaseResult<String>(
+        ok: false,
+        diamonds: diamonds,
+        unlockedIds: List<String>.from(unlockedMapIds),
+        reason: 'already_unlocked',
+      );
     }
-    return null;
+    final int safeDiamonds = math.max(0, diamonds);
+    if (safeDiamonds < map.diamondPrice) {
+      return DiamondPurchaseResult<String>(
+        ok: false,
+        diamonds: safeDiamonds,
+        unlockedIds: List<String>.from(unlockedMapIds),
+        reason: 'insufficient_diamonds',
+      );
+    }
+    final Set<String> next = Set<String>.from(unlockedMapIds)..add(map.id);
+    return DiamondPurchaseResult<String>(
+      ok: true,
+      diamonds: safeDiamonds - map.diamondPrice,
+      unlockedIds: next.toList(),
+    );
   }
 
-  static GameMap? nextLockedMap(int totalHearts) {
-    for (final GameMap map in GameMap.values) {
-      if (map.requiredHearts > totalHearts) return map;
+  static DiamondPurchaseResult<String> unlockBirdWithDiamonds(
+    String birdId,
+    int price,
+    int diamonds,
+    List<String> purchasedBirdIds,
+  ) {
+    if (price <= 0 || purchasedBirdIds.contains(birdId)) {
+      return DiamondPurchaseResult<String>(
+        ok: false,
+        diamonds: diamonds,
+        unlockedIds: List<String>.from(purchasedBirdIds),
+        reason: 'already_unlocked',
+      );
     }
-    return null;
+    final int safeDiamonds = math.max(0, diamonds);
+    if (safeDiamonds < price) {
+      return DiamondPurchaseResult<String>(
+        ok: false,
+        diamonds: safeDiamonds,
+        unlockedIds: List<String>.from(purchasedBirdIds),
+        reason: 'insufficient_diamonds',
+      );
+    }
+    final Set<String> next = Set<String>.from(purchasedBirdIds)..add(birdId);
+    return DiamondPurchaseResult<String>(
+      ok: true,
+      diamonds: safeDiamonds - price,
+      unlockedIds: next.toList(),
+    );
   }
 
   static const int maxBirdUpgradeLevel = 5;
 
-  static const List<int> birdUpgradeCosts = <int>[10, 20, 35, 55, 80];
+  static const List<int> birdUpgradeCosts = <int>[25, 50, 90, 140, 210];
 
   static int birdUpgradeCost(int currentLevel) {
     if (currentLevel < 0 || currentLevel >= maxBirdUpgradeLevel) return 0;
@@ -361,6 +538,55 @@ class HeartProgression {
     Map<String, int> upgrades,
   ) =>
       (upgrades[birdId] ?? 0).clamp(0, maxBirdUpgradeLevel);
+
+  static BirdUpgradeResult upgradeBirdWithDiamonds(
+    String birdId,
+    int diamonds,
+    Map<String, int> upgrades,
+  ) {
+    final int curLv = birdUpgradeLevelFor(birdId, upgrades);
+    if (curLv >= maxBirdUpgradeLevel) {
+      return BirdUpgradeResult(
+        ok: false,
+        diamonds: diamonds,
+        upgrades: Map<String, int>.from(upgrades),
+        newLevel: curLv,
+        reason: 'max_level',
+      );
+    }
+    final int cost = birdUpgradeCost(curLv);
+    final int safeDiamonds = math.max(0, diamonds);
+    if (safeDiamonds < cost) {
+      return BirdUpgradeResult(
+        ok: false,
+        diamonds: safeDiamonds,
+        upgrades: Map<String, int>.from(upgrades),
+        newLevel: curLv,
+        reason: 'insufficient_diamonds',
+      );
+    }
+    final Map<String, int> next = Map<String, int>.from(upgrades)
+      ..[birdId] = curLv + 1;
+    return BirdUpgradeResult(
+      ok: true,
+      diamonds: safeDiamonds - cost,
+      upgrades: next,
+      newLevel: curLv + 1,
+    );
+  }
+
+  static List<AchievementDef> evaluateNewAchievements(
+    AchievementStats stats,
+    List<String> unlockedAchievementIds,
+  ) {
+    final List<AchievementDef> newly = <AchievementDef>[];
+    for (final AchievementDef ach in AchievementDef.all) {
+      if (!unlockedAchievementIds.contains(ach.id) && ach.check(stats)) {
+        newly.add(ach);
+      }
+    }
+    return newly;
+  }
 
   static int heartMasteryTier(int totalHearts) =>
       ActiveBirdProfile.masteryTierForHearts(totalHearts);

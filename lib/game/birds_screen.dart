@@ -11,14 +11,14 @@ class BirdsScreenResult {
   const BirdsScreenResult({
     required this.selectedBird,
     required this.selectedPremiumSkin,
-    required this.spentHearts,
+    required this.diamonds,
     required this.purchasedBirds,
     required this.birdUpgrades,
   });
 
   final BirdSkin selectedBird;
   final PremiumBirdSkin? selectedPremiumSkin;
-  final int spentHearts;
+  final int diamonds;
   final List<String> purchasedBirds;
   final Map<String, int> birdUpgrades;
 }
@@ -30,9 +30,9 @@ class BirdsScreen extends StatefulWidget {
     super.key,
     required this.selectedBird,
     required this.selectedMap,
+    required this.diamonds,
     required this.totalHearts,
     this.selectedPremiumSkin,
-    this.spentHearts = 0,
     this.purchasedBirds = const <String>[],
     this.birdUpgrades = const <String, int>{},
   });
@@ -40,8 +40,8 @@ class BirdsScreen extends StatefulWidget {
   final BirdSkin selectedBird;
   final PremiumBirdSkin? selectedPremiumSkin;
   final GameMap selectedMap;
+  final int diamonds;
   final int totalHearts;
-  final int spentHearts;
   final List<String> purchasedBirds;
   final Map<String, int> birdUpgrades;
 
@@ -52,10 +52,11 @@ class BirdsScreen extends StatefulWidget {
 class _BirdsScreenState extends State<BirdsScreen> {
   late BirdSkin _currentSelection;
   PremiumBirdSkin? _currentPremiumSkin;
-  late int _spentHearts;
+  late int _diamonds;
   late List<String> _purchasedBirds;
   late Map<String, int> _birdUpgrades;
   _BirdsTab _activeTab = _BirdsTab.all;
+  BirdRarity? _rarityFilter;
   String? _lockedHint;
   String? _shopFeedback;
 
@@ -64,7 +65,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
     super.initState();
     _currentSelection = widget.selectedBird;
     _currentPremiumSkin = widget.selectedPremiumSkin;
-    _spentHearts = widget.spentHearts;
+    _diamonds = widget.diamonds;
     _purchasedBirds = List<String>.from(widget.purchasedBirds);
     _birdUpgrades = Map<String, int>.from(widget.birdUpgrades);
   }
@@ -72,93 +73,126 @@ class _BirdsScreenState extends State<BirdsScreen> {
   BirdsScreenResult _buildResult() => BirdsScreenResult(
         selectedBird: _currentSelection,
         selectedPremiumSkin: _currentPremiumSkin,
-        spentHearts: _spentHearts,
+        diamonds: _diamonds,
         purchasedBirds: List<String>.from(_purchasedBirds),
         birdUpgrades: Map<String, int>.from(_birdUpgrades),
       );
 
-  void _handlePurchasePremium(PremiumBirdSkin skin, int price) {
-    final int available =
-        HeartProgression.availableHearts(widget.totalHearts, _spentHearts);
-    if (available < price) {
-      final int deficit = price - available;
+  void _handlePurchasePremium(PremiumBirdSkin skin) {
+    if (HeartProgression.isPremiumSkinUnlocked(skin, _purchasedBirds)) {
+      setState(() {
+        _currentPremiumSkin = skin;
+        _lockedHint = null;
+      });
+      Navigator.of(context).pop(_buildResult());
+      return;
+    }
+    final DiamondPurchaseResult<String> res =
+        HeartProgression.unlockBirdWithDiamonds(
+      skin.name,
+      skin.diamondPrice,
+      _diamonds,
+      _purchasedBirds,
+    );
+    if (!res.ok) {
+      final int deficit = math.max(0, skin.diamondPrice - _diamonds);
       setState(() {
         _lockedHint =
-            'Need $deficit more ♥ in your wallet ($available/$price ♥) to unlock ${skin.label}.';
+            'Insufficient Diamonds: need $deficit more ◆ ($_diamonds/${skin.diamondPrice} ◆) to unlock ${skin.label}.';
       });
       return;
     }
     setState(() {
-      if (!_purchasedBirds.contains(skin.name)) {
-        _purchasedBirds.add(skin.name);
-        _spentHearts += price;
-      }
+      _diamonds = res.diamonds;
+      _purchasedBirds = res.unlockedIds;
       _currentPremiumSkin = skin;
       _lockedHint = null;
-      _shopFeedback = 'Unlocked & Equipped ${skin.label} for $price ♥!';
+      _shopFeedback =
+          'Unlocked & Equipped ${skin.label} (${skin.rarity.label}) for ${skin.diamondPrice} ◆!';
     });
   }
 
-  void _handlePurchaseGarageBird(BirdSkin bird, int price) {
-    final int available =
-        HeartProgression.availableHearts(widget.totalHearts, _spentHearts);
-    if (available < price) {
-      final int deficit = price - available;
+  void _handlePurchaseGarageBird(BirdSkin bird) {
+    if (HeartProgression.isBirdUnlocked(bird, purchasedIds: _purchasedBirds)) {
+      setState(() {
+        _currentSelection = bird;
+        _currentPremiumSkin = null;
+        _lockedHint = null;
+      });
+      Navigator.of(context).pop(_buildResult());
+      return;
+    }
+    final DiamondPurchaseResult<String> res =
+        HeartProgression.unlockBirdWithDiamonds(
+      bird.name,
+      bird.diamondPrice,
+      _diamonds,
+      _purchasedBirds,
+    );
+    if (!res.ok) {
+      final int deficit = math.max(0, bird.diamondPrice - _diamonds);
       setState(() {
         _lockedHint =
-            'Need $deficit more ♥ to buy ${bird.label} early ($available/$price ♥) or earn ${math.max(0, bird.unlockHearts - widget.totalHearts)} more lifetime ♥.';
+            'Insufficient Diamonds: need $deficit more ◆ ($_diamonds/${bird.diamondPrice} ◆) to unlock ${bird.label}.';
       });
       return;
     }
     setState(() {
-      if (!_purchasedBirds.contains(bird.name)) {
-        _purchasedBirds.add(bird.name);
-        _spentHearts += price;
-      }
+      _diamonds = res.diamonds;
+      _purchasedBirds = res.unlockedIds;
       _currentSelection = bird;
       _currentPremiumSkin = null;
       _lockedHint = null;
-      _shopFeedback = 'Bought & Equipped ${bird.label} for $price ♥!';
+      _shopFeedback =
+          'Unlocked & Equipped ${bird.label} (${bird.rarity.label}) for ${bird.diamondPrice} ◆!';
     });
   }
 
-  void _handleUpgradeBird(String birdId, String label, int cost) {
+  void _handleUpgradeBird(String birdId, String label) {
     final int currentLv = HeartProgression.birdUpgradeLevelFor(
       birdId,
       _birdUpgrades,
     );
     if (currentLv >= HeartProgression.maxBirdUpgradeLevel) return;
-    final int available =
-        HeartProgression.availableHearts(widget.totalHearts, _spentHearts);
-    if (available < cost) {
-      final int deficit = cost - available;
+    final int cost = HeartProgression.birdUpgradeCost(currentLv);
+    final BirdUpgradeResult res = HeartProgression.upgradeBirdWithDiamonds(
+      birdId,
+      _diamonds,
+      _birdUpgrades,
+    );
+    if (!res.ok) {
+      final int deficit = math.max(0, cost - _diamonds);
       setState(() {
         _lockedHint =
-            'Need $deficit more ♥ to upgrade $label to Lv ${currentLv + 1} ($available/$cost ♥).';
+            'Need $deficit more ◆ to upgrade $label to Lv ${currentLv + 1} ($_diamonds/$cost ◆).';
       });
       return;
     }
     setState(() {
-      _spentHearts += cost;
-      _birdUpgrades[birdId] = currentLv + 1;
+      _diamonds = res.diamonds;
+      _birdUpgrades = res.upgrades;
       _lockedHint = null;
       _shopFeedback =
-          'Upgraded $label to Lv ${currentLv + 1} for $cost ♥! Capability boosted.';
+          'Upgraded $label to Lv ${res.newLevel} for $cost ◆! Capability boosted.';
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final int totalHearts = widget.totalHearts;
-    final int availableHearts =
-        HeartProgression.availableHearts(totalHearts, _spentHearts);
-    final int unlockedCount = BirdSkin.values
+    final int unlockedGarageCount = BirdSkin.values
         .where((BirdSkin s) => HeartProgression.isBirdUnlocked(
               s,
-              totalHearts,
               purchasedIds: _purchasedBirds,
             ))
         .length;
+    final int unlockedShopCount = PremiumBirdSkin.values
+        .where((PremiumBirdSkin s) =>
+            HeartProgression.isPremiumSkinUnlocked(s, _purchasedBirds))
+        .length;
+    final List<BirdSkin> visibleGarageBirds = BirdSkin.values
+        .where((BirdSkin s) => _rarityFilter == null || s.rarity == _rarityFilter)
+        .toList();
     final BirdSkin recommended = widget.selectedMap.recommendedBird;
 
     return Scaffold(
@@ -231,18 +265,18 @@ class _BirdsScreenState extends State<BirdsScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'BIRD GARAGE',
+                              'BIRD UNLOCKING & GARAGE',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: GameColors.brandNavy,
-                                fontSize: 17,
+                                fontSize: 16.5,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.5,
                               ),
                             ),
                             Text(
-                              '$unlockedCount/${BirdSkin.values.length} Garage · ${PremiumBirdSkin.values.length} Shop Skins · Spend ♥ without losing Level',
+                              '${unlockedGarageCount + unlockedShopCount}/${BirdSkin.values.length + PremiumBirdSkin.values.length} Unlocked · Common · Rare · Epic · Legendary',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -254,26 +288,26 @@ class _BirdsScreenState extends State<BirdsScreen> {
                           ],
                         ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '♥ $availableHearts',
-                            style: const TextStyle(
-                              color: GameColors.heartRed,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w900,
-                            ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0F2FE),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: const Color(0xFF0284C7).withValues(alpha: 0.35),
                           ),
-                          Text(
-                            'Total $totalHearts ♥',
-                            style: const TextStyle(
-                              color: Color(0xFF64748B),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
+                        ),
+                        child: Text(
+                          '◆ $_diamonds',
+                          style: const TextStyle(
+                            color: Color(0xFF0369A1),
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w900,
                           ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -281,7 +315,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      'Map #${widget.selectedMap.stageNumber} ${widget.selectedMap.label} (${widget.selectedMap.biomeName}) · Best Match: ${recommended.label}',
+                      'Map #${widget.selectedMap.stageNumber} ${widget.selectedMap.label} · Best Match: ${recommended.label}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -303,11 +337,38 @@ class _BirdsScreenState extends State<BirdsScreen> {
                     ),
                     child: Row(
                       children: [
-                        _buildTabButton(_BirdsTab.all, 'All'),
+                        _buildTabButton(_BirdsTab.all, 'All Birds'),
                         const SizedBox(width: 4),
-                        _buildTabButton(_BirdsTab.shop, 'Bird Shop'),
+                        _buildTabButton(_BirdsTab.shop, 'Elite Shop'),
                         const SizedBox(width: 4),
-                        _buildTabButton(_BirdsTab.garage, 'Garage'),
+                        _buildTabButton(_BirdsTab.garage, 'Fleet'),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _buildRarityChip(
+                          label: 'All Rarities',
+                          selected: _rarityFilter == null,
+                          color: GameColors.brandNavy,
+                          bgColor: const Color(0xFFF1F5F9),
+                          borderColor: GameColors.panelBorder.withValues(alpha: 0.14),
+                          onTap: () => setState(() => _rarityFilter = null),
+                        ),
+                        for (final BirdRarity r in BirdRarity.values) ...[
+                          const SizedBox(width: 6),
+                          _buildRarityChip(
+                            label: r.label,
+                            selected: _rarityFilter == r,
+                            color: r.color,
+                            bgColor: r.bgColor,
+                            borderColor: r.borderColor,
+                            onTap: () => setState(() => _rarityFilter = r),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -349,15 +410,16 @@ class _BirdsScreenState extends State<BirdsScreen> {
                     if (_activeTab == _BirdsTab.all ||
                         _activeTab == _BirdsTab.shop) ...[
                       BirdShop(
+                        diamonds: _diamonds,
                         totalHearts: totalHearts,
-                        spentHearts: _spentHearts,
                         purchasedBirds: _purchasedBirds,
                         selectedPremiumSkin: _currentPremiumSkin,
                         shopFeedback: _shopFeedback,
+                        rarityFilter: _rarityFilter,
                         birdUpgrades: _birdUpgrades,
                         onPurchasePremiumSkin: _handlePurchasePremium,
-                        onUpgradePremiumSkin: (PremiumBirdSkin skin, int cost) =>
-                            _handleUpgradeBird(skin.name, skin.label, cost),
+                        onUpgradePremiumSkin: (PremiumBirdSkin skin) =>
+                            _handleUpgradeBird(skin.name, skin.label),
                         onSelectPremiumSkin: (PremiumBirdSkin skin) {
                           setState(() {
                             _currentPremiumSkin = skin;
@@ -369,8 +431,9 @@ class _BirdsScreenState extends State<BirdsScreen> {
                       if (_activeTab == _BirdsTab.all)
                         const SizedBox(height: 20),
                     ],
-                    if (_activeTab == _BirdsTab.all ||
-                        _activeTab == _BirdsTab.garage) ...[
+                    if ((_activeTab == _BirdsTab.all ||
+                            _activeTab == _BirdsTab.garage) &&
+                        visibleGarageBirds.isNotEmpty) ...[
                       const Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -384,7 +447,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
                             ),
                           ),
                           Text(
-                            'Earn lifetime ♥ or buy early',
+                            'Unlock permanently with ◆ Diamonds',
                             style: TextStyle(
                               color: Color(0xFF64748B),
                               fontSize: 11,
@@ -400,11 +463,10 @@ class _BirdsScreenState extends State<BirdsScreen> {
                           BoxConstraints constraints,
                         ) {
                           final bool twoCol = constraints.maxWidth >= 680;
-                          final List<Widget> cards = BirdSkin.values
+                          final List<Widget> cards = visibleGarageBirds
                               .map((BirdSkin skin) => _buildGarageCard(
                                     skin: skin,
                                     totalHearts: totalHearts,
-                                    availableHearts: availableHearts,
                                   ))
                               .toList();
 
@@ -482,6 +544,41 @@ class _BirdsScreenState extends State<BirdsScreen> {
     );
   }
 
+  Widget _buildRarityChip({
+    required String label,
+    required bool selected,
+    required Color color,
+    required Color bgColor,
+    required Color borderColor,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? color : bgColor,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 32),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: selected ? color : borderColor),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : color,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildHeartMasteryBanner(int totalHearts) {
     final int tier = HeartProgression.heartMasteryTier(totalHearts);
     final int? nextThreshold =
@@ -519,7 +616,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'HEART MASTERY TIER $tier/5',
+                  'LIFELINE MASTERY TIER $tier/5',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 10.5,
@@ -532,8 +629,8 @@ class _BirdsScreenState extends State<BirdsScreen> {
               Expanded(
                 child: Text(
                   nextThreshold != null
-                      ? 'Next Tier at $nextThreshold ♥ ($totalHearts/$nextThreshold ♥)'
-                      : 'Max Lifetime Heart Mastery Active ($totalHearts ♥)',
+                      ? 'Next Milestone at $nextThreshold ♥ ($totalHearts/$nextThreshold ♥)'
+                      : 'Max Lifeline Mastery Active ($totalHearts ♥)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.right,
@@ -549,8 +646,8 @@ class _BirdsScreenState extends State<BirdsScreen> {
           const SizedBox(height: 6),
           Text(
             tier == 0
-                ? 'Collect 10 ♥ or spend wallet ♥ below to boost Glide, Speed, Agility, Magnet & Max Shields against 2♥ ⚡/● hazards!'
-                : 'Active Bonus to ALL Birds: +${(tier * 0.08).toStringAsFixed(2)}s Shield · +${tier * 5}% Magnet · -${(tier * 1.5).toStringAsFixed(1)}% Hitbox${tier >= 3 ? ' · +1 Max ♥' : ''}${tier >= 4 ? ' · +1 Start ♥' : ''}',
+                ? 'Hearts are lifelines only (never spent). Earn lifeline ♥ milestones for passive Glide & Shield boosts, and spend ◆ Diamonds below to unlock or upgrade birds!'
+                : 'Passive Lifeline Bonus: +${(tier * 0.08).toStringAsFixed(2)}s Shield · +${tier * 5}% Magnet · -${(tier * 1.5).toStringAsFixed(1)}% Hitbox${tier >= 3 ? ' · +1 Max ♥' : ''}${tier >= 4 ? ' · +1 Start ♥' : ''}',
             style: const TextStyle(
               color: GameColors.brandNavy,
               fontSize: 11,
@@ -577,11 +674,9 @@ class _BirdsScreenState extends State<BirdsScreen> {
   Widget _buildGarageCard({
     required BirdSkin skin,
     required int totalHearts,
-    required int availableHearts,
   }) {
     final bool unlocked = HeartProgression.isBirdUnlocked(
       skin,
-      totalHearts,
       purchasedIds: _purchasedBirds,
     );
     final int upgradeLevel =
@@ -596,17 +691,16 @@ class _BirdsScreenState extends State<BirdsScreen> {
     final bool isMaxUpgrade =
         upgradeLevel >= HeartProgression.maxBirdUpgradeLevel;
     final bool canUpgrade =
-        unlocked && !isMaxUpgrade && availableHearts >= upgradeCost;
+        unlocked && !isMaxUpgrade && _diamonds >= upgradeCost;
 
     final bool selected =
         unlocked && _currentPremiumSkin == null && skin == _currentSelection;
     final bool isMapBest = skin == widget.selectedMap.recommendedBird;
-    final int req = skin.unlockHearts;
-    final int remaining = math.max(0, req - totalHearts);
-    final bool canBuyEarly =
-        !unlocked && skin.shopPrice > 0 && availableHearts >= skin.shopPrice;
+    final int price = skin.diamondPrice;
+    final bool canAfford = _diamonds >= price;
+    final int deficit = math.max(0, price - _diamonds);
     final double progress =
-        req <= 0 ? 1.0 : (totalHearts / req).clamp(0.0, 1.0);
+        price <= 0 ? 1.0 : (_diamonds / price).clamp(0.0, 1.0);
 
     final double glideScore =
         ((1.15 - resolved.gravityScale) / 0.45).clamp(0.25, 1.0);
@@ -675,8 +769,46 @@ class _BirdsScreenState extends State<BirdsScreen> {
                             ),
                           ),
                         ),
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: skin.rarity.bgColor,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: skin.rarity.borderColor),
+                          ),
+                          child: Text(
+                            skin.rarity.label,
+                            style: TextStyle(
+                              color: skin.rarity.color,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${skin.role} · ${skin.homeBiomeName}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         Text(
-                          req == 0
+                          price == 0
                               ? (upgradeLevel > 0
                                   ? 'Starter · Lv$upgradeLevel'
                                   : 'Starter')
@@ -684,27 +816,18 @@ class _BirdsScreenState extends State<BirdsScreen> {
                                   ? (upgradeLevel > 0
                                       ? 'Unlocked · Lv$upgradeLevel'
                                       : 'Unlocked')
-                                  : '$req ♥'),
+                                  : '$price ◆'),
                           style: TextStyle(
                             color: unlocked
                                 ? GameColors.pipeMid
-                                : GameColors.heartRed,
+                                : (canAfford
+                                    ? const Color(0xFF0284C7)
+                                    : const Color(0xFF64748B)),
                             fontSize: 12,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${skin.role} · Home: ${skin.homeBiomeName}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF475569),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
                     ),
                     if (isMapBest) ...[
                       const SizedBox(height: 2),
@@ -793,62 +916,48 @@ class _BirdsScreenState extends State<BirdsScreen> {
                 minHeight: 5,
                 backgroundColor: const Color(0xFFE2E8F0),
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  GameColors.heartRed,
+                  Color(0xFF0284C7),
                 ),
               ),
             ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
+            const SizedBox(height: 8),
+            Material(
+              color: canAfford
+                  ? const Color(0xFF0284C7)
+                  : const Color(0xFFF1F5F9),
+              borderRadius: BorderRadius.circular(12),
+              child: InkWell(
+                onTap: () => _handlePurchaseGarageBird(skin),
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: canAfford
+                        ? null
+                        : Border.all(
+                            color: GameColors.panelBorder.withValues(alpha: 0.14),
+                          ),
+                  ),
                   child: Text(
-                    '$totalHearts/$req ♥ · $remaining more ♥',
-                    style: const TextStyle(
-                      color: Color(0xFF475569),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
+                    canAfford
+                        ? 'Unlock · $price ◆'
+                        : 'Need $deficit more ◆ ($_diamonds/$price ◆)',
+                    style: TextStyle(
+                      color: canAfford
+                          ? Colors.white
+                          : const Color(0xFF64748B),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ),
-                if (skin.shopPrice > 0)
-                  Material(
-                    color: canBuyEarly
-                        ? GameColors.heartRed
-                        : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(10),
-                    child: InkWell(
-                      onTap: () =>
-                          _handlePurchaseGarageBird(skin, skin.shopPrice),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          border: canBuyEarly
-                              ? null
-                              : Border.all(
-                                  color: GameColors.panelBorder
-                                      .withValues(alpha: 0.14),
-                                ),
-                        ),
-                        child: Text(
-                          'Buy Early · ${skin.shopPrice} ♥',
-                          style: TextStyle(
-                            color: canBuyEarly
-                                ? Colors.white
-                                : const Color(0xFF64748B),
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+              ),
             ),
           ] else
             Row(
@@ -888,14 +997,13 @@ class _BirdsScreenState extends State<BirdsScreen> {
                   color: isMaxUpgrade
                       ? const Color(0xFFECFDF5)
                       : (canUpgrade
-                          ? GameColors.heartRed
+                          ? const Color(0xFF0284C7)
                           : const Color(0xFFF1F5F9)),
                   borderRadius: BorderRadius.circular(12),
                   child: InkWell(
                     onTap: isMaxUpgrade
                         ? null
-                        : () =>
-                            _handleUpgradeBird(skin.name, skin.label, upgradeCost),
+                        : () => _handleUpgradeBird(skin.name, skin.label),
                     borderRadius: BorderRadius.circular(12),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 44),
@@ -916,7 +1024,7 @@ class _BirdsScreenState extends State<BirdsScreen> {
                                   )),
                       ),
                       child: Text(
-                        isMaxUpgrade ? 'MAX Lv5' : 'Up +1 · $upgradeCost ♥',
+                        isMaxUpgrade ? 'MAX Lv5' : 'Up +1 · $upgradeCost ◆',
                         style: TextStyle(
                           color: isMaxUpgrade
                               ? const Color(0xFF15803D)

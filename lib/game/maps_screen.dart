@@ -5,16 +5,32 @@ import 'package:material_ui/material_ui.dart';
 import 'game_config.dart';
 import 'game_state.dart';
 
+class MapsScreenResult {
+  const MapsScreenResult({
+    required this.selectedMap,
+    required this.diamonds,
+    required this.unlockedMaps,
+  });
+
+  final GameMap selectedMap;
+  final int diamonds;
+  final List<String> unlockedMaps;
+}
+
 class MapsScreen extends StatefulWidget {
   const MapsScreen({
     super.key,
     required this.selectedMap,
-    required this.totalHearts,
+    required this.diamonds,
+    required this.totalPillars,
+    required this.unlockedMaps,
     this.selectedBird = BirdSkin.skyCap,
   });
 
   final GameMap selectedMap;
-  final int totalHearts;
+  final int diamonds;
+  final int totalPillars;
+  final List<String> unlockedMaps;
   final BirdSkin selectedBird;
 
   @override
@@ -23,44 +39,87 @@ class MapsScreen extends StatefulWidget {
 
 class _MapsScreenState extends State<MapsScreen> {
   late GameMap _currentSelection;
-  String? _lockedHint;
-  // -1 = All (100), -2 = Unlocked, 0..9 = specific biome
-  int _filterMode = -1;
+  late int _diamonds;
+  late List<String> _unlockedMaps;
+  String? _feedbackText;
+  bool _feedbackIsError = false;
+  // null = All, 'unlocked' = Unlocked, else MapTier.name
+  String? _filterMode;
 
   @override
   void initState() {
     super.initState();
     _currentSelection = widget.selectedMap;
+    _diamonds = widget.diamonds;
+    _unlockedMaps = List<String>.from(widget.unlockedMaps);
   }
 
+  MapsScreenResult _buildResult() => MapsScreenResult(
+        selectedMap: _currentSelection,
+        diamonds: _diamonds,
+        unlockedMaps: List<String>.from(_unlockedMaps),
+      );
+
   List<GameMap> get _filteredMaps {
-    if (_filterMode == -1) return GameMap.values;
-    if (_filterMode == -2) {
+    if (_filterMode == null) return GameMap.values;
+    if (_filterMode == 'unlocked') {
       return GameMap.values
           .where(
-            (GameMap m) =>
-                HeartProgression.isMapUnlocked(m, widget.totalHearts),
+            (GameMap m) => HeartProgression.isMapUnlocked(m, _unlockedMaps),
           )
           .toList();
     }
     return GameMap.values
-        .where((GameMap m) => m.biomeIndex == _filterMode)
+        .where((GameMap m) => m.mapTier.name == _filterMode)
         .toList();
+  }
+
+  void _handleMapAction(GameMap map) {
+    final bool unlocked = HeartProgression.isMapUnlocked(map, _unlockedMaps);
+    if (unlocked) {
+      setState(() {
+        _currentSelection = map;
+        _feedbackText = null;
+      });
+      Navigator.of(context).pop(_buildResult());
+      return;
+    }
+
+    final DiamondPurchaseResult<String> res =
+        HeartProgression.unlockMapWithDiamonds(map, _diamonds, _unlockedMaps);
+    if (!res.ok) {
+      final int deficit = math.max(0, map.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Insufficient Diamonds: need $deficit more ◆ ($_diamonds/${map.diamondPrice} ◆) to unlock #${map.stageNumber} ${map.label}.';
+        _feedbackIsError = true;
+      });
+      return;
+    }
+    setState(() {
+      _diamonds = res.diamonds;
+      _unlockedMaps = res.unlockedIds;
+      _currentSelection = map;
+      _feedbackText =
+          'Unlocked #${map.stageNumber} ${map.label} (${map.mapTier.label}) for ${map.diamondPrice} ◆!';
+      _feedbackIsError = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final int totalHearts = widget.totalHearts;
-    final int level = HeartProgression.levelFromTotalHearts(totalHearts);
+    final int totalPillars = widget.totalPillars;
+    final int level = HeartProgression.levelFromTotalPillars(totalPillars);
     final String rankTitle = HeartProgression.rankTitleForLevel(level);
-    final int intoLevel = HeartProgression.heartsIntoCurrentLevel(totalHearts);
-    final int span = HeartProgression.heartsSpanForCurrentLevel(totalHearts);
+    final int intoLevel =
+        HeartProgression.pillarsIntoCurrentLevel(totalPillars);
+    final int span = HeartProgression.pillarsSpanForCurrentLevel(totalPillars);
+    final int remainingPillars =
+        HeartProgression.pillarsRemainingToNextLevel(totalPillars);
     final double levelProgress =
-        HeartProgression.progressInCurrentLevel(totalHearts);
-    final int pillarsPerHeart =
-        HeartProgression.pillarsPerHeartForLevel(level);
+        HeartProgression.progressInCurrentLevel(totalPillars);
     final int unlockedCount = GameMap.values
-        .where((GameMap m) => HeartProgression.isMapUnlocked(m, totalHearts))
+        .where((GameMap m) => HeartProgression.isMapUnlocked(m, _unlockedMaps))
         .length;
     final List<GameMap> visibleMaps = _filteredMaps;
 
@@ -97,7 +156,8 @@ class _MapsScreenState extends State<MapsScreen> {
                         color: const Color(0xFFF1F5F9),
                         borderRadius: BorderRadius.circular(12),
                         child: InkWell(
-                          onTap: () => Navigator.of(context).pop(_currentSelection),
+                          onTap: () =>
+                              Navigator.of(context).pop(_buildResult()),
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
                             constraints: const BoxConstraints(minHeight: 44),
@@ -144,7 +204,7 @@ class _MapsScreenState extends State<MapsScreen> {
                               ),
                             ),
                             Text(
-                              '$unlockedCount/${GameMap.values.length} Unlocked · 1 ♥ every $pillarsPerHeart pillars (Lv $level)',
+                              '$unlockedCount/${GameMap.values.length} Unlocked · Bronze → Silver → Gold → Diamond → Platinum',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -162,25 +222,29 @@ class _MapsScreenState extends State<MapsScreen> {
                           vertical: 6,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFFFF1F2),
+                          color: const Color(0xFFE0F2FE),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: GameColors.heartRed.withValues(alpha: 0.35),
+                            color: const Color(0xFF0284C7)
+                                .withValues(alpha: 0.35),
                           ),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
-                              Icons.favorite_rounded,
-                              color: GameColors.heartRed,
-                              size: 16,
+                            const Text(
+                              '◆',
+                              style: TextStyle(
+                                color: Color(0xFF0284C7),
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              '$totalHearts',
+                              '$_diamonds',
                               style: const TextStyle(
-                                color: GameColors.heartRed,
+                                color: Color(0xFF0369A1),
                                 fontSize: 14,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -191,7 +255,7 @@ class _MapsScreenState extends State<MapsScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  // Hill Climb-style Rank Progress Strip
+                  // Pillar-based Level Progress Strip
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -243,7 +307,7 @@ class _MapsScreenState extends State<MapsScreen> {
                               ],
                             ),
                             Text(
-                              '$intoLevel/$span ♥ to Lv ${level + 1}',
+                              '$intoLevel/$span pillars ($remainingPillars to Lv ${level + 1})',
                               style: const TextStyle(
                                 color: Color(0xFF475569),
                                 fontSize: 11,
@@ -260,7 +324,7 @@ class _MapsScreenState extends State<MapsScreen> {
                             minHeight: 6,
                             backgroundColor: const Color(0xFFE2E8F0),
                             valueColor: const AlwaysStoppedAnimation<Color>(
-                              GameColors.heartRed,
+                              Color(0xFF0284C7),
                             ),
                           ),
                         ),
@@ -268,7 +332,7 @@ class _MapsScreenState extends State<MapsScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // Biome Filter Strip (All 100 / Unlocked / 10 Biomes)
+                  // Map Tier Progression Filter Strip
                   SizedBox(
                     height: 36,
                     child: ListView(
@@ -276,21 +340,24 @@ class _MapsScreenState extends State<MapsScreen> {
                       children: [
                         _FilterChipButton(
                           label: 'All (100)',
-                          active: _filterMode == -1,
-                          onTap: () => setState(() => _filterMode = -1),
+                          active: _filterMode == null,
+                          onTap: () => setState(() => _filterMode = null),
                         ),
                         const SizedBox(width: 6),
                         _FilterChipButton(
                           label: 'Unlocked ($unlockedCount)',
-                          active: _filterMode == -2,
-                          onTap: () => setState(() => _filterMode = -2),
+                          active: _filterMode == 'unlocked',
+                          onTap: () => setState(() => _filterMode = 'unlocked'),
                         ),
-                        for (int b = 0; b < GameMap.biomeNames.length; b++) ...[
+                        for (int i = 0; i < MapTier.values.length; i++) ...[
                           const SizedBox(width: 6),
                           _FilterChipButton(
-                            label: '${b + 1}. ${GameMap.biomeNames[b]}',
-                            active: _filterMode == b,
-                            onTap: () => setState(() => _filterMode = b),
+                            label:
+                                '${i + 1}. ${MapTier.values[i].label} (${MapTier.values[i].stageRange})',
+                            active: _filterMode == MapTier.values[i].name,
+                            onTap: () => setState(
+                              () => _filterMode = MapTier.values[i].name,
+                            ),
                           ),
                         ],
                       ],
@@ -300,7 +367,7 @@ class _MapsScreenState extends State<MapsScreen> {
               ),
             ),
 
-            if (_lockedHint != null)
+            if (_feedbackText != null)
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
@@ -309,11 +376,13 @@ class _MapsScreenState extends State<MapsScreen> {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: GameColors.brandNavy,
+                  color: _feedbackIsError
+                      ? GameColors.brandNavy
+                      : const Color(0xFF0284C7),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  _lockedHint!,
+                  _feedbackText!,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: Colors.white,
@@ -331,7 +400,7 @@ class _MapsScreenState extends State<MapsScreen> {
                       ? 3
                       : (constraints.maxWidth >= 460 ? 2 : 1);
                   final double aspectRatio =
-                      crossAxisCount == 1 ? 1.40 : 0.88;
+                      crossAxisCount == 1 ? 1.38 : 0.85;
                   return GridView.builder(
                     padding: const EdgeInsets.all(14),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -343,330 +412,364 @@ class _MapsScreenState extends State<MapsScreen> {
                     itemCount: visibleMaps.length,
                     itemBuilder: (BuildContext context, int index) {
                       final GameMap map = visibleMaps[index];
+                      final MapTier tier = map.mapTier;
                       final bool unlocked =
-                          HeartProgression.isMapUnlocked(map, totalHearts);
+                          HeartProgression.isMapUnlocked(map, _unlockedMaps);
                       final bool selected =
                           unlocked && map.id == _currentSelection.id;
                       final bool birdMatches =
                           map.recommendedBird == widget.selectedBird;
-                      final int req = map.requiredHearts;
-                      final int remaining = math.max(0, req - totalHearts);
-                      final double unlockProgress = req <= 0
+                      final int price = map.diamondPrice;
+                      final bool canAfford = _diamonds >= price;
+                      final int deficit = math.max(0, price - _diamonds);
+                      final double unlockProgress = price <= 0
                           ? 1.0
-                          : (totalHearts / req).clamp(0.0, 1.0);
+                          : (_diamonds / price).clamp(0.0, 1.0);
 
                       return Material(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(18),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () {
-                            if (!unlocked) {
-                              setState(() {
-                                _lockedHint =
-                                    'Need $remaining more ♥ ($totalHearts/$req ♥) to unlock #${map.stageNumber} ${map.label}!';
-                              });
-                              return;
-                            }
-                            setState(() {
-                              _currentSelection = map;
-                              _lockedHint = null;
-                            });
-                            Navigator.of(context).pop(map);
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: selected
-                                    ? GameColors.accentSky
-                                    : GameColors.panelBorder
-                                        .withValues(alpha: 0.14),
-                                width: selected ? 2.0 : 1.2,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x140F2744),
-                                  blurRadius: 14,
-                                  offset: Offset(0, 4),
-                                ),
-                              ],
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: selected
+                                  ? GameColors.accentSky
+                                  : GameColors.panelBorder
+                                      .withValues(alpha: 0.14),
+                              width: selected ? 2.0 : 1.2,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Expanded(
-                                  flex: 5,
-                                  child: ClipRRect(
-                                    borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(16),
-                                    ),
-                                    child: Stack(
-                                      fit: StackFit.expand,
-                                      children: [
-                                        CustomPaint(
-                                          painter: _MapPreviewPainter(map: map),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x140F2744),
+                                blurRadius: 14,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                flex: 5,
+                                child: ClipRRect(
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(16),
+                                  ),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      CustomPaint(
+                                        painter: _MapPreviewPainter(map: map),
+                                      ),
+                                      Positioned(
+                                        top: 8,
+                                        left: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: GameColors.brandNavy
+                                                .withValues(alpha: 0.85),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            '#${map.stageNumber} · ${tier.shortLabel}',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
                                         ),
+                                      ),
+                                      Positioned(
+                                        bottom: 8,
+                                        left: 8,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 7,
+                                            vertical: 2.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.56),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            map.traitLabel,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (!unlocked)
+                                        Container(
+                                          color: GameColors.brandNavy
+                                              .withValues(alpha: 0.45),
+                                          alignment: Alignment.center,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: GameColors.brandNavy
+                                                  .withValues(alpha: 0.92),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.4),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const Icon(
+                                                  Icons.lock_rounded,
+                                                  color: Colors.white,
+                                                  size: 16,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  '$price ◆',
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      if (selected)
                                         Positioned(
                                           top: 8,
-                                          left: 8,
+                                          right: 8,
                                           child: Container(
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
                                               vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: GameColors.brandNavy
-                                                  .withValues(alpha: 0.85),
+                                              color: GameColors.accentSky,
                                               borderRadius:
                                                   BorderRadius.circular(8),
                                             ),
-                                            child: Text(
-                                              '#${map.stageNumber}',
-                                              style: const TextStyle(
+                                            child: const Text(
+                                              'SELECTED',
+                                              style: TextStyle(
                                                 color: Colors.white,
-                                                fontSize: 10.5,
+                                                fontSize: 10,
                                                 fontWeight: FontWeight.w900,
                                               ),
-                                            ),
-                                          ),
-                                        ),
-                                        Positioned(
-                                          bottom: 8,
-                                          left: 8,
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 7,
-                                              vertical: 2.5,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.black
-                                                  .withValues(alpha: 0.56),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              map.traitLabel,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 9.5,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        if (!unlocked)
-                                          Container(
-                                            color: GameColors.brandNavy
-                                                .withValues(alpha: 0.45),
-                                            alignment: Alignment.center,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 12,
-                                                vertical: 6,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: GameColors.brandNavy
-                                                    .withValues(alpha: 0.92),
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                                border: Border.all(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.4),
-                                                ),
-                                              ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
-                                                children: [
-                                                  const Icon(
-                                                    Icons.lock_rounded,
-                                                    color: Colors.white,
-                                                    size: 16,
-                                                  ),
-                                                  const SizedBox(width: 5),
-                                                  Text(
-                                                    '$req ♥ Required',
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 12,
-                                                      fontWeight:
-                                                          FontWeight.w900,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        if (selected)
-                                          Positioned(
-                                            top: 8,
-                                            right: 8,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 3,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: GameColors.accentSky,
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: const Text(
-                                                'SELECTED',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w900,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    12,
-                                    8,
-                                    12,
-                                    10,
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              map.label,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: GameColors.brandNavy,
-                                                fontSize: 14.5,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ),
-                                          Text(
-                                            req == 0 ? 'Starter' : '$req ♥',
-                                            style: TextStyle(
-                                              color: unlocked
-                                                  ? GameColors.pipeMid
-                                                  : GameColors.heartRed,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${map.biomeName} · ${map.description}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF64748B),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 5),
-                                      // Recommended Bird Badge
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 7,
-                                          vertical: 3,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: birdMatches
-                                              ? const Color(0xFFDCFCE7)
-                                              : const Color(0xFFF1F5F9),
-                                          borderRadius:
-                                              BorderRadius.circular(7),
-                                          border: Border.all(
-                                            color: birdMatches
-                                                ? const Color(0xFF22C55E)
-                                                : const Color(0xFFCBD5E1),
-                                          ),
-                                        ),
-                                        child: Text(
-                                          birdMatches
-                                              ? '★ Best Match: ${map.recommendedBird.label}'
-                                              : 'Best Bird: ${map.recommendedBird.label}',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: birdMatches
-                                                ? const Color(0xFF15803D)
-                                                : const Color(0xFF334155),
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(height: 7),
-                                      if (!unlocked) ...[
-                                        ClipRRect(
-                                          borderRadius:
-                                              BorderRadius.circular(5),
-                                          child: LinearProgressIndicator(
-                                            value: unlockProgress,
-                                            minHeight: 5,
-                                            backgroundColor:
-                                                const Color(0xFFE2E8F0),
-                                            valueColor:
-                                                const AlwaysStoppedAnimation<
-                                                    Color>(
-                                              GameColors.heartRed,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '$totalHearts/$req ♥ · Collect $remaining more ♥',
-                                          style: const TextStyle(
-                                            color: Color(0xFF475569),
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ] else
-                                        Container(
-                                          width: double.infinity,
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 6.5,
-                                          ),
-                                          alignment: Alignment.center,
-                                          decoration: BoxDecoration(
-                                            color: selected
-                                                ? GameColors.brandNavy
-                                                : GameColors.accentSky,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          child: Text(
-                                            selected
-                                                ? 'Selected · Play'
-                                                : 'Select Map',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w900,
                                             ),
                                           ),
                                         ),
                                     ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  8,
+                                  12,
+                                  10,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            map.label,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: GameColors.brandNavy,
+                                              fontSize: 14.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: tier.bgColor,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: tier.borderColor,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            tier.label,
+                                            style: TextStyle(
+                                              color: tier.color,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${map.biomeName} · ${map.description}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Color(0xFF64748B),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          price == 0
+                                              ? 'Starter'
+                                              : (unlocked
+                                                  ? 'Unlocked'
+                                                  : '$price ◆'),
+                                          style: TextStyle(
+                                            color: unlocked
+                                                ? const Color(0xFF10B981)
+                                                : (canAfford
+                                                    ? const Color(0xFF0284C7)
+                                                    : const Color(0xFF64748B)),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      birdMatches
+                                          ? '★ Best Match: ${map.recommendedBird.label}'
+                                          : 'Best Bird: ${map.recommendedBird.label}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: birdMatches
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFF334155),
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 7),
+                                    if (!unlocked) ...[
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(5),
+                                        child: LinearProgressIndicator(
+                                          value: unlockProgress,
+                                          minHeight: 5,
+                                          backgroundColor:
+                                              const Color(0xFFE2E8F0),
+                                          valueColor:
+                                              const AlwaysStoppedAnimation<
+                                                  Color>(
+                                            Color(0xFF0284C7),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Material(
+                                        color: canAfford
+                                            ? const Color(0xFF0284C7)
+                                            : const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: InkWell(
+                                          onTap: () => _handleMapAction(map),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 7.5,
+                                            ),
+                                            alignment: Alignment.center,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: canAfford
+                                                  ? null
+                                                  : Border.all(
+                                                      color: GameColors
+                                                          .panelBorder
+                                                          .withValues(
+                                                              alpha: 0.14),
+                                                    ),
+                                            ),
+                                            child: Text(
+                                              canAfford
+                                                  ? 'Unlock · $price ◆'
+                                                  : 'Need $deficit more ◆',
+                                              style: TextStyle(
+                                                color: canAfford
+                                                    ? Colors.white
+                                                    : const Color(0xFF64748B),
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ] else
+                                      Material(
+                                        color: selected
+                                            ? GameColors.brandNavy
+                                            : GameColors.accentSky,
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: InkWell(
+                                          onTap: () => _handleMapAction(map),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          child: Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 7.5,
+                                            ),
+                                            alignment: Alignment.center,
+                                            child: Text(
+                                              selected
+                                                  ? 'Selected · Play'
+                                                  : 'Select Map',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       );

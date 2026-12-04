@@ -7,35 +7,45 @@ import 'pixel_sprites.dart';
 class BirdShop extends StatelessWidget {
   const BirdShop({
     super.key,
+    required this.diamonds,
     required this.totalHearts,
-    required this.spentHearts,
     required this.purchasedBirds,
     required this.selectedPremiumSkin,
     required this.shopFeedback,
     required this.onPurchasePremiumSkin,
     required this.onSelectPremiumSkin,
+    this.rarityFilter,
     this.birdUpgrades = const <String, int>{},
     this.onUpgradePremiumSkin,
   });
 
+  final int diamonds;
   final int totalHearts;
-  final int spentHearts;
   final List<String> purchasedBirds;
   final PremiumBirdSkin? selectedPremiumSkin;
   final String? shopFeedback;
-  final void Function(PremiumBirdSkin skin, int price) onPurchasePremiumSkin;
+  final BirdRarity? rarityFilter;
+  final ValueChanged<PremiumBirdSkin> onPurchasePremiumSkin;
   final ValueChanged<PremiumBirdSkin> onSelectPremiumSkin;
   final Map<String, int> birdUpgrades;
-  final void Function(PremiumBirdSkin skin, int cost)? onUpgradePremiumSkin;
+  final ValueChanged<PremiumBirdSkin>? onUpgradePremiumSkin;
 
   @override
   Widget build(BuildContext context) {
-    final int availableHearts =
-        HeartProgression.availableHearts(totalHearts, spentHearts);
     final int ownedCount = PremiumBirdSkin.values
         .where((PremiumBirdSkin s) =>
             HeartProgression.isPremiumSkinUnlocked(s, purchasedBirds))
         .length;
+    final List<PremiumBirdSkin> visibleSkins = PremiumBirdSkin.values
+        .where(
+          (PremiumBirdSkin s) =>
+              rarityFilter == null || s.rarity == rarityFilter,
+        )
+        .toList();
+
+    if (visibleSkins.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -68,7 +78,7 @@ class BirdShop extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'BIRD SHOP',
+                          'ELITE BIRD SHOP',
                           style: TextStyle(
                             color: GameColors.brandNavy,
                             fontSize: 15,
@@ -78,7 +88,7 @@ class BirdShop extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$ownedCount/${PremiumBirdSkin.values.length} Premium Skins · Spending keeps Level & Maps unlocked',
+                          '$ownedCount/${PremiumBirdSkin.values.length} Elite Skins · Unlock permanently with Diamonds (independent of Maps)',
                           style: const TextStyle(
                             color: Color(0xFF475569),
                             fontSize: 11,
@@ -89,26 +99,26 @@ class BirdShop extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '♥ $availableHearts Available',
-                        style: const TextStyle(
-                          color: GameColors.heartRed,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w900,
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE0F2FE),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.35),
                       ),
-                      Text(
-                        '$spentHearts spent · $totalHearts lifetime',
-                        style: const TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    ),
+                    child: Text(
+                      '◆ $diamonds',
+                      style: const TextStyle(
+                        color: Color(0xFF0369A1),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
                       ),
-                    ],
+                    ),
                   ),
                 ],
               ),
@@ -140,11 +150,11 @@ class BirdShop extends StatelessWidget {
         LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
             final bool twoCol = constraints.maxWidth >= 680;
-            final List<Widget> cards = PremiumBirdSkin.values
+            final List<Widget> cards = visibleSkins
                 .map((PremiumBirdSkin skin) => _PremiumSkinCard(
                       skin: skin,
                       totalHearts: totalHearts,
-                      availableHearts: availableHearts,
+                      diamonds: diamonds,
                       upgradeLevel: HeartProgression.birdUpgradeLevelFor(
                         skin.name,
                         birdUpgrades,
@@ -154,12 +164,11 @@ class BirdShop extends StatelessWidget {
                         purchasedBirds,
                       ),
                       equipped: selectedPremiumSkin == skin,
-                      onPurchase: () =>
-                          onPurchasePremiumSkin(skin, skin.shopPrice),
+                      onPurchase: () => onPurchasePremiumSkin(skin),
                       onEquip: () => onSelectPremiumSkin(skin),
                       onUpgrade: onUpgradePremiumSkin == null
                           ? null
-                          : (int cost) => onUpgradePremiumSkin!(skin, cost),
+                          : () => onUpgradePremiumSkin!(skin),
                     ))
                 .toList();
 
@@ -206,7 +215,7 @@ class _PremiumSkinCard extends StatelessWidget {
   const _PremiumSkinCard({
     required this.skin,
     required this.totalHearts,
-    required this.availableHearts,
+    required this.diamonds,
     required this.upgradeLevel,
     required this.owned,
     required this.equipped,
@@ -217,30 +226,31 @@ class _PremiumSkinCard extends StatelessWidget {
 
   final PremiumBirdSkin skin;
   final int totalHearts;
-  final int availableHearts;
+  final int diamonds;
   final int upgradeLevel;
   final bool owned;
   final bool equipped;
   final VoidCallback onPurchase;
   final VoidCallback onEquip;
-  final ValueChanged<int>? onUpgrade;
+  final VoidCallback? onUpgrade;
 
   @override
   Widget build(BuildContext context) {
+    final BirdRarity rarity = skin.rarity;
     final ActiveBirdProfile resolved = ActiveBirdProfile.resolve(
       BirdSkin.skyCap,
       skin,
       totalHearts,
       upgradeLevel,
     );
-    final bool canAfford = availableHearts >= skin.shopPrice;
-    final int deficit = (skin.shopPrice - availableHearts).clamp(0, 999999);
-    final double progress = (availableHearts / skin.shopPrice).clamp(0.0, 1.0);
+    final bool canAfford = diamonds >= skin.diamondPrice;
+    final int deficit = (skin.diamondPrice - diamonds).clamp(0, 999999);
+    final double progress = (diamonds / skin.diamondPrice).clamp(0.0, 1.0);
     final int upgradeCost = HeartProgression.birdUpgradeCost(upgradeLevel);
     final bool isMaxUpgrade =
         upgradeLevel >= HeartProgression.maxBirdUpgradeLevel;
     final bool canUpgrade =
-        owned && !isMaxUpgrade && availableHearts >= upgradeCost;
+        owned && !isMaxUpgrade && diamonds >= upgradeCost;
 
     final double glideScore =
         ((1.15 - resolved.gravityScale) / 0.45).clamp(0.25, 1.0);
@@ -312,30 +322,60 @@ class _PremiumSkinCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: rarity.bgColor,
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(color: rarity.borderColor),
+                          ),
+                          child: Text(
+                            rarity.label,
+                            style: TextStyle(
+                              color: rarity.color,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            skin.role,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         Text(
-                          owned ? 'Owned' : '${skin.shopPrice} ♥',
+                          owned
+                              ? (upgradeLevel > 0
+                                  ? 'Owned · Lv$upgradeLevel'
+                                  : 'Owned')
+                              : '${skin.diamondPrice} ◆',
                           style: TextStyle(
                             color: owned
                                 ? const Color(0xFF10B981)
                                 : (canAfford
-                                    ? GameColors.heartRed
+                                    ? const Color(0xFF0284C7)
                                     : const Color(0xFF64748B)),
                             fontSize: 12,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${skin.role} · Premium Edition',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF475569),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -422,14 +462,14 @@ class _PremiumSkinCard extends StatelessWidget {
                 minHeight: 5,
                 backgroundColor: const Color(0xFFE2E8F0),
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  GameColors.heartRed,
+                  Color(0xFF0284C7),
                 ),
               ),
             ),
             const SizedBox(height: 8),
             Material(
               color: canAfford
-                  ? GameColors.heartRed
+                  ? const Color(0xFF0284C7)
                   : const Color(0xFFF1F5F9),
               borderRadius: BorderRadius.circular(12),
               child: InkWell(
@@ -453,8 +493,8 @@ class _PremiumSkinCard extends StatelessWidget {
                   ),
                   child: Text(
                     canAfford
-                        ? 'Unlock · ${skin.shopPrice} ♥'
-                        : 'Need $deficit more ♥ ($availableHearts/${skin.shopPrice} ♥)',
+                        ? 'Unlock · ${skin.diamondPrice} ◆'
+                        : 'Need $deficit more ◆ ($diamonds/${skin.diamondPrice} ◆)',
                     style: TextStyle(
                       color:
                           canAfford ? Colors.white : const Color(0xFF64748B),
@@ -483,7 +523,7 @@ class _PremiumSkinCard extends StatelessWidget {
                           vertical: 10,
                         ),
                         child: Text(
-                          equipped ? 'Equipped · Fly' : 'Equip Skin',
+                          equipped ? 'Equipped · Fly' : 'Equip Bird',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -500,11 +540,11 @@ class _PremiumSkinCard extends StatelessWidget {
                     color: isMaxUpgrade
                         ? const Color(0xFFECFDF5)
                         : (canUpgrade
-                            ? GameColors.heartRed
+                            ? const Color(0xFF0284C7)
                             : const Color(0xFFF1F5F9)),
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
-                      onTap: isMaxUpgrade ? null : () => onUpgrade!(upgradeCost),
+                      onTap: isMaxUpgrade ? null : onUpgrade,
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 44),
@@ -527,7 +567,7 @@ class _PremiumSkinCard extends StatelessWidget {
                         child: Text(
                           isMaxUpgrade
                               ? 'MAX Lv5'
-                              : 'Up +1 · $upgradeCost ♥',
+                              : 'Up +1 · $upgradeCost ◆',
                           style: TextStyle(
                             color: isMaxUpgrade
                                 ? const Color(0xFF15803D)

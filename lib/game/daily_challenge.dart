@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'game_config.dart';
+import 'game_state.dart';
 
 class SeededRng {
   SeededRng(int seed) : _state = seed & 0xFFFFFFFF;
@@ -321,6 +322,128 @@ class DailyChallengeService {
           subtitle: combined[i].subtitle,
           skin: combined[i].skin,
         ),
+    ];
+  }
+}
+
+class RankedEconomyLeaderboardRow {
+  const RankedEconomyLeaderboardRow({
+    required this.rank,
+    required this.entry,
+  });
+
+  final int rank;
+  final EconomyLeaderboardEntry entry;
+}
+
+class EconomyLeaderboardService {
+  static const List<EconomyLeaderboardEntry> _rivals = <EconomyLeaderboardEntry>[
+    EconomyLeaderboardEntry(
+      id: 'rival_sky_monarch',
+      name: 'Aether Monarch',
+      level: 7,
+      heartsRemaining: 1,
+      diamonds: 1680,
+      achievementsCount: 8,
+      bestScore: 68,
+      totalPillars: 740,
+      isPlayer: false,
+    ),
+    EconomyLeaderboardEntry(
+      id: 'rival_aurora_wing',
+      name: 'Aurora Wing',
+      level: 5,
+      heartsRemaining: 0,
+      diamonds: 920,
+      achievementsCount: 7,
+      bestScore: 52,
+      totalPillars: 410,
+      isPlayer: false,
+    ),
+    EconomyLeaderboardEntry(
+      id: 'rival_gale_striker',
+      name: 'Gale Striker',
+      level: 4,
+      heartsRemaining: 1,
+      diamonds: 610,
+      achievementsCount: 5,
+      bestScore: 39,
+      totalPillars: 290,
+      isPlayer: false,
+    ),
+    EconomyLeaderboardEntry(
+      id: 'rival_canyon_glider',
+      name: 'Canyon Glider',
+      level: 4,
+      heartsRemaining: 2,
+      diamonds: 610,
+      achievementsCount: 4,
+      bestScore: 34,
+      totalPillars: 260,
+      isPlayer: false,
+    ),
+    EconomyLeaderboardEntry(
+      id: 'rival_cloud_drifter',
+      name: 'Cloud Drifter',
+      level: 3,
+      heartsRemaining: 1,
+      diamonds: 340,
+      achievementsCount: 4,
+      bestScore: 28,
+      totalPillars: 185,
+      isPlayer: false,
+    ),
+    EconomyLeaderboardEntry(
+      id: 'rival_sky_hopper',
+      name: 'Sky Hopper',
+      level: 2,
+      heartsRemaining: 0,
+      diamonds: 145,
+      achievementsCount: 2,
+      bestScore: 19,
+      totalPillars: 82,
+      isPlayer: false,
+    ),
+    EconomyLeaderboardEntry(
+      id: 'rival_rookie_wing',
+      name: 'Rookie Wing',
+      level: 1,
+      heartsRemaining: 1,
+      diamonds: 45,
+      achievementsCount: 1,
+      bestScore: 9,
+      totalPillars: 24,
+      isPlayer: false,
+    ),
+  ];
+
+  static List<RankedEconomyLeaderboardRow> buildLeaderboard({
+    String name = 'You',
+    required int level,
+    required int heartsRemaining,
+    required int diamonds,
+    required int achievementsCount,
+    required int bestScore,
+    required int totalPillars,
+  }) {
+    final List<EconomyLeaderboardEntry> combined = <EconomyLeaderboardEntry>[
+      ..._rivals,
+      EconomyLeaderboardEntry(
+        id: 'player_you',
+        name: name,
+        level: level < 1 ? 1 : level,
+        heartsRemaining: heartsRemaining < 0 ? 0 : heartsRemaining,
+        diamonds: diamonds < 0 ? 0 : diamonds,
+        achievementsCount: achievementsCount < 0 ? 0 : achievementsCount,
+        bestScore: bestScore < 0 ? 0 : bestScore,
+        totalPillars: totalPillars < 0 ? 0 : totalPillars,
+        isPlayer: true,
+      ),
+    ];
+    combined.sort(EconomyLeaderboardEntry.compare);
+    return <RankedEconomyLeaderboardRow>[
+      for (int i = 0; i < combined.length; i++)
+        RankedEconomyLeaderboardRow(rank: i + 1, entry: combined[i]),
     ];
   }
 }

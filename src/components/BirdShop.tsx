@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { drawCool3DBird } from '../game/renderer3d';
 import {
-  getAvailableHearts,
+  BIRD_RARITIES,
+  BirdRarity,
   getBirdUpgradeCost,
   getBirdUpgradeLevel,
   isPremiumSkinUnlocked,
@@ -13,15 +14,16 @@ import {
 } from '../game/types';
 
 export interface BirdShopProps {
+  diamonds: number;
   totalHearts: number;
-  spentHearts: number;
   purchasedBirds: string[];
   selectedPremiumSkin: PremiumBirdSkin | null;
   shopFeedback: string | null;
+  rarityFilter?: BirdRarity | 'all';
   birdUpgrades?: Record<string, number>;
-  onPurchasePremiumSkin: (skin: PremiumBirdSkin, price: number) => void;
+  onPurchasePremiumSkin: (skin: PremiumBirdSkin) => void;
   onSelectPremiumSkin: (skin: PremiumBirdSkin) => void;
-  onUpgradePremiumSkin?: (skin: PremiumBirdSkin, cost: number) => void;
+  onUpgradePremiumSkin?: (skin: PremiumBirdSkin) => void;
 }
 
 function PremiumBirdThumbCanvas({ skin }: { skin: PremiumBirdSkin }) {
@@ -58,43 +60,46 @@ function PremiumBirdThumbCanvas({ skin }: { skin: PremiumBirdSkin }) {
 }
 
 export function BirdShop({
+  diamonds,
   totalHearts,
-  spentHearts,
   purchasedBirds,
   selectedPremiumSkin,
   shopFeedback,
+  rarityFilter = 'all',
   birdUpgrades = {},
   onPurchasePremiumSkin,
   onSelectPremiumSkin,
   onUpgradePremiumSkin,
 }: BirdShopProps) {
-  const availableHearts = getAvailableHearts(totalHearts, spentHearts);
   const ownedCount = PREMIUM_BIRD_SKIN_ORDER.filter((id) =>
     isPremiumSkinUnlocked(id, purchasedBirds)
   ).length;
 
+  const visibleSkins = PREMIUM_BIRD_SKIN_ORDER.filter(
+    (id) => rarityFilter === 'all' || PREMIUM_BIRD_SKINS[id].rarity === rarityFilter
+  );
+
+  if (visibleSkins.length === 0) {
+    return null;
+  }
+
   return (
-    <section aria-label="Bird Shop" className="space-y-3">
-      {/* Shop Header & Spendable Heart Wallet */}
+    <section aria-label="Elite Bird Shop" className="space-y-3">
       <div className="rounded-[18px] bg-white border border-[#1E3A5F]/15 shadow-[0_4px_14px_rgba(15,39,68,0.06)] p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="min-w-0">
             <h3 className="text-[15px] sm:text-base font-black tracking-wide text-[#15325B]">
-              BIRD SHOP
+              ELITE BIRD SHOP
             </h3>
             <p className="text-[11px] font-bold text-[#475569] tabular-nums">
-              {ownedCount}/{PREMIUM_BIRD_SKIN_ORDER.length} Premium Skins · Spending
-              hearts keeps your Level &amp; Maps unlocked
+              {ownedCount}/{PREMIUM_BIRD_SKIN_ORDER.length} Elite Skins · Unlock permanently with Diamonds (independent of Maps)
             </p>
           </div>
 
-          <div className="text-right shrink-0 tabular-nums">
-            <div className="text-sm font-black text-[#E5253A]">
-              ♥ {availableHearts} Available
-            </div>
-            <div className="text-[10.5px] font-bold text-[#64748B]">
-              {spentHearts} spent · {totalHearts} lifetime
-            </div>
+          <div className="px-3 py-1.5 rounded-xl bg-[#E0F2FE] border border-[#0284C7]/30 shrink-0 tabular-nums">
+            <span className="text-sm font-black text-[#0369A1]">
+              ◆ {diamonds.toLocaleString()}
+            </span>
           </div>
         </div>
 
@@ -105,10 +110,10 @@ export function BirdShop({
         )}
       </div>
 
-      {/* Premium Skins Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
-        {PREMIUM_BIRD_SKIN_ORDER.map((skinKey) => {
+        {visibleSkins.map((skinKey) => {
           const skin = PREMIUM_BIRD_SKINS[skinKey];
+          const rarity = BIRD_RARITIES[skin.rarity];
           const upgradeLevel = getBirdUpgradeLevel(skinKey, birdUpgrades);
           const resolved = resolveActiveBirdCapabilities(
             'skyCap',
@@ -118,16 +123,16 @@ export function BirdShop({
           );
           const owned = isPremiumSkinUnlocked(skinKey, purchasedBirds);
           const equipped = owned && selectedPremiumSkin === skinKey;
-          const canAfford = availableHearts >= skin.shopPrice;
-          const deficit = Math.max(0, skin.shopPrice - availableHearts);
+          const canAfford = diamonds >= skin.diamondPrice;
+          const deficit = Math.max(0, skin.diamondPrice - diamonds);
           const pct = Math.min(
             100,
-            Math.round((availableHearts / skin.shopPrice) * 100)
+            Math.round((diamonds / skin.diamondPrice) * 100)
           );
           const upgradeCost = getBirdUpgradeCost(upgradeLevel);
           const isMaxUpgrade = upgradeLevel >= MAX_BIRD_UPGRADE_LEVEL;
           const canUpgrade =
-            owned && !isMaxUpgrade && availableHearts >= upgradeCost;
+            owned && !isMaxUpgrade && diamonds >= upgradeCost;
 
           const glidePct = Math.round(
             Math.max(0.25, Math.min(1, (1.15 - resolved.gravityScale) / 0.45)) *
@@ -175,11 +180,26 @@ export function BirdShop({
                         {skin.label}
                       </span>
                       <span
+                        className="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 border"
+                        style={{
+                          backgroundColor: rarity.bgColor,
+                          color: rarity.color,
+                          borderColor: rarity.borderColor,
+                        }}
+                      >
+                        {rarity.label}
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-bold text-[#475569] truncate">
+                        {skin.role}
+                      </p>
+                      <span
                         className={`text-xs font-black shrink-0 tabular-nums ${
                           owned
                             ? 'text-[#10B981]'
                             : canAfford
-                              ? 'text-[#E5253A]'
+                              ? 'text-[#0284C7]'
                               : 'text-[#64748B]'
                         }`}
                       >
@@ -187,12 +207,9 @@ export function BirdShop({
                           ? upgradeLevel > 0
                             ? `Owned · Lv${upgradeLevel}`
                             : 'Owned'
-                          : `${skin.shopPrice} ♥`}
+                          : `${skin.diamondPrice.toLocaleString()} ◆`}
                       </span>
                     </div>
-                    <p className="text-[11px] font-bold text-[#475569] truncate">
-                      {skin.role} · Premium Edition
-                    </p>
                     <p className="mt-0.5 text-[10.5px] font-extrabold text-[#0369A1] truncate tabular-nums">
                       {skin.modifierBadges.join(' · ')}
                     </p>
@@ -253,24 +270,22 @@ export function BirdShop({
                 <div className="mt-2.5 space-y-2">
                   <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
                     <div
-                      className="h-full rounded-full bg-[#E5253A]"
+                      className="h-full rounded-full bg-[#0284C7]"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
                   <button
                     type="button"
-                    onClick={() =>
-                      onPurchasePremiumSkin(skinKey, skin.shopPrice)
-                    }
+                    onClick={() => onPurchasePremiumSkin(skinKey)}
                     className={`w-full min-h-[44px] rounded-xl text-xs font-black whitespace-nowrap transition-transform active:scale-[0.98] cursor-pointer ${
                       canAfford
-                        ? 'bg-[#E5253A] hover:bg-[#DC2626] text-white shadow-[0_3px_0_#9F1239]'
+                        ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white shadow-[0_3px_0_#075985]'
                         : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                     }`}
                   >
                     {canAfford
-                      ? `Unlock · ${skin.shopPrice} ♥`
-                      : `Need ${deficit} more ♥ (${availableHearts}/${skin.shopPrice} ♥)`}
+                      ? `Unlock · ${skin.diamondPrice.toLocaleString()} ◆`
+                      : `Need ${deficit.toLocaleString()} more ◆ (${diamonds}/${skin.diamondPrice} ◆)`}
                   </button>
                 </div>
               ) : (
@@ -284,22 +299,22 @@ export function BirdShop({
                         : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
                     }`}
                   >
-                    {equipped ? 'Equipped · Fly' : 'Equip Skin'}
+                    {equipped ? 'Equipped · Fly' : 'Equip Bird'}
                   </button>
                   {onUpgradePremiumSkin && (
                     <button
                       type="button"
                       disabled={isMaxUpgrade}
-                      onClick={() => onUpgradePremiumSkin(skinKey, upgradeCost)}
+                      onClick={() => onUpgradePremiumSkin(skinKey)}
                       className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
                         isMaxUpgrade
                           ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
                           : canUpgrade
-                            ? 'bg-[#E5253A] hover:bg-[#DC2626] text-white'
+                            ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
                             : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
                       }`}
                     >
-                      {isMaxUpgrade ? 'MAX Lv5' : `Up +1 · ${upgradeCost} ♥`}
+                      {isMaxUpgrade ? 'MAX Lv5' : `Up +1 · ${upgradeCost} ◆`}
                     </button>
                   )}
                 </div>

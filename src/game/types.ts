@@ -174,15 +174,63 @@ export function applyDifficultyToGameModes(difficulty: DifficultyLevel): void {
   }
 }
 
+export type BirdRarity = 'common' | 'rare' | 'epic' | 'legendary';
+
+export interface BirdRarityConfig {
+  id: BirdRarity;
+  label: string;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+}
+
+export const BIRD_RARITIES: Record<BirdRarity, BirdRarityConfig> = {
+  common: {
+    id: 'common',
+    label: 'Common',
+    color: '#475569',
+    bgColor: '#F1F5F9',
+    borderColor: '#94A3B8',
+  },
+  rare: {
+    id: 'rare',
+    label: 'Rare',
+    color: '#0369A1',
+    bgColor: '#E0F2FE',
+    borderColor: '#38BDF8',
+  },
+  epic: {
+    id: 'epic',
+    label: 'Epic',
+    color: '#7E22CE',
+    bgColor: '#F3E8FF',
+    borderColor: '#C084FC',
+  },
+  legendary: {
+    id: 'legendary',
+    label: 'Legendary',
+    color: '#B45309',
+    bgColor: '#FEF3C7',
+    borderColor: '#F59E0B',
+  },
+};
+
+export const BIRD_RARITY_ORDER: BirdRarity[] = [
+  'common',
+  'rare',
+  'epic',
+  'legendary',
+];
+
 export interface BirdCapabilities {
   id: BirdSkin;
   label: string;
   role: string;
+  rarity: BirdRarity;
   capabilitySummary: string;
   homeBiomeIndex: number;
   homeBiomeName: string;
-  unlockHearts: number;
-  shopPrice: number;
+  diamondPrice: number;
   gravityScale: number;
   flapScale: number;
   speedScale: number;
@@ -211,11 +259,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'skyCap',
     label: 'Sky Cap',
     role: 'Balanced All-Rounder',
+    rarity: 'common',
     capabilitySummary: 'Steady lift & crisp control across calm valley winds',
     homeBiomeIndex: 0,
     homeBiomeName: 'Sunny Skylands',
-    unlockHearts: 0,
-    shopPrice: 0,
+    diamondPrice: 0,
     gravityScale: 1.0,
     flapScale: 1.0,
     speedScale: 1.0,
@@ -238,11 +286,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'solarAce',
     label: 'Solar Ace',
     role: 'Canyon Thermal Glider',
+    rarity: 'common',
     capabilitySummary: 'Low-gravity glide & +8% lift to master deep canyons',
     homeBiomeIndex: 1,
     homeBiomeName: 'Sunset Canyons',
-    unlockHearts: 0,
-    shopPrice: 0,
+    diamondPrice: 40,
     gravityScale: 0.88,
     flapScale: 1.08,
     speedScale: 1.0,
@@ -265,11 +313,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'emeraldJet',
     label: 'Emerald Jet',
     role: 'Canopy Turbo Dart',
+    rarity: 'common',
     capabilitySummary: '+12% cruise speed & 10% slimmer frame for tight gates',
     homeBiomeIndex: 2,
     homeBiomeName: 'Emerald Canopy',
-    unlockHearts: 0,
-    shopPrice: 0,
+    diamondPrice: 75,
     gravityScale: 1.05,
     flapScale: 1.04,
     speedScale: 1.12,
@@ -292,11 +340,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'auroraOwl',
     label: 'Aurora Owl',
     role: 'Polar Magnet Seeker',
+    rarity: 'rare',
     capabilitySummary: '1.55x wide Heart Magnet + 2 starting shield hearts',
     homeBiomeIndex: 3,
     homeBiomeName: 'Aurora Night',
-    unlockHearts: 150,
-    shopPrice: 40,
+    diamondPrice: 140,
     gravityScale: 0.92,
     flapScale: 1.02,
     speedScale: 1.0,
@@ -319,11 +367,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'emberPhoenix',
     label: 'Ember Phoenix',
     role: 'Armored Firebird',
+    rarity: 'rare',
     capabilitySummary: '4 Max Shields, 2 starting ♥ & 2.0s Flame Shield aura',
     homeBiomeIndex: 4,
     homeBiomeName: 'Ember Peaks',
-    unlockHearts: 300,
-    shopPrice: 70,
+    diamondPrice: 220,
     gravityScale: 1.02,
     flapScale: 1.06,
     speedScale: 1.04,
@@ -346,11 +394,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'frostGlider',
     label: 'Frost Penguin',
     role: 'Arctic Wind Stabilizer',
+    rarity: 'rare',
     capabilitySummary: 'Heavy wind-cutting stability & 1.85s Frost Barrier',
     homeBiomeIndex: 5,
     homeBiomeName: 'Glacier Tundra',
-    unlockHearts: 500,
-    shopPrice: 110,
+    diamondPrice: 310,
     gravityScale: 1.06,
     flapScale: 1.08,
     speedScale: 0.98,
@@ -373,11 +421,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'duneSwift',
     label: 'Dune Swift',
     role: 'Desert Micro-Sprinter',
+    rarity: 'epic',
     capabilitySummary: 'Smallest hitbox (0.84x) & crisp micro-tap agility',
     homeBiomeIndex: 6,
     homeBiomeName: 'Golden Dunes',
-    unlockHearts: 750,
-    shopPrice: 160,
+    diamondPrice: 460,
     gravityScale: 0.94,
     flapScale: 0.95,
     speedScale: 1.08,
@@ -400,11 +448,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'coralDiver',
     label: 'Coral Pelagic',
     role: 'Abyssal Buoyant Flyer',
+    rarity: 'epic',
     capabilitySummary: '0.80x ultra-buoyant float, 1.35x magnet & 4 Max Shields',
     homeBiomeIndex: 7,
     homeBiomeName: 'Coral Abyss',
-    unlockHearts: 1050,
-    shopPrice: 220,
+    diamondPrice: 620,
     gravityScale: 0.8,
     flapScale: 0.96,
     speedScale: 0.98,
@@ -427,11 +475,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'neonCyber',
     label: 'Neon Cyber',
     role: 'Heart Overdrive Drone',
+    rarity: 'legendary',
     capabilitySummary: 'Fast heart-pillar charge (+33%) & 0.88x precision hull',
     homeBiomeIndex: 8,
     homeBiomeName: 'Neon Skyline',
-    unlockHearts: 1400,
-    shopPrice: 300,
+    diamondPrice: 980,
     gravityScale: 0.96,
     flapScale: 1.02,
     speedScale: 1.1,
@@ -454,11 +502,11 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     id: 'cosmicVoid',
     label: 'Cosmic Void',
     role: 'Apex Starlight Champion',
+    rarity: 'legendary',
     capabilitySummary: 'Apex stats: 0.86x glide, 0.86x hitbox, 1.5x magnet, 4 Max ♥',
     homeBiomeIndex: 9,
     homeBiomeName: 'Cosmic Void',
-    unlockHearts: 1800,
-    shopPrice: 400,
+    diamondPrice: 1350,
     gravityScale: 0.86,
     flapScale: 1.04,
     speedScale: 1.08,
@@ -496,9 +544,10 @@ export interface PremiumBirdSkinConfig {
   id: PremiumBirdSkin;
   label: string;
   role: string;
+  rarity: BirdRarity;
   capabilitySummary: string;
   modifierBadges: string[];
-  shopPrice: number;
+  diamondPrice: number;
   gravityScale: number;
   flapScale: number;
   speedScale: number;
@@ -523,9 +572,10 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
     id: 'royalSovereign',
     label: 'Royal Sovereign',
     role: 'Gilded Shield Guardian',
+    rarity: 'epic',
     capabilitySummary: '+1 Starting ♥, 1.80s Golden Shield, 1.20x Magnet & +4% Lift',
     modifierBadges: ['+1 Start ♥', '1.80s Shield', '1.20x Magnet', '+4% Lift'],
-    shopPrice: 25,
+    diamondPrice: 750,
     gravityScale: 0.96,
     flapScale: 1.04,
     speedScale: 1.0,
@@ -548,9 +598,10 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
     id: 'shadowPhantom',
     label: 'Shadow Phantom',
     role: 'Stealth Precision Flyer',
+    rarity: 'epic',
     capabilitySummary: '-14% Precision Hitbox (0.86x), +8% Speed & fast heart charge',
     modifierBadges: ['-14% Hitbox', '+8% Speed', '0.94x Glide', 'Bonus ♥/4p'],
-    shopPrice: 45,
+    diamondPrice: 880,
     gravityScale: 0.94,
     flapScale: 1.02,
     speedScale: 1.08,
@@ -573,9 +624,10 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
     id: 'heartSeraph',
     label: 'Heart Seraph',
     role: 'Radiant Heart Harvester',
+    rarity: 'legendary',
     capabilitySummary: '1.50x Heart Magnet, 4 Max Shields, 2 Start ♥ & rapid ♥ spawn',
     modifierBadges: ['1.50x Magnet', '4 Max ♥', '2 Start ♥', 'Bonus ♥/3p'],
-    shopPrice: 75,
+    diamondPrice: 1550,
     gravityScale: 0.9,
     flapScale: 1.04,
     speedScale: 1.02,
@@ -598,9 +650,10 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
     id: 'prismaticApex',
     label: 'Prismatic Apex',
     role: 'Diamond Prism Champion',
+    rarity: 'legendary',
     capabilitySummary: '0.84x Feather Glide, 0.85x Hitbox, 4 Max ♥ & 2.10s Prism Shield',
     modifierBadges: ['0.84x Glide', '-15% Hitbox', '4 Max ♥', '2.10s Shield'],
-    shopPrice: 110,
+    diamondPrice: 2100,
     gravityScale: 0.84,
     flapScale: 1.05,
     speedScale: 1.06,
@@ -629,7 +682,7 @@ export const PREMIUM_BIRD_SKIN_ORDER: PremiumBirdSkin[] = [
 ];
 
 export const MAX_BIRD_UPGRADE_LEVEL = 5;
-export const BIRD_UPGRADE_COSTS = [10, 20, 35, 55, 80] as const;
+export const BIRD_UPGRADE_COSTS = [25, 50, 90, 140, 210] as const;
 
 export function getBirdUpgradeCost(currentLevel: number): number {
   if (currentLevel < 0 || currentLevel >= MAX_BIRD_UPGRADE_LEVEL) return 0;
@@ -673,8 +726,9 @@ export function resolveActiveBirdCapabilities(
         ...base,
         label: prem.label,
         role: prem.role,
+        rarity: prem.rarity,
         capabilitySummary: prem.capabilitySummary,
-        shopPrice: prem.shopPrice,
+        diamondPrice: prem.diamondPrice,
         gravityScale: prem.gravityScale,
         flapScale: prem.flapScale,
         speedScale: prem.speedScale,
@@ -929,15 +983,90 @@ export type GroundPattern =
   | 'coralBed'
   | 'cyberCircuit';
 
+export type MapTier = 'bronze' | 'silver' | 'gold' | 'diamond' | 'platinum';
+
+export interface MapTierConfig {
+  id: MapTier;
+  label: string;
+  shortLabel: string;
+  order: number;
+  color: string;
+  bgColor: string;
+  borderColor: string;
+  stageRange: string;
+}
+
+export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
+  bronze: {
+    id: 'bronze',
+    label: 'Bronze Map',
+    shortLabel: 'Bronze',
+    order: 1,
+    color: '#B45309',
+    bgColor: '#FEF3C7',
+    borderColor: '#D97706',
+    stageRange: '1 – 20',
+  },
+  silver: {
+    id: 'silver',
+    label: 'Silver Map',
+    shortLabel: 'Silver',
+    order: 2,
+    color: '#475569',
+    bgColor: '#F1F5F9',
+    borderColor: '#94A3B8',
+    stageRange: '21 – 40',
+  },
+  gold: {
+    id: 'gold',
+    label: 'Gold Map',
+    shortLabel: 'Gold',
+    order: 3,
+    color: '#D97706',
+    bgColor: '#FEF9C3',
+    borderColor: '#F59E0B',
+    stageRange: '41 – 60',
+  },
+  diamond: {
+    id: 'diamond',
+    label: 'Diamond Map',
+    shortLabel: 'Diamond',
+    order: 4,
+    color: '#0284C7',
+    bgColor: '#E0F2FE',
+    borderColor: '#38BDF8',
+    stageRange: '61 – 80',
+  },
+  platinum: {
+    id: 'platinum',
+    label: 'Platinum Map',
+    shortLabel: 'Platinum',
+    order: 5,
+    color: '#0F766E',
+    bgColor: '#CCFBF1',
+    borderColor: '#14B8A6',
+    stageRange: '81 – 100',
+  },
+};
+
+export const MAP_TIER_ORDER: MapTier[] = [
+  'bronze',
+  'silver',
+  'gold',
+  'diamond',
+  'platinum',
+];
+
 export interface MapConfig {
   id: GameMap;
   stageNumber: number;
   biomeIndex: number;
   biomeName: string;
+  mapTier: MapTier;
   label: string;
   description: string;
   traitLabel: string;
-  requiredHearts: number;
+  diamondPrice: number;
   recommendedBird: BirdSkin;
   gravityScale: number;
   speedScale: number;
@@ -1605,10 +1734,34 @@ const LEGACY_MAP_IDS: Record<number, string> = {
   40: 'volcanicEmber',
 };
 
-export function requiredHeartsForMapIndex(index: number): number {
+export function mapTierForIndex(index: number): MapTier {
+  if (index < 20) return 'bronze';
+  if (index < 40) return 'silver';
+  if (index < 60) return 'gold';
+  if (index < 80) return 'diamond';
+  return 'platinum';
+}
+
+export function diamondPriceForMapIndex(index: number): number {
   if (index <= 0) return 0;
-  if (index === 1) return 100;
-  return 100 + (index - 1) * 25 + Math.floor(((index - 1) * (index - 2)) / 2);
+  if (index < 20) {
+    // Bronze Map (Stages 2–20): 25 -> 205 ◆
+    return 25 + (index - 1) * 10;
+  }
+  if (index < 40) {
+    // Silver Map (Stages 21–40): 300 -> 775 ◆
+    return 300 + (index - 20) * 25;
+  }
+  if (index < 60) {
+    // Gold Map (Stages 41–60): 950 -> 1995 ◆
+    return 950 + (index - 40) * 55;
+  }
+  if (index < 80) {
+    // Diamond Map (Stages 61–80): 2400 -> 4490 ◆
+    return 2400 + (index - 60) * 110;
+  }
+  // Platinum Map (Stages 81–100): 5200 -> 9000 ◆
+  return 5200 + (index - 80) * 200;
 }
 
 const TERRAIN_STYLES: TerrainStyle[] = [
@@ -1799,10 +1952,11 @@ for (let b = 0; b < BIOME_BLUEPRINTS.length; b++) {
       stageNumber,
       biomeIndex: b,
       biomeName: bp.name,
+      mapTier: mapTierForIndex(idx),
       label: bp.stageNames[s],
       description: bp.stageFlavor[s],
       traitLabel: `${TERRAIN_LABELS[terrainStyle]} · ${ATMOSPHERE_LABELS[atmosphereKind]}`,
-      requiredHearts: requiredHeartsForMapIndex(idx),
+      diamondPrice: diamondPriceForMapIndex(idx),
       recommendedBird: bp.recommendedBird,
       gravityScale,
       speedScale,
@@ -1900,22 +2054,11 @@ export function getMapConfig(mapId: GameMap): MapConfig {
   return GAME_MAPS[mapId] ?? ALL_MAPS_LIST[0];
 }
 
-export function getAvailableHearts(
-  totalHearts: number,
-  spentHearts: number
-): number {
-  return Math.max(0, totalHearts - Math.max(0, spentHearts));
-}
-
 export function isBirdUnlocked(
   bird: BirdSkin,
-  totalHearts: number,
   purchasedIds: readonly string[] = []
 ): boolean {
-  return (
-    totalHearts >= BIRD_SKINS[bird].unlockHearts ||
-    purchasedIds.includes(bird)
-  );
+  return BIRD_SKINS[bird].diamondPrice === 0 || purchasedIds.includes(bird);
 }
 
 export function isPremiumSkinUnlocked(
@@ -1929,10 +2072,57 @@ export function isHomeTurfMatch(bird: BirdSkin, mapId: GameMap): boolean {
   return getMapConfig(mapId).recommendedBird === bird;
 }
 
-// Hill Climb-style escalating rank thresholds (each rank requires noticeably more hearts)
-const LEVEL_THRESHOLDS = [
-  0, 1, 3, 7, 14, 25, 40, 60, 85, 115, 155, 205, 265, 340, 430, 540, 670, 820,
-];
+// Pillar-based Level Progression:
+// Lv1: 50 pillars, Lv2: 75, Lv3: 100, Lv4: 125, Lv5: 150, Lv6+: +25 per level
+export function pillarsRequiredForLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  return 50 + (safeLevel - 1) * 25;
+}
+
+export function cumulativePillarsForLevel(level: number): number {
+  const safeLevel = Math.max(1, Math.floor(level));
+  if (safeLevel <= 1) return 0;
+  let total = 0;
+  for (let l = 1; l < safeLevel; l++) {
+    total += pillarsRequiredForLevel(l);
+  }
+  return total;
+}
+
+export function levelFromTotalPillars(totalPillars: number): number {
+  const pillars = Math.max(0, Math.floor(totalPillars));
+  let level = 1;
+  let threshold = 0;
+  while (true) {
+    const span = pillarsRequiredForLevel(level);
+    if (pillars < threshold + span) {
+      return level;
+    }
+    threshold += span;
+    level += 1;
+  }
+}
+
+export function pillarsIntoCurrentLevel(totalPillars: number): number {
+  const lvl = levelFromTotalPillars(totalPillars);
+  return Math.max(0, Math.floor(totalPillars) - cumulativePillarsForLevel(lvl));
+}
+
+export function pillarsSpanForCurrentLevel(totalPillars: number): number {
+  const lvl = levelFromTotalPillars(totalPillars);
+  return pillarsRequiredForLevel(lvl);
+}
+
+export function progressInCurrentLevel(totalPillars: number): number {
+  const into = pillarsIntoCurrentLevel(totalPillars);
+  const span = pillarsSpanForCurrentLevel(totalPillars);
+  return Math.max(0, Math.min(1, into / span));
+}
+
+export function pillarsRemainingToNextLevel(totalPillars: number): number {
+  const lvl = levelFromTotalPillars(totalPillars);
+  return Math.max(0, cumulativePillarsForLevel(lvl + 1) - Math.floor(totalPillars));
+}
 
 const RANK_TITLES = [
   'Rookie Pilot',
@@ -1950,48 +2140,6 @@ const RANK_TITLES = [
 export function rankTitleForLevel(level: number): string {
   const idx = Math.max(0, Math.min(RANK_TITLES.length - 1, level - 1));
   return RANK_TITLES[idx];
-}
-
-export function totalHeartsForLevel(level: number): number {
-  if (level <= 1) return 0;
-  if (level <= LEVEL_THRESHOLDS.length) {
-    return LEVEL_THRESHOLDS[level - 1];
-  }
-  let total = LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1];
-  for (let l = LEVEL_THRESHOLDS.length + 1; l <= level; l++) {
-    total += 150 + (l - LEVEL_THRESHOLDS.length) * 35;
-  }
-  return total;
-}
-
-export function levelFromTotalHearts(totalHearts: number): number {
-  if (totalHearts <= 0) return 1;
-  for (let lvl = LEVEL_THRESHOLDS.length; lvl >= 1; lvl--) {
-    if (totalHearts >= LEVEL_THRESHOLDS[lvl - 1]) {
-      if (
-        lvl === LEVEL_THRESHOLDS.length &&
-        totalHearts > LEVEL_THRESHOLDS[LEVEL_THRESHOLDS.length - 1]
-      ) {
-        let curLvl = LEVEL_THRESHOLDS.length;
-        while (totalHearts >= totalHeartsForLevel(curLvl + 1)) {
-          curLvl += 1;
-        }
-        return curLvl;
-      }
-      return lvl;
-    }
-  }
-  return 1;
-}
-
-export function heartsIntoCurrentLevel(totalHearts: number): number {
-  const lvl = levelFromTotalHearts(totalHearts);
-  return Math.max(0, totalHearts - totalHeartsForLevel(lvl));
-}
-
-export function heartsSpanForCurrentLevel(totalHearts: number): number {
-  const lvl = levelFromTotalHearts(totalHearts);
-  return Math.max(1, totalHeartsForLevel(lvl + 1) - totalHeartsForLevel(lvl));
 }
 
 export function pillarsPerHeartForLevel(level: number): number {
@@ -2020,40 +2168,269 @@ export function heartVerticalOffsetForLevel(
   return dir * Math.min(34, (level - 1) * 7);
 }
 
-export function isMapUnlocked(map: GameMap, totalHearts: number): boolean {
-  return totalHearts >= getMapConfig(map).requiredHearts;
+export function isMapUnlocked(
+  map: GameMap,
+  unlockedMapIds: readonly string[] = ['skyPastel']
+): boolean {
+  const cfg = getMapConfig(map);
+  return cfg.diamondPrice === 0 || unlockedMapIds.includes(cfg.id);
 }
 
-export function mapUnlockedBetween(
-  prevTotalHearts: number,
-  newTotalHearts: number
-): GameMap | null {
+export function nextAffordableOrLockedMap(
+  unlockedMapIds: readonly string[]
+): MapConfig | null {
   for (const m of ALL_MAPS_LIST) {
-    if (m.requiredHearts > 0 && prevTotalHearts < m.requiredHearts && newTotalHearts >= m.requiredHearts) {
-      return m.id;
+    if (!isMapUnlocked(m.id, unlockedMapIds)) return m;
+  }
+  return null;
+}
+
+export interface DiamondPurchaseResult<T extends string = string> {
+  ok: boolean;
+  diamonds: number;
+  unlockedIds: T[];
+  reason?: 'already_unlocked' | 'insufficient_diamonds' | 'invalid';
+}
+
+export function unlockMapWithDiamonds(
+  mapId: GameMap,
+  diamonds: number,
+  unlockedMapIds: readonly string[]
+): DiamondPurchaseResult<GameMap> {
+  const cfg = GAME_MAPS[mapId];
+  if (!cfg) {
+    return { ok: false, diamonds, unlockedIds: [...unlockedMapIds], reason: 'invalid' };
+  }
+  if (isMapUnlocked(cfg.id, unlockedMapIds)) {
+    return {
+      ok: false,
+      diamonds,
+      unlockedIds: [...unlockedMapIds],
+      reason: 'already_unlocked',
+    };
+  }
+  const safeDiamonds = Math.max(0, Math.floor(diamonds));
+  if (safeDiamonds < cfg.diamondPrice) {
+    return {
+      ok: false,
+      diamonds: safeDiamonds,
+      unlockedIds: [...unlockedMapIds],
+      reason: 'insufficient_diamonds',
+    };
+  }
+  return {
+    ok: true,
+    diamonds: safeDiamonds - cfg.diamondPrice,
+    unlockedIds: Array.from(new Set([...unlockedMapIds, cfg.id])),
+  };
+}
+
+export function unlockBirdWithDiamonds(
+  birdId: BirdSkin | PremiumBirdSkin,
+  diamonds: number,
+  purchasedBirdIds: readonly string[]
+): DiamondPurchaseResult<string> {
+  const regular = BIRD_SKINS[birdId as BirdSkin];
+  const premium = PREMIUM_BIRD_SKINS[birdId as PremiumBirdSkin];
+  const price = regular?.diamondPrice ?? premium?.diamondPrice;
+  if (price === undefined) {
+    return {
+      ok: false,
+      diamonds,
+      unlockedIds: [...purchasedBirdIds],
+      reason: 'invalid',
+    };
+  }
+  if (price === 0 || purchasedBirdIds.includes(birdId)) {
+    return {
+      ok: false,
+      diamonds,
+      unlockedIds: [...purchasedBirdIds],
+      reason: 'already_unlocked',
+    };
+  }
+  const safeDiamonds = Math.max(0, Math.floor(diamonds));
+  if (safeDiamonds < price) {
+    return {
+      ok: false,
+      diamonds: safeDiamonds,
+      unlockedIds: [...purchasedBirdIds],
+      reason: 'insufficient_diamonds',
+    };
+  }
+  return {
+    ok: true,
+    diamonds: safeDiamonds - price,
+    unlockedIds: Array.from(new Set([...purchasedBirdIds, birdId])),
+  };
+}
+
+export interface BirdUpgradeResult {
+  ok: boolean;
+  diamonds: number;
+  upgrades: Record<string, number>;
+  newLevel: number;
+  reason?: 'max_level' | 'insufficient_diamonds';
+}
+
+export function upgradeBirdWithDiamonds(
+  birdId: string,
+  diamonds: number,
+  upgrades: Record<string, number>
+): BirdUpgradeResult {
+  const curLv = getBirdUpgradeLevel(birdId, upgrades);
+  if (curLv >= MAX_BIRD_UPGRADE_LEVEL) {
+    return {
+      ok: false,
+      diamonds,
+      upgrades: { ...upgrades },
+      newLevel: curLv,
+      reason: 'max_level',
+    };
+  }
+  const cost = getBirdUpgradeCost(curLv);
+  const safeDiamonds = Math.max(0, Math.floor(diamonds));
+  if (safeDiamonds < cost) {
+    return {
+      ok: false,
+      diamonds: safeDiamonds,
+      upgrades: { ...upgrades },
+      newLevel: curLv,
+      reason: 'insufficient_diamonds',
+    };
+  }
+  const nextUpgrades = { ...upgrades, [birdId]: curLv + 1 };
+  return {
+    ok: true,
+    diamonds: safeDiamonds - cost,
+    upgrades: nextUpgrades,
+    newLevel: curLv + 1,
+  };
+}
+
+export interface AchievementStats {
+  totalPillars: number;
+  bestScore: number;
+  goldenHearts: number;
+  unlockedBirdsCount: number;
+  unlockedMapsCount: number;
+}
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  diamondReward: number;
+  check: (stats: AchievementStats) => boolean;
+}
+
+export const ACHIEVEMENTS: AchievementDef[] = [
+  {
+    id: 'first_flight',
+    title: 'First Flight',
+    description: 'Clear 10 total pillars',
+    diamondReward: 15,
+    check: (s) => s.totalPillars >= 10,
+  },
+  {
+    id: 'level_two_pilot',
+    title: 'Sky Climber',
+    description: 'Reach Level 2 (50 pillars cleared)',
+    diamondReward: 25,
+    check: (s) => s.totalPillars >= 50,
+  },
+  {
+    id: 'centurion_pillars',
+    title: 'Centurion Flyer',
+    description: 'Clear 100 total pillars',
+    diamondReward: 40,
+    check: (s) => s.totalPillars >= 100,
+  },
+  {
+    id: 'level_four_ace',
+    title: 'Horizon Master',
+    description: 'Reach Level 4 (225 pillars cleared)',
+    diamondReward: 65,
+    check: (s) => s.totalPillars >= 225,
+  },
+  {
+    id: 'sharpshooter_25',
+    title: 'Sharpshooter',
+    description: 'Score 25+ in a single run',
+    diamondReward: 30,
+    check: (s) => s.bestScore >= 25,
+  },
+  {
+    id: 'ace_pilot_50',
+    title: 'Ace Pilot',
+    description: 'Score 50+ in a single run',
+    diamondReward: 60,
+    check: (s) => s.bestScore >= 50,
+  },
+  {
+    id: 'golden_seeker',
+    title: 'Golden Seeker',
+    description: 'Collect 5 Golden Hearts',
+    diamondReward: 35,
+    check: (s) => s.goldenHearts >= 5,
+  },
+  {
+    id: 'collector_bird',
+    title: 'Flock Collector',
+    description: 'Unlock 3 birds with Diamonds',
+    diamondReward: 30,
+    check: (s) => s.unlockedBirdsCount >= 3,
+  },
+  {
+    id: 'explorer_maps',
+    title: 'World Explorer',
+    description: 'Unlock 5 maps with Diamonds',
+    diamondReward: 45,
+    check: (s) => s.unlockedMapsCount >= 5,
+  },
+];
+
+export function evaluateNewAchievements(
+  stats: AchievementStats,
+  unlockedAchievementIds: readonly string[]
+): { newlyUnlocked: AchievementDef[]; bonusDiamonds: number } {
+  const newlyUnlocked: AchievementDef[] = [];
+  let bonusDiamonds = 0;
+  for (const ach of ACHIEVEMENTS) {
+    if (!unlockedAchievementIds.includes(ach.id) && ach.check(stats)) {
+      newlyUnlocked.push(ach);
+      bonusDiamonds += ach.diamondReward;
     }
   }
-  return null;
+  return { newlyUnlocked, bonusDiamonds };
 }
 
-export function nextLockedMap(totalHearts: number): GameMap | null {
-  for (const m of ALL_MAPS_LIST) {
-    if (m.requiredHearts > totalHearts) return m.id;
-  }
-  return null;
+export interface EconomyLeaderboardEntry {
+  id: string;
+  name: string;
+  level: number;
+  heartsRemaining: number;
+  diamonds: number;
+  achievementsCount: number;
+  bestScore: number;
+  totalPillars: number;
+  isPlayer: boolean;
 }
 
-export function birdUnlockedBetween(
-  prevTotalHearts: number,
-  newTotalHearts: number
-): BirdSkin | null {
-  for (const b of BIRD_SKIN_ORDER) {
-    const req = BIRD_SKINS[b].unlockHearts;
-    if (req > 0 && prevTotalHearts < req && newTotalHearts >= req) {
-      return b;
-    }
+export function compareLeaderboardEntries(
+  a: EconomyLeaderboardEntry,
+  b: EconomyLeaderboardEntry
+): number {
+  if (b.level !== a.level) return b.level - a.level;
+  if (a.heartsRemaining !== b.heartsRemaining) {
+    return a.heartsRemaining - b.heartsRemaining;
   }
-  return null;
+  if (b.diamonds !== a.diamonds) return b.diamonds - a.diamonds;
+  if (b.achievementsCount !== a.achievementsCount) {
+    return b.achievementsCount - a.achievementsCount;
+  }
+  if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
+  return b.totalPillars - a.totalPillars;
 }
 
 export type RankCategory =

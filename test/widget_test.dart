@@ -7,69 +7,92 @@ import 'package:flappy_birds_game/game/game_state.dart';
 import 'package:flappy_birds_game/main.dart';
 
 void main() {
-  test('Heart collection uses Hill Climb progression, 25-pillar spawn scaling, and 100 map unlocks', () {
-    // Hill Climb-style escalating rank progression
-    expect(HeartProgression.levelFromTotalHearts(0), 1);
-    expect(HeartProgression.levelFromTotalHearts(1), 2);
-    expect(HeartProgression.levelFromTotalHearts(3), 3);
-    expect(HeartProgression.levelFromTotalHearts(7), 4);
-    expect(HeartProgression.levelFromTotalHearts(14), 5);
-    expect(HeartProgression.levelFromTotalHearts(25), 6);
-    expect(HeartProgression.levelFromTotalHearts(100), greaterThan(8));
+  test('Pillar-based progression advances at 50, 75, 100, 125, 150 pillars and maps span 5 tiers', () {
+    // Pillar-based level thresholds: Lv1=50, Lv2=75 (cum 125), Lv3=100 (cum 225), Lv4=125 (cum 350), Lv5=150 (cum 500)
+    expect(HeartProgression.pillarsRequiredForLevel(1), 50);
+    expect(HeartProgression.pillarsRequiredForLevel(2), 75);
+    expect(HeartProgression.pillarsRequiredForLevel(3), 100);
+    expect(HeartProgression.pillarsRequiredForLevel(4), 125);
+    expect(HeartProgression.pillarsRequiredForLevel(5), 150);
 
-    // Initially 25 pillars for 1 heart, then sharply harder at higher levels
+    expect(HeartProgression.levelFromTotalPillars(0), 1);
+    expect(HeartProgression.levelFromTotalPillars(49), 1);
+    expect(HeartProgression.levelFromTotalPillars(50), 2);
+    expect(HeartProgression.levelFromTotalPillars(124), 2);
+    expect(HeartProgression.levelFromTotalPillars(125), 3);
+    expect(HeartProgression.levelFromTotalPillars(225), 4);
+    expect(HeartProgression.levelFromTotalPillars(350), 5);
+    expect(HeartProgression.levelFromTotalPillars(500), 6);
+
+    // Lifeline heart spawn scaling remains intact
     expect(HeartProgression.pillarsPerHeartForLevel(1), 25);
     expect(
       HeartProgression.pillarsPerHeartForLevel(2),
       greaterThan(HeartProgression.pillarsPerHeartForLevel(1)),
     );
     expect(
-      HeartProgression.pillarsPerHeartForLevel(5),
-      greaterThan(HeartProgression.pillarsPerHeartForLevel(3)),
-    );
-    expect(
-      HeartProgression.heartBobAmplitudeForLevel(4),
-      greaterThan(HeartProgression.heartBobAmplitudeForLevel(1)),
-    );
-    expect(
-      HeartProgression.heartBobSpeedForLevel(4),
-      greaterThan(HeartProgression.heartBobSpeedForLevel(1)),
-    );
-    expect(
       HeartProgression.heartCollectRadiusForLevel(4),
       lessThan(HeartProgression.heartCollectRadiusForLevel(1)),
     );
 
-    // 100 maps across 10 biomes with escalating heart thresholds starting at 100 for stage 2
+    // 100 maps across 5 tiers (Bronze, Silver, Gold, Diamond, Platinum) with rising Diamond costs
     expect(GameMap.values.length, 100);
-    expect(GameMap.values.first.stageNumber, 1);
-    expect(GameMap.values.first.requiredHearts, 0);
-    expect(GameMap.values[1].stageNumber, 2);
-    expect(GameMap.values[1].label, 'Breeze Meadow');
-    expect(GameMap.values[1].requiredHearts, 100);
+    expect(GameMap.values[0].mapTier, MapTier.bronze);
+    expect(GameMap.values[0].diamondPrice, 0);
+    expect(GameMap.values[19].mapTier, MapTier.bronze);
+    expect(GameMap.values[20].mapTier, MapTier.silver);
+    expect(GameMap.values[40].mapTier, MapTier.gold);
+    expect(GameMap.values[60].mapTier, MapTier.diamond);
+    expect(GameMap.values[80].mapTier, MapTier.platinum);
     expect(GameMap.values.last.stageNumber, 100);
     expect(GameMap.values.last.label, 'Omega Singularity');
-    expect(GameMap.byId('skyPastel'), GameMap.skyPastel);
-    expect(GameMap.byId('map_100'), GameMap.values.last);
 
     for (int i = 1; i < GameMap.values.length; i++) {
       expect(
-        GameMap.values[i].requiredHearts,
-        greaterThan(GameMap.values[i - 1].requiredHearts),
+        GameMap.values[i].diamondPrice,
+        greaterThan(GameMap.values[i - 1].diamondPrice),
       );
     }
 
-    expect(HeartProgression.isMapUnlocked(GameMap.skyPastel, 0), isTrue);
-    expect(HeartProgression.isMapUnlocked(GameMap.values[1], 99), isFalse);
-    expect(HeartProgression.isMapUnlocked(GameMap.values[1], 100), isTrue);
-    expect(
-      HeartProgression.mapUnlockedBetween(99, 100),
+    // Starter map is unlocked; higher maps unlock strictly with Diamonds without double deduction
+    expect(HeartProgression.isMapUnlocked(GameMap.skyPastel, const <String>[]), isTrue);
+    expect(HeartProgression.isMapUnlocked(GameMap.values[1], const <String>[]), isFalse);
+
+    final insufficient = HeartProgression.unlockMapWithDiamonds(
       GameMap.values[1],
+      GameMap.values[1].diamondPrice - 1,
+      <String>[GameMap.skyPastel.id],
     );
+    expect(insufficient.ok, isFalse);
+    expect(insufficient.reason, 'insufficient_diamonds');
+    expect(insufficient.diamonds, GameMap.values[1].diamondPrice - 1);
+
+    final bought = HeartProgression.unlockMapWithDiamonds(
+      GameMap.values[1],
+      100,
+      <String>[GameMap.skyPastel.id],
+    );
+    expect(bought.ok, isTrue);
+    expect(bought.diamonds, 100 - GameMap.values[1].diamondPrice);
+    expect(HeartProgression.isMapUnlocked(GameMap.values[1], bought.unlockedIds), isTrue);
+
+    // Duplicate unlock prevented cleanly
+    final duplicate = HeartProgression.unlockMapWithDiamonds(
+      GameMap.values[1],
+      bought.diamonds,
+      bought.unlockedIds,
+    );
+    expect(duplicate.ok, isFalse);
+    expect(duplicate.reason, 'already_unlocked');
+    expect(duplicate.diamonds, bought.diamonds);
   });
 
-  test('10 Bird types expose distinct capabilities, unlocks, and home-turf matches', () {
+  test('10 Bird types and 4 Rarity tiers unlock independently with Diamonds', () {
     expect(BirdSkin.values.length, 10);
+    expect(BirdSkin.skyCap.rarity, BirdRarity.common);
+    expect(BirdSkin.auroraOwl.rarity, BirdRarity.rare);
+    expect(BirdSkin.duneSwift.rarity, BirdRarity.epic);
+    expect(BirdSkin.cosmicVoid.rarity, BirdRarity.legendary);
 
     expect(BirdSkin.auroraOwl.heartMagnetScale, greaterThan(1.0));
     expect(BirdSkin.emberPhoenix.maxHearts, 4);
@@ -79,46 +102,55 @@ void main() {
     expect(BirdSkin.neonCyber.heartChargeBonusEvery, greaterThan(0));
 
     expect(
-      HeartProgression.isHomeTurfMatch(BirdSkin.skyCap, GameMap.skyPastel),
+      HeartProgression.isBirdUnlocked(BirdSkin.skyCap, purchasedIds: const <String>[]),
       isTrue,
     );
     expect(
-      HeartProgression.isHomeTurfMatch(BirdSkin.solarAce, GameMap.sunsetCanyon),
-      isTrue,
-    );
-    expect(
-      HeartProgression.isHomeTurfMatch(BirdSkin.cosmicVoid, GameMap.values.last),
-      isTrue,
-    );
-    expect(
-      HeartProgression.isBirdUnlocked(BirdSkin.skyCap, 0),
-      isTrue,
-    );
-    expect(
-      HeartProgression.isBirdUnlocked(BirdSkin.auroraOwl, 149),
+      HeartProgression.isBirdUnlocked(BirdSkin.auroraOwl, purchasedIds: const <String>[]),
       isFalse,
     );
+
+    final lowFunds = HeartProgression.unlockBirdWithDiamonds(
+      BirdSkin.auroraOwl.name,
+      BirdSkin.auroraOwl.diamondPrice,
+      BirdSkin.auroraOwl.diamondPrice - 5,
+      <String>[BirdSkin.skyCap.name],
+    );
+    expect(lowFunds.ok, isFalse);
+    expect(lowFunds.reason, 'insufficient_diamonds');
+
+    final unlocked = HeartProgression.unlockBirdWithDiamonds(
+      BirdSkin.auroraOwl.name,
+      BirdSkin.auroraOwl.diamondPrice,
+      300,
+      <String>[BirdSkin.skyCap.name],
+    );
+    expect(unlocked.ok, isTrue);
+    expect(unlocked.diamonds, 300 - BirdSkin.auroraOwl.diamondPrice);
     expect(
-      HeartProgression.birdUnlockedBetween(149, 150),
-      BirdSkin.auroraOwl,
+      HeartProgression.isBirdUnlocked(
+        BirdSkin.auroraOwl,
+        purchasedIds: unlocked.unlockedIds,
+      ),
+      isTrue,
     );
   });
 
-  test('Bird Shop wallet spends hearts without lowering level or map unlocks and applies modifiers', () {
-    const int lifetimeHearts = 120;
-    int spent = 0;
-    final List<String> purchased = <String>[];
+  test('Bird Shop and Upgrades use Diamonds only and apply capability modifiers', () {
+    int diamonds = 1000;
+    List<String> purchased = <String>[BirdSkin.skyCap.name];
+    Map<String, int> upgrades = <String, int>{};
 
-    expect(HeartProgression.availableHearts(lifetimeHearts, spent), 120);
-    expect(HeartProgression.canAfford(lifetimeHearts, spent, 25), isTrue);
+    final royal = HeartProgression.unlockBirdWithDiamonds(
+      PremiumBirdSkin.royalSovereign.name,
+      PremiumBirdSkin.royalSovereign.diamondPrice,
+      diamonds,
+      purchased,
+    );
+    expect(royal.ok, isTrue);
+    diamonds = royal.diamonds;
+    purchased = royal.unlockedIds;
 
-    // Purchase Royal Sovereign (25 ♥) and Aurora Owl early (85 ♥)
-    spent += PremiumBirdSkin.royalSovereign.shopPrice;
-    purchased.add(PremiumBirdSkin.royalSovereign.name);
-    spent += BirdSkin.auroraOwl.shopPrice;
-    purchased.add(BirdSkin.auroraOwl.name);
-
-    expect(HeartProgression.availableHearts(lifetimeHearts, spent), 10);
     expect(
       HeartProgression.isPremiumSkinUnlocked(
         PremiumBirdSkin.royalSovereign,
@@ -126,31 +158,30 @@ void main() {
       ),
       isTrue,
     );
-    expect(
-      HeartProgression.isBirdUnlocked(
-        BirdSkin.auroraOwl,
-        lifetimeHearts,
-        purchasedIds: purchased,
-      ),
-      isTrue,
+
+    expect(HeartProgression.birdUpgradeCost(0), 25);
+    expect(HeartProgression.birdUpgradeCost(4), 210);
+    expect(HeartProgression.birdUpgradeCost(5), 0);
+
+    final upg = HeartProgression.upgradeBirdWithDiamonds(
+      PremiumBirdSkin.royalSovereign.name,
+      diamonds,
+      upgrades,
     );
-    // Lifetime hearts stay intact so player level and Stage 2 map unlock remain unchanged
-    expect(
-      HeartProgression.levelFromTotalHearts(lifetimeHearts),
-      greaterThan(8),
-    );
-    expect(
-      HeartProgression.isMapUnlocked(GameMap.values[1], lifetimeHearts),
-      isTrue,
-    );
+    expect(upg.ok, isTrue);
+    expect(upg.newLevel, 1);
+    expect(upg.diamonds, diamonds - 25);
+    upgrades = upg.upgrades;
 
     final ActiveBirdProfile sovereignProfile = ActiveBirdProfile.resolve(
       BirdSkin.skyCap,
       PremiumBirdSkin.royalSovereign,
+      0,
+      upgrades[PremiumBirdSkin.royalSovereign.name] ?? 0,
     );
     expect(sovereignProfile.label, 'Royal Sovereign');
     expect(sovereignProfile.startingHearts, 2);
-    expect(sovereignProfile.invulnDuration, closeTo(1.80, 0.001));
+    expect(sovereignProfile.invulnDuration, greaterThan(1.80));
     expect(sovereignProfile.heartMagnetScale, greaterThan(1.0));
   });
 
@@ -181,34 +212,52 @@ void main() {
     );
   });
 
-  test('Hearts increase bird capabilities via Heart Mastery and per-bird upgrades', () {
+  test('Lifeline Hearts grant passive mastery and Achievements/Leaderboard enforce strict rules', () {
     expect(HeartProgression.heartMasteryTier(0), 0);
     expect(HeartProgression.heartMasteryTier(10), 1);
     expect(HeartProgression.heartMasteryTier(30), 2);
     expect(HeartProgression.heartMasteryTier(75), 3);
     expect(HeartProgression.heartMasteryTier(150), 4);
     expect(HeartProgression.heartMasteryTier(300), 5);
-    expect(HeartProgression.birdUpgradeCost(0), 10);
-    expect(HeartProgression.birdUpgradeCost(4), 80);
-    expect(HeartProgression.birdUpgradeCost(5), isNull);
 
     final ActiveBirdProfile base = ActiveBirdProfile.resolve(BirdSkin.skyCap);
     final ActiveBirdProfile boosted = ActiveBirdProfile.resolve(
       BirdSkin.skyCap,
       null,
-      150, // mastery tier 4
-      5, // max upgrade level 5
+      150,
+      5,
     );
     expect(boosted.heartMasteryTier, 4);
     expect(boosted.upgradeLevel, 5);
     expect(boosted.maxHearts, greaterThan(base.maxHearts));
-    expect(boosted.startingHearts, greaterThan(base.startingHearts));
-    expect(boosted.invulnDuration, greaterThan(base.invulnDuration));
-    expect(boosted.heartMagnetScale, greaterThan(base.heartMagnetScale));
-    expect(boosted.gravityScale, lessThan(base.gravityScale));
-    expect(boosted.flapScale, greaterThan(base.flapScale));
-    expect(boosted.speedScale, greaterThan(base.speedScale));
-    expect(boosted.hitRadiusScale, lessThan(base.hitRadiusScale));
+
+    final newly = HeartProgression.evaluateNewAchievements(
+      const AchievementStats(
+        totalPillars: 55,
+        bestScore: 26,
+        goldenHearts: 5,
+        unlockedBirdsCount: 3,
+        unlockedMapsCount: 5,
+      ),
+      const <String>[],
+    );
+    expect(newly.any((a) => a.id == 'first_flight'), isTrue);
+    expect(newly.any((a) => a.id == 'level_two_pilot'), isTrue);
+    expect(newly.any((a) => a.id == 'sharpshooter_25'), isTrue);
+    expect(newly.any((a) => a.id == 'golden_seeker'), isTrue);
+
+    // Leaderboard tie-breaking: Highest level -> Lowest remaining hearts -> Highest diamonds -> Achievements
+    final rows = EconomyLeaderboardService.buildLeaderboard(
+      level: 4,
+      heartsRemaining: 0,
+      diamonds: 610,
+      achievementsCount: 6,
+      bestScore: 42,
+      totalPillars: 300,
+    );
+    final playerIdx = rows.indexWhere((r) => r.entry.isPlayer);
+    final galeIdx = rows.indexWhere((r) => r.entry.id == 'rival_gale_striker');
+    expect(playerIdx, lessThan(galeIdx)); // Same Lv 4, fewer remaining hearts (0 < 1)
   });
 
   test('Difficulty levels adjust pipe speed and gap size', () {

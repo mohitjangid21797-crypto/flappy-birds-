@@ -1,17 +1,19 @@
 import { useMemo, useState } from 'react';
 import {
-  BIOME_NAMES,
   BIRD_SKINS,
   BirdSkin,
   GAME_MAP_ORDER,
   GameMap,
   getMapConfig,
-  heartsIntoCurrentLevel,
-  heartsSpanForCurrentLevel,
   isMapUnlocked,
-  levelFromTotalHearts,
+  levelFromTotalPillars,
+  MAP_TIER_ORDER,
+  MAP_TIERS,
   MapConfig,
-  pillarsPerHeartForLevel,
+  MapTier,
+  pillarsIntoCurrentLevel,
+  pillarsRemainingToNextLevel,
+  pillarsSpanForCurrentLevel,
   rankTitleForLevel,
 } from '../game/types';
 
@@ -129,7 +131,6 @@ function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
       )}
       <path d={frontPath} fill={map.hillFront} />
 
-      {/* Atmosphere hint */}
       {map.atmosphereKind === 'rainShowers' || map.atmosphereKind === 'neonDataRain' ? (
         <g stroke="#FFFFFF" strokeWidth="1.4" opacity="0.55">
           <line x1="56" y1="18" x2="50" y2="34" />
@@ -158,7 +159,6 @@ function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
         </g>
       ) : null}
 
-      {/* Signature Obstacle Preview */}
       {leadObstacle === 'crystalSpire' ? (
         <g stroke="#1E1B4B" strokeWidth="1.5">
           <polygon points="222,0 246,0 246,32 234,52 222,32" fill={map.pillarGradient[1]} />
@@ -192,7 +192,6 @@ function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
         </g>
       )}
 
-      {/* Ground */}
       <rect x="0" y="104" width="320" height="6" fill={map.grassBright} />
       <rect x="0" y="110" width="320" height="18" fill={map.soilMid} />
       {map.groundPattern === 'cyberCircuit' && (
@@ -208,10 +207,15 @@ function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
   );
 }
 
+type MapFilterMode = 'all' | 'unlocked' | MapTier;
+
 interface MapsScreenProps {
   selectedMap: GameMap;
   selectedBird: BirdSkin;
-  totalHearts: number;
+  diamonds: number;
+  totalPillars: number;
+  unlockedMaps: string[];
+  onUnlockMap: (map: GameMap) => boolean;
   onSelectMap: (map: GameMap) => void;
   onBack: () => void;
 }
@@ -219,34 +223,63 @@ interface MapsScreenProps {
 export function MapsScreen({
   selectedMap,
   selectedBird,
-  totalHearts,
+  diamonds,
+  totalPillars,
+  unlockedMaps,
+  onUnlockMap,
   onSelectMap,
   onBack,
 }: MapsScreenProps) {
-  const [lockedHint, setLockedHint] = useState<string | null>(null);
-  // -1 = All (100), -2 = Unlocked, 0..9 = biome index
-  const [filterMode, setFilterMode] = useState<number>(-1);
+  const [feedbackMsg, setFeedbackMsg] = useState<{
+    text: string;
+    isError: boolean;
+  } | null>(null);
+  const [filterMode, setFilterMode] = useState<MapFilterMode>('all');
 
-  const level = levelFromTotalHearts(totalHearts);
+  const level = levelFromTotalPillars(totalPillars);
   const rankTitle = rankTitleForLevel(level);
-  const intoLevel = heartsIntoCurrentLevel(totalHearts);
-  const spanLevel = heartsSpanForCurrentLevel(totalHearts);
+  const intoLevel = pillarsIntoCurrentLevel(totalPillars);
+  const spanLevel = pillarsSpanForCurrentLevel(totalPillars);
+  const remainingPillars = pillarsRemainingToNextLevel(totalPillars);
   const levelPct = Math.min(100, Math.round((intoLevel / spanLevel) * 100));
-  const pillarsPerHeart = pillarsPerHeartForLevel(level);
+
   const unlockedCount = useMemo(
-    () => GAME_MAP_ORDER.filter((m) => isMapUnlocked(m, totalHearts)).length,
-    [totalHearts]
+    () => GAME_MAP_ORDER.filter((m) => isMapUnlocked(m, unlockedMaps)).length,
+    [unlockedMaps]
   );
 
   const visibleMaps = useMemo(() => {
-    if (filterMode === -1) return GAME_MAP_ORDER;
-    if (filterMode === -2) {
-      return GAME_MAP_ORDER.filter((m) => isMapUnlocked(m, totalHearts));
+    if (filterMode === 'all') return GAME_MAP_ORDER;
+    if (filterMode === 'unlocked') {
+      return GAME_MAP_ORDER.filter((m) => isMapUnlocked(m, unlockedMaps));
     }
-    return GAME_MAP_ORDER.filter(
-      (m) => getMapConfig(m).biomeIndex === filterMode
-    );
-  }, [filterMode, totalHearts]);
+    return GAME_MAP_ORDER.filter((m) => getMapConfig(m).mapTier === filterMode);
+  }, [filterMode, unlockedMaps]);
+
+  const handleCardAction = (mapKey: GameMap) => {
+    const map = getMapConfig(mapKey);
+    const unlocked = isMapUnlocked(mapKey, unlockedMaps);
+    if (unlocked) {
+      setFeedbackMsg(null);
+      onSelectMap(mapKey);
+      return;
+    }
+    if (diamonds < map.diamondPrice) {
+      const deficit = map.diamondPrice - diamonds;
+      setFeedbackMsg({
+        text: `Insufficient Diamonds: need ${deficit} more ◆ (${diamonds}/${map.diamondPrice} ◆) to unlock #${map.stageNumber} ${map.label}.`,
+        isError: true,
+      });
+      return;
+    }
+    const ok = onUnlockMap(mapKey);
+    if (ok) {
+      setFeedbackMsg({
+        text: `Unlocked #${map.stageNumber} ${map.label} (${MAP_TIERS[map.mapTier].label}) for ${map.diamondPrice} ◆!`,
+        isError: false,
+      });
+    }
+  };
 
   return (
     <div className="absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden">
@@ -268,21 +301,20 @@ export function MapsScreen({
                   STAGE MAPS ({GAME_MAP_ORDER.length})
                 </h2>
                 <p className="text-[11px] sm:text-[11.5px] font-bold text-[#475569] truncate tabular-nums">
-                  {unlockedCount}/{GAME_MAP_ORDER.length} Unlocked · 1 ♥ every{' '}
-                  {pillarsPerHeart} pillars (Lv {level})
+                  {unlockedCount}/{GAME_MAP_ORDER.length} Unlocked · Bronze → Silver → Gold → Diamond → Platinum
                 </p>
               </div>
             </div>
 
-            <div className="px-3 py-1.5 min-h-[38px] rounded-xl bg-[#FFF1F2] border border-[#E5253A]/30 flex items-center gap-1.5 shrink-0">
-              <span className="text-[#E5253A] text-sm font-black">♥</span>
-              <span className="text-[#E5253A] text-sm font-black tabular-nums">
-                {totalHearts}
+            <div className="px-3 py-1.5 min-h-[38px] rounded-xl bg-[#E0F2FE] border border-[#0284C7]/35 flex items-center gap-1.5 shrink-0">
+              <span className="text-[#0284C7] text-sm font-black">◆</span>
+              <span className="text-[#0369A1] text-sm font-black tabular-nums">
+                {diamonds.toLocaleString()}
               </span>
             </div>
           </div>
 
-          {/* Hill Climb-style Rank Progress Bar */}
+          {/* Pillar-based Level Progress Bar */}
           <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/12">
             <div className="flex items-center justify-between gap-2 text-[11px] sm:text-[11.5px] font-extrabold">
               <div className="flex items-center gap-1.5 min-w-0">
@@ -292,24 +324,24 @@ export function MapsScreen({
                 <span className="truncate">{rankTitle}</span>
               </div>
               <span className="text-[#475569] tabular-nums shrink-0">
-                {intoLevel}/{spanLevel} ♥ to Lv {level + 1}
+                {intoLevel}/{spanLevel} pillars ({remainingPillars} to Lv {level + 1})
               </span>
             </div>
             <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
               <div
-                className="h-full rounded-full bg-[#E5253A] transition-all duration-300"
+                className="h-full rounded-full bg-[#0284C7] transition-all duration-300"
                 style={{ width: `${levelPct}%` }}
               />
             </div>
           </div>
 
-          {/* Biome Filter Bar */}
+          {/* Tier Progression Filter Bar */}
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
             <button
               type="button"
-              onClick={() => setFilterMode(-1)}
+              onClick={() => setFilterMode('all')}
               className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer border ${
-                filterMode === -1
+                filterMode === 'all'
                   ? 'bg-[#15325B] text-white border-[#15325B]'
                   : 'bg-[#F1F5F9] text-[#15325B] border-[#1E3A5F]/12'
               }`}
@@ -318,37 +350,46 @@ export function MapsScreen({
             </button>
             <button
               type="button"
-              onClick={() => setFilterMode(-2)}
+              onClick={() => setFilterMode('unlocked')}
               className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer border ${
-                filterMode === -2
+                filterMode === 'unlocked'
                   ? 'bg-[#15325B] text-white border-[#15325B]'
                   : 'bg-[#F1F5F9] text-[#15325B] border-[#1E3A5F]/12'
               }`}
             >
               Unlocked ({unlockedCount})
             </button>
-            {BIOME_NAMES.map((biomeName, idx) => (
-              <button
-                key={biomeName}
-                type="button"
-                onClick={() => setFilterMode(idx)}
-                className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer border ${
-                  filterMode === idx
-                    ? 'bg-[#15325B] text-white border-[#15325B]'
-                    : 'bg-[#F1F5F9] text-[#15325B] border-[#1E3A5F]/12'
-                }`}
-              >
-                {idx + 1}. {biomeName}
-              </button>
-            ))}
+            {MAP_TIER_ORDER.map((tierId, idx) => {
+              const tier = MAP_TIERS[tierId];
+              const isSelected = filterMode === tierId;
+              return (
+                <button
+                  key={tierId}
+                  type="button"
+                  onClick={() => setFilterMode(tierId)}
+                  className="px-3 py-1.5 min-h-[34px] rounded-lg text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer border transition-colors"
+                  style={{
+                    backgroundColor: isSelected ? tier.color : tier.bgColor,
+                    color: isSelected ? '#FFFFFF' : tier.color,
+                    borderColor: isSelected ? tier.color : tier.borderColor,
+                  }}
+                >
+                  {idx + 1}. {tier.label} ({tier.stageRange})
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>
 
-      {lockedHint && (
+      {feedbackMsg && (
         <div className="max-w-5xl mx-auto w-full px-3.5 sm:px-4 pt-2.5 shrink-0">
-          <div className="px-3 py-2 rounded-xl bg-[#15325B] text-white text-xs font-extrabold text-center">
-            {lockedHint}
+          <div
+            className={`px-3 py-2 rounded-xl text-white text-xs font-extrabold text-center ${
+              feedbackMsg.isError ? 'bg-[#15325B]' : 'bg-[#0284C7]'
+            }`}
+          >
+            {feedbackMsg.text}
           </div>
         </div>
       )}
@@ -358,120 +399,147 @@ export function MapsScreen({
         <div className="max-w-5xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
           {visibleMaps.map((mapKey) => {
             const map = getMapConfig(mapKey);
-            const unlocked = isMapUnlocked(mapKey, totalHearts);
+            const tier = MAP_TIERS[map.mapTier];
+            const unlocked = isMapUnlocked(mapKey, unlockedMaps);
             const active = unlocked && selectedMap === mapKey;
             const birdMatches = map.recommendedBird === selectedBird;
             const recBird = BIRD_SKINS[map.recommendedBird];
-            const req = map.requiredHearts;
-            const remaining = Math.max(0, req - totalHearts);
+            const price = map.diamondPrice;
+            const canAfford = diamonds >= price;
+            const deficit = Math.max(0, price - diamonds);
             const pct =
-              req <= 0
+              price <= 0
                 ? 100
-                : Math.min(100, Math.round((totalHearts / req) * 100));
+                : Math.min(100, Math.round((diamonds / price) * 100));
 
             return (
-              <button
+              <div
                 key={mapKey}
-                type="button"
-                onClick={() => {
-                  if (!unlocked) {
-                    setLockedHint(
-                      `Need ${remaining} more ♥ (${totalHearts}/${req} ♥) to unlock #${map.stageNumber} ${map.label}!`
-                    );
-                    return;
-                  }
-                  setLockedHint(null);
-                  onSelectMap(mapKey);
-                }}
-                className={`text-left rounded-[18px] bg-white overflow-hidden transition-transform active:scale-[0.99] cursor-pointer shadow-[0_4px_14px_rgba(15,39,68,0.08)] ${
+                className={`text-left rounded-[18px] bg-white overflow-hidden shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between ${
                   active
                     ? 'border-2 border-[#0EA5E9]'
                     : 'border border-[#1E3A5F]/15'
                 }`}
               >
-                {/* Mini Biome Preview */}
-                <div
-                  className="relative h-28 w-full overflow-hidden"
-                  style={{
-                    background: `linear-gradient(180deg, ${map.skyColors[0]}, ${map.skyColors[1]}, ${map.skyColors[2]}, ${map.skyColors[3]})`,
-                  }}
-                >
-                  <MiniMapPreviewSvg map={map} />
+                <div>
+                  {/* Mini Biome Preview */}
+                  <div
+                    className="relative h-28 w-full overflow-hidden"
+                    style={{
+                      background: `linear-gradient(180deg, ${map.skyColors[0]}, ${map.skyColors[1]}, ${map.skyColors[2]}, ${map.skyColors[3]})`,
+                    }}
+                  >
+                    <MiniMapPreviewSvg map={map} />
 
-                  <span className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-[#15325B]/85 text-white text-[10px] font-black tabular-nums">
-                    #{map.stageNumber}
-                  </span>
+                    <span className="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-[#15325B]/85 text-white text-[10px] font-black tabular-nums">
+                      #{map.stageNumber} · {tier.shortLabel}
+                    </span>
 
-                  <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/55 text-white text-[9.5px] font-extrabold backdrop-blur-[2px]">
-                    {map.traitLabel}
-                  </span>
+                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-black/55 text-white text-[9.5px] font-extrabold backdrop-blur-[2px]">
+                      {map.traitLabel}
+                    </span>
 
-                  {!unlocked && (
-                    <div className="absolute inset-0 bg-[#15325B]/45 flex items-center justify-center">
-                      <span className="px-3 py-1.5 rounded-xl bg-[#15325B]/92 border border-white/40 text-white text-xs font-black tabular-nums">
-                        🔒 {req} ♥ Required
+                    {!unlocked && (
+                      <div className="absolute inset-0 bg-[#15325B]/45 flex items-center justify-center">
+                        <span className="px-3 py-1.5 rounded-xl bg-[#15325B]/92 border border-white/40 text-white text-xs font-black tabular-nums">
+                          🔒 {price.toLocaleString()} ◆
+                        </span>
+                      </div>
+                    )}
+
+                    {active && (
+                      <span className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-[#0EA5E9] text-white text-[10px] font-black">
+                        SELECTED
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Details */}
+                  <div className="p-3 pb-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[14.5px] font-black text-[#15325B] truncate">
+                        {map.label}
+                      </span>
+                      <span
+                        className="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 border"
+                        style={{
+                          backgroundColor: tier.bgColor,
+                          color: tier.color,
+                          borderColor: tier.borderColor,
+                        }}
+                      >
+                        {tier.label}
                       </span>
                     </div>
-                  )}
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p className="text-[11px] font-semibold text-[#64748B] truncate">
+                        {map.biomeName} · {map.description}
+                      </p>
+                      <span
+                        className={`text-xs font-black shrink-0 tabular-nums ${
+                          unlocked
+                            ? 'text-[#10B981]'
+                            : canAfford
+                              ? 'text-[#0284C7]'
+                              : 'text-[#64748B]'
+                        }`}
+                      >
+                        {price === 0
+                          ? 'Starter'
+                          : unlocked
+                            ? 'Unlocked'
+                            : `${price.toLocaleString()} ◆`}
+                      </span>
+                    </div>
 
-                  {active && (
-                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-[#0EA5E9] text-white text-[10px] font-black">
-                      SELECTED
-                    </span>
-                  )}
-                </div>
-
-                {/* Details */}
-                <div className="p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[14.5px] font-black text-[#15325B] truncate">
-                      {map.label}
-                    </span>
-                    <span
-                      className={`text-xs font-black shrink-0 tabular-nums ${
-                        unlocked ? 'text-[#10B981]' : 'text-[#E5253A]'
+                    <p
+                      className={`mt-1.5 text-[10.5px] font-extrabold truncate ${
+                        birdMatches ? 'text-[#15803D]' : 'text-[#475569]'
                       }`}
                     >
-                      {req === 0 ? 'Starter' : `${req} ♥`}
-                    </span>
+                      {birdMatches
+                        ? `★ Best Match: ${recBird.label}`
+                        : `Best Bird: ${recBird.label}`}
+                    </p>
                   </div>
-                  <p className="mt-0.5 text-[11px] font-semibold text-[#64748B] truncate">
-                    {map.biomeName} · {map.description}
-                  </p>
+                </div>
 
-                  <p
-                    className={`mt-1.5 text-[10.5px] font-extrabold truncate ${
-                      birdMatches ? 'text-[#15803D]' : 'text-[#475569]'
-                    }`}
-                  >
-                    {birdMatches
-                      ? `★ Best Match: ${recBird.label}`
-                      : `Best Bird: ${recBird.label}`}
-                  </p>
-
+                <div className="p-3 pt-2">
                   {!unlocked ? (
-                    <div className="mt-2">
+                    <div className="space-y-2">
                       <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#E5253A]"
+                          className="h-full rounded-full bg-[#0284C7]"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
-                      <p className="mt-1 text-[10.5px] font-bold text-[#475569] tabular-nums">
-                        {totalHearts}/{req} ♥ · Collect {remaining} more ♥
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() => handleCardAction(mapKey)}
+                        className={`w-full min-h-[38px] flex items-center justify-center rounded-xl text-xs font-black tabular-nums transition-transform active:scale-[0.98] cursor-pointer ${
+                          canAfford
+                            ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
+                            : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
+                        }`}
+                      >
+                        {canAfford
+                          ? `Unlock · ${price.toLocaleString()} ◆`
+                          : `Need ${deficit.toLocaleString()} more ◆`}
+                      </button>
                     </div>
                   ) : (
-                    <div
-                      className={`mt-2 w-full min-h-[36px] flex items-center justify-center rounded-xl text-xs font-black text-white ${
-                        active ? 'bg-[#15325B]' : 'bg-[#0EA5E9]'
+                    <button
+                      type="button"
+                      onClick={() => handleCardAction(mapKey)}
+                      className={`w-full min-h-[38px] flex items-center justify-center rounded-xl text-xs font-black text-white cursor-pointer transition-transform active:scale-[0.98] ${
+                        active ? 'bg-[#15325B]' : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
                       }`}
                     >
                       {active ? 'Selected · Play' : 'Select Map'}
-                    </div>
+                    </button>
                   )}
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>

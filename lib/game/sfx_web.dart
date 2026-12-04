@@ -81,6 +81,36 @@ external int? _jsGetGoldenHearts();
 @JS('flappySetGoldenHearts')
 external void _jsSetGoldenHearts(int hearts);
 
+@JS('flappyGetDiamonds')
+external int? _jsGetDiamonds();
+
+@JS('flappySetDiamonds')
+external void _jsSetDiamonds(int diamonds);
+
+@JS('flappyGetTotalPillars')
+external int? _jsGetTotalPillars();
+
+@JS('flappySetTotalPillars')
+external void _jsSetTotalPillars(int pillars);
+
+@JS('flappyGetUnlockedMaps')
+external String? _jsGetUnlockedMaps();
+
+@JS('flappySetUnlockedMaps')
+external void _jsSetUnlockedMaps(String json);
+
+@JS('flappyGetAchievements')
+external String? _jsGetAchievements();
+
+@JS('flappySetAchievements')
+external void _jsSetAchievements(String json);
+
+@JS('flappyGetLastHeartsRemaining')
+external int? _jsGetLastHeartsRemaining();
+
+@JS('flappySetLastHeartsRemaining')
+external void _jsSetLastHeartsRemaining(int hearts);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -276,5 +306,79 @@ int? readWebGoldenHearts() {
 void writeWebGoldenHearts(int hearts) {
   try {
     _jsSetGoldenHearts(hearts);
+  } catch (_) {}
+}
+
+int? readWebDiamonds() {
+  try {
+    return _jsGetDiamonds();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebDiamonds(int diamonds) {
+  try {
+    _jsSetDiamonds(diamonds);
+  } catch (_) {}
+}
+
+int? readWebTotalPillars() {
+  try {
+    return _jsGetTotalPillars();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebTotalPillars(int pillars) {
+  try {
+    _jsSetTotalPillars(pillars);
+  } catch (_) {}
+}
+
+String? readWebUnlockedMaps() {
+  try {
+    final String? val = _jsGetUnlockedMaps();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebUnlockedMaps(String json) {
+  try {
+    _jsSetUnlockedMaps(json);
+  } catch (_) {}
+}
+
+String? readWebAchievements() {
+  try {
+    final String? val = _jsGetAchievements();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebAchievements(String json) {
+  try {
+    _jsSetAchievements(json);
+  } catch (_) {}
+}
+
+int? readWebLastHeartsRemaining() {
+  try {
+    return _jsGetLastHeartsRemaining();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebLastHeartsRemaining(int hearts) {
+  try {
+    _jsSetLastHeartsRemaining(hearts);
   } catch (_) {}
 }

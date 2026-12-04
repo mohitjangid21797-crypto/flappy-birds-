@@ -759,3 +759,110 @@ export function saveGoldenHearts(hearts: number): void {
     // Ignore storage quota errors
   }
 }
+
+export function loadDiamonds(): number {
+  try {
+    const raw = window.localStorage.getItem('flappy_diamonds');
+    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveDiamonds(diamonds: number): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_diamonds',
+      String(Math.max(0, Math.floor(diamonds)))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadTotalPillars(): number {
+  try {
+    const raw = window.localStorage.getItem('flappy_total_pillars');
+    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveTotalPillars(pillars: number): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_total_pillars',
+      String(Math.max(0, Math.floor(pillars)))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadUnlockedMaps(): string[] {
+  try {
+    const raw = window.localStorage.getItem('flappy_unlocked_maps');
+    if (!raw) return ['skyPastel'];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return ['skyPastel'];
+    const ids = parsed.filter((x): x is string => typeof x === 'string');
+    if (!ids.includes('skyPastel')) ids.unshift('skyPastel');
+    return ids;
+  } catch {
+    return ['skyPastel'];
+  }
+}
+
+export function saveUnlockedMaps(ids: readonly string[]): void {
+  try {
+    const unique = Array.from(new Set(['skyPastel', ...ids]));
+    window.localStorage.setItem('flappy_unlocked_maps', JSON.stringify(unique));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadAchievements(): string[] {
+  try {
+    const raw = window.localStorage.getItem('flappy_achievements');
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveAchievements(ids: readonly string[]): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_achievements',
+      JSON.stringify(Array.from(new Set(ids)))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadLastHeartsRemaining(): number {
+  try {
+    const raw = window.localStorage.getItem('flappy_last_hearts_remaining');
+    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+export function saveLastHeartsRemaining(hearts: number): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_last_hearts_remaining',
+      String(Math.max(0, Math.floor(hearts)))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}

@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { drawCool3DBird } from '../game/renderer3d';
 import {
+  BIRD_RARITIES,
+  BIRD_RARITY_ORDER,
   BIRD_SKIN_ORDER,
   BIRD_SKINS,
+  BirdRarity,
   BirdSkin,
   GameMap,
-  getAvailableHearts,
   getBirdUpgradeCost,
   getBirdUpgradeLevel,
   getHeartMasteryTier,
   getMapConfig,
   getNextHeartMasteryThreshold,
   isBirdUnlocked,
+  isPremiumSkinUnlocked,
   MAX_BIRD_UPGRADE_LEVEL,
   PREMIUM_BIRD_SKIN_ORDER,
   PREMIUM_BIRD_SKINS,
@@ -26,15 +29,15 @@ interface BirdsScreenProps {
   selectedBird: BirdSkin;
   selectedPremiumSkin: PremiumBirdSkin | null;
   selectedMap: GameMap;
+  diamonds: number;
   totalHearts: number;
-  spentHearts: number;
   purchasedBirds: string[];
   birdUpgrades: Record<string, number>;
   onSelectBird: (bird: BirdSkin) => void;
   onSelectPremiumSkin: (skin: PremiumBirdSkin) => void;
-  onPurchaseBird: (bird: BirdSkin, price: number) => boolean;
-  onPurchasePremiumSkin: (skin: PremiumBirdSkin, price: number) => boolean;
-  onUpgradeBird: (birdId: string, label: string, cost: number) => boolean;
+  onPurchaseBird: (bird: BirdSkin) => boolean;
+  onPurchasePremiumSkin: (skin: PremiumBirdSkin) => boolean;
+  onUpgradeBird: (birdId: string, label: string) => boolean;
   onBack: () => void;
 }
 
@@ -74,8 +77,8 @@ export function BirdsScreen({
   selectedBird,
   selectedPremiumSkin,
   selectedMap,
+  diamonds,
   totalHearts,
-  spentHearts,
   purchasedBirds,
   birdUpgrades,
   onSelectBird,
@@ -86,14 +89,17 @@ export function BirdsScreen({
   onBack,
 }: BirdsScreenProps) {
   const [activeTab, setActiveTab] = useState<BirdsTab>('all');
+  const [rarityFilter, setRarityFilter] = useState<BirdRarity | 'all'>('all');
   const [lockedHint, setLockedHint] = useState<string | null>(null);
   const [shopFeedback, setShopFeedback] = useState<string | null>(null);
 
   const mapCfg = getMapConfig(selectedMap);
   const recommended = BIRD_SKINS[mapCfg.recommendedBird];
-  const availableHearts = getAvailableHearts(totalHearts, spentHearts);
-  const unlockedCount = BIRD_SKIN_ORDER.filter((b) =>
-    isBirdUnlocked(b, totalHearts, purchasedBirds)
+  const unlockedGarageCount = BIRD_SKIN_ORDER.filter((b) =>
+    isBirdUnlocked(b, purchasedBirds)
+  ).length;
+  const unlockedShopCount = PREMIUM_BIRD_SKIN_ORDER.filter((s) =>
+    isPremiumSkinUnlocked(s, purchasedBirds)
   ).length;
 
   const masteryTier = getHeartMasteryTier(totalHearts);
@@ -103,53 +109,70 @@ export function BirdsScreen({
       ? 100
       : Math.min(100, Math.round((totalHearts / nextMasteryThreshold) * 100));
 
-  const handleBuyPremium = (skin: PremiumBirdSkin, price: number) => {
+  const visibleGarageBirds = BIRD_SKIN_ORDER.filter(
+    (b) => rarityFilter === 'all' || BIRD_SKINS[b].rarity === rarityFilter
+  );
+
+  const handleBuyPremium = (skin: PremiumBirdSkin) => {
     const cfg = PREMIUM_BIRD_SKINS[skin];
-    if (availableHearts < price) {
-      const deficit = price - availableHearts;
+    if (isPremiumSkinUnlocked(skin, purchasedBirds)) {
+      onSelectPremiumSkin(skin);
+      return;
+    }
+    if (diamonds < cfg.diamondPrice) {
+      const deficit = cfg.diamondPrice - diamonds;
       setLockedHint(
-        `Need ${deficit} more ♥ in your wallet (${availableHearts}/${price} ♥) to unlock ${cfg.label}.`
+        `Insufficient Diamonds: need ${deficit.toLocaleString()} more ◆ (${diamonds}/${cfg.diamondPrice} ◆) to unlock ${cfg.label}.`
       );
       return;
     }
-    const ok = onPurchasePremiumSkin(skin, price);
-    if (ok) {
-      setLockedHint(null);
-      setShopFeedback(`Unlocked & Equipped ${cfg.label} for ${price} ♥!`);
-    }
-  };
-
-  const handleBuyGarageBird = (birdKey: BirdSkin, price: number) => {
-    const cfg = BIRD_SKINS[birdKey];
-    if (availableHearts < price) {
-      const deficit = price - availableHearts;
-      setLockedHint(
-        `Need ${deficit} more ♥ to buy ${cfg.label} early (${availableHearts}/${price} ♥) or earn ${Math.max(0, cfg.unlockHearts - totalHearts)} more lifetime ♥.`
-      );
-      return;
-    }
-    const ok = onPurchaseBird(birdKey, price);
-    if (ok) {
-      setLockedHint(null);
-      setShopFeedback(`Bought & Equipped ${cfg.label} for ${price} ♥!`);
-    }
-  };
-
-  const handleUpgrade = (birdId: string, label: string, cost: number) => {
-    const currentLv = getBirdUpgradeLevel(birdId, birdUpgrades);
-    if (currentLv >= MAX_BIRD_UPGRADE_LEVEL) return;
-    if (availableHearts < cost) {
-      const deficit = cost - availableHearts;
-      setLockedHint(
-        `Need ${deficit} more ♥ to upgrade ${label} to Lv ${currentLv + 1} (${availableHearts}/${cost} ♥).`
-      );
-      return;
-    }
-    const ok = onUpgradeBird(birdId, label, cost);
+    const ok = onPurchasePremiumSkin(skin);
     if (ok) {
       setLockedHint(null);
       setShopFeedback(
-        `Upgraded ${label} to Lv ${currentLv + 1} for ${cost} ♥! Capability boosted.`
+        `Unlocked & Equipped ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) for ${cfg.diamondPrice} ◆!`
+      );
+    }
+  };
+
+  const handleBuyGarageBird = (birdKey: BirdSkin) => {
+    const cfg = BIRD_SKINS[birdKey];
+    if (isBirdUnlocked(birdKey, purchasedBirds)) {
+      onSelectBird(birdKey);
+      return;
+    }
+    if (diamonds < cfg.diamondPrice) {
+      const deficit = cfg.diamondPrice - diamonds;
+      setLockedHint(
+        `Insufficient Diamonds: need ${deficit.toLocaleString()} more ◆ (${diamonds}/${cfg.diamondPrice} ◆) to unlock ${cfg.label}.`
+      );
+      return;
+    }
+    const ok = onPurchaseBird(birdKey);
+    if (ok) {
+      setLockedHint(null);
+      setShopFeedback(
+        `Unlocked & Equipped ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) for ${cfg.diamondPrice} ◆!`
+      );
+    }
+  };
+
+  const handleUpgrade = (birdId: string, label: string) => {
+    const currentLv = getBirdUpgradeLevel(birdId, birdUpgrades);
+    if (currentLv >= MAX_BIRD_UPGRADE_LEVEL) return;
+    const cost = getBirdUpgradeCost(currentLv);
+    if (diamonds < cost) {
+      const deficit = cost - diamonds;
+      setLockedHint(
+        `Need ${deficit.toLocaleString()} more ◆ to upgrade ${label} to Lv ${currentLv + 1} (${diamonds}/${cost} ◆).`
+      );
+      return;
+    }
+    const ok = onUpgradeBird(birdId, label);
+    if (ok) {
+      setLockedHint(null);
+      setShopFeedback(
+        `Upgraded ${label} to Lv ${currentLv + 1} for ${cost} ◆! Capability boosted.`
       );
     }
   };
@@ -171,33 +194,31 @@ export function BirdsScreen({
               </button>
               <div className="min-w-0">
                 <h2 className="text-base sm:text-xl font-black tracking-wide leading-tight truncate">
-                  BIRD GARAGE
+                  BIRD UNLOCKING &amp; GARAGE
                 </h2>
                 <p className="text-[11px] sm:text-[11.5px] font-bold text-[#475569] truncate tabular-nums">
-                  {unlockedCount}/{BIRD_SKIN_ORDER.length} Garage ·{' '}
-                  {PREMIUM_BIRD_SKIN_ORDER.length} Shop Skins · Spend ♥ without
-                  losing Level
+                  {unlockedGarageCount + unlockedShopCount}/
+                  {BIRD_SKIN_ORDER.length + PREMIUM_BIRD_SKIN_ORDER.length}{' '}
+                  Unlocked · Common · Rare · Epic · Legendary
                 </p>
               </div>
             </div>
 
-            <div className="text-right shrink-0 tabular-nums">
-              <div className="text-sm font-black text-[#E5253A]">
-                ♥ {availableHearts}
-              </div>
-              <div className="text-[10px] font-bold text-[#64748B]">
-                Total {totalHearts} ♥
-              </div>
+            <div className="px-3 py-1.5 min-h-[38px] rounded-xl bg-[#E0F2FE] border border-[#0284C7]/35 flex items-center gap-1.5 shrink-0 tabular-nums">
+              <span className="text-[#0284C7] text-sm font-black">◆</span>
+              <span className="text-[#0369A1] text-sm font-black">
+                {diamonds.toLocaleString()}
+              </span>
             </div>
           </div>
 
           <div className="mt-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <p className="text-[11px] sm:text-[11.5px] font-extrabold text-[#166534] truncate">
-              Map #{mapCfg.stageNumber} {mapCfg.label} ({mapCfg.biomeName}) ·
-              Best Match: {recommended.label}
+              Map #{mapCfg.stageNumber} {mapCfg.label} · Best Match:{' '}
+              {recommended.label}
             </p>
 
-            {/* Filter Tabs */}
+            {/* Section Tabs */}
             <div
               role="tablist"
               aria-label="Bird Sections"
@@ -205,9 +226,9 @@ export function BirdsScreen({
             >
               {(
                 [
-                  { id: 'all', label: 'All' },
-                  { id: 'shop', label: 'Bird Shop' },
-                  { id: 'garage', label: 'Garage' },
+                  { id: 'all', label: 'All Birds' },
+                  { id: 'shop', label: 'Elite Shop' },
+                  { id: 'garage', label: 'Fleet' },
                 ] as const
               ).map((tab) => {
                 const active = activeTab === tab.id;
@@ -230,6 +251,40 @@ export function BirdsScreen({
               })}
             </div>
           </div>
+
+          {/* Rarity Filter Chips */}
+          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => setRarityFilter('all')}
+              className={`px-3 py-1.5 min-h-[32px] rounded-lg text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer border ${
+                rarityFilter === 'all'
+                  ? 'bg-[#15325B] text-white border-[#15325B]'
+                  : 'bg-[#F1F5F9] text-[#15325B] border-[#1E3A5F]/12'
+              }`}
+            >
+              All Rarities
+            </button>
+            {BIRD_RARITY_ORDER.map((rKey) => {
+              const r = BIRD_RARITIES[rKey];
+              const isSelected = rarityFilter === rKey;
+              return (
+                <button
+                  key={rKey}
+                  type="button"
+                  onClick={() => setRarityFilter(rKey)}
+                  className="px-3 py-1.5 min-h-[32px] rounded-lg text-[11px] font-extrabold shrink-0 whitespace-nowrap cursor-pointer border transition-colors"
+                  style={{
+                    backgroundColor: isSelected ? r.color : r.bgColor,
+                    color: isSelected ? '#FFFFFF' : r.color,
+                    borderColor: isSelected ? r.color : r.borderColor,
+                  }}
+                >
+                  {r.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -244,22 +299,22 @@ export function BirdsScreen({
       {/* Main Scroll Area */}
       <div className="flex-1 overflow-y-auto p-3.5 sm:p-4">
         <div className="max-w-5xl mx-auto space-y-5">
-          {/* Lifetime Heart Mastery Scaling Banner */}
+          {/* Passive Lifeline Milestone Bonus (Hearts are lifelines only, never spent) */}
           <div className="rounded-[18px] bg-white border border-[#E5253A]/25 shadow-[0_4px_14px_rgba(15,39,68,0.06)] p-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="px-2 py-0.5 rounded-lg bg-[#E5253A] text-white text-[10.5px] font-black tracking-wide">
-                HEART MASTERY TIER {masteryTier}/5
+                LIFELINE MASTERY TIER {masteryTier}/5
               </span>
               <span className="text-[11px] font-extrabold text-[#475569] tabular-nums">
                 {nextMasteryThreshold !== null
-                  ? `Next Tier at ${nextMasteryThreshold} ♥ (${totalHearts}/${nextMasteryThreshold} ♥)`
-                  : `Max Lifetime Heart Mastery Active (${totalHearts} ♥)`}
+                  ? `Next Milestone at ${nextMasteryThreshold} ♥ (${totalHearts}/${nextMasteryThreshold} ♥)`
+                  : `Max Lifeline Mastery Active (${totalHearts} ♥)`}
               </span>
             </div>
             <p className="mt-1.5 text-[11px] font-bold text-[#15325B]">
               {masteryTier === 0
-                ? 'Collect 10 ♥ or spend wallet ♥ below to boost Glide, Speed, Agility, Magnet & Max Shields against 2♥ ⚡/● hazards!'
-                : `Active Bonus to ALL Birds: +${(masteryTier * 0.08).toFixed(2)}s Shield · +${masteryTier * 5}% Magnet · -${(masteryTier * 1.5).toFixed(1)}% Hitbox${masteryTier >= 3 ? ' · +1 Max ♥' : ''}${masteryTier >= 4 ? ' · +1 Start ♥' : ''}`}
+                ? 'Hearts are lifelines only (never spent). Earn lifeline ♥ milestones for passive Glide & Shield boosts, and spend ◆ Diamonds below to unlock or upgrade birds!'
+                : `Passive Lifeline Bonus: +${(masteryTier * 0.08).toFixed(2)}s Shield · +${masteryTier * 5}% Magnet · -${(masteryTier * 1.5).toFixed(1)}% Hitbox${masteryTier >= 3 ? ' · +1 Max ♥' : ''}${masteryTier >= 4 ? ' · +1 Start ♥' : ''}`}
             </p>
             <div className="mt-2 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
               <div
@@ -271,15 +326,16 @@ export function BirdsScreen({
 
           {(activeTab === 'all' || activeTab === 'shop') && (
             <BirdShop
+              diamonds={diamonds}
               totalHearts={totalHearts}
-              spentHearts={spentHearts}
               purchasedBirds={purchasedBirds}
               selectedPremiumSkin={selectedPremiumSkin}
               shopFeedback={shopFeedback}
+              rarityFilter={rarityFilter}
               birdUpgrades={birdUpgrades}
               onPurchasePremiumSkin={handleBuyPremium}
-              onUpgradePremiumSkin={(skin, cost) =>
-                handleUpgrade(skin, PREMIUM_BIRD_SKINS[skin].label, cost)
+              onUpgradePremiumSkin={(skin) =>
+                handleUpgrade(skin, PREMIUM_BIRD_SKINS[skin].label)
               }
               onSelectPremiumSkin={(skin) => {
                 setLockedHint(null);
@@ -288,258 +344,260 @@ export function BirdsScreen({
             />
           )}
 
-          {(activeTab === 'all' || activeTab === 'garage') && (
-            <section aria-label="Biome Birds Garage" className="space-y-3">
-              <div className="flex items-baseline justify-between gap-2 px-0.5">
-                <h3 className="text-[15px] sm:text-base font-black tracking-wide text-[#15325B]">
-                  BIOME FLEET
-                </h3>
-                <span className="text-[11px] font-bold text-[#64748B] tabular-nums">
-                  Earn lifetime ♥ or buy early with wallet ♥
-                </span>
-              </div>
+          {(activeTab === 'all' || activeTab === 'garage') &&
+            visibleGarageBirds.length > 0 && (
+              <section aria-label="Biome Birds Fleet" className="space-y-3">
+                <div className="flex items-baseline justify-between gap-2 px-0.5">
+                  <h3 className="text-[15px] sm:text-base font-black tracking-wide text-[#15325B]">
+                    BIOME FLEET
+                  </h3>
+                  <span className="text-[11px] font-bold text-[#64748B] tabular-nums">
+                    Unlock permanently with ◆ Diamonds
+                  </span>
+                </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
-                {BIRD_SKIN_ORDER.map((skinKey) => {
-                  const skin = BIRD_SKINS[skinKey];
-                  const unlocked = isBirdUnlocked(
-                    skinKey,
-                    totalHearts,
-                    purchasedBirds
-                  );
-                  const upgradeLevel = getBirdUpgradeLevel(
-                    skinKey,
-                    birdUpgrades
-                  );
-                  const resolved = resolveActiveBirdCapabilities(
-                    skinKey,
-                    null,
-                    totalHearts,
-                    upgradeLevel
-                  );
-                  const upgradeCost = getBirdUpgradeCost(upgradeLevel);
-                  const isMaxUpgrade =
-                    upgradeLevel >= MAX_BIRD_UPGRADE_LEVEL;
-                  const canUpgrade =
-                    unlocked && !isMaxUpgrade && availableHearts >= upgradeCost;
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+                  {visibleGarageBirds.map((skinKey) => {
+                    const skin = BIRD_SKINS[skinKey];
+                    const rarity = BIRD_RARITIES[skin.rarity];
+                    const unlocked = isBirdUnlocked(skinKey, purchasedBirds);
+                    const upgradeLevel = getBirdUpgradeLevel(
+                      skinKey,
+                      birdUpgrades
+                    );
+                    const resolved = resolveActiveBirdCapabilities(
+                      skinKey,
+                      null,
+                      totalHearts,
+                      upgradeLevel
+                    );
+                    const upgradeCost = getBirdUpgradeCost(upgradeLevel);
+                    const isMaxUpgrade =
+                      upgradeLevel >= MAX_BIRD_UPGRADE_LEVEL;
+                    const canUpgrade =
+                      unlocked && !isMaxUpgrade && diamonds >= upgradeCost;
 
-                  const active =
-                    unlocked &&
-                    selectedPremiumSkin === null &&
-                    selectedBird === skinKey;
-                  const isMapBest = mapCfg.recommendedBird === skinKey;
-                  const req = skin.unlockHearts;
-                  const remaining = Math.max(0, req - totalHearts);
-                  const canBuyEarly =
-                    !unlocked &&
-                    skin.shopPrice > 0 &&
-                    availableHearts >= skin.shopPrice;
-                  const pct =
-                    req <= 0
-                      ? 100
-                      : Math.min(100, Math.round((totalHearts / req) * 100));
+                    const active =
+                      unlocked &&
+                      selectedPremiumSkin === null &&
+                      selectedBird === skinKey;
+                    const isMapBest = mapCfg.recommendedBird === skinKey;
+                    const price = skin.diamondPrice;
+                    const canAfford = diamonds >= price;
+                    const deficit = Math.max(0, price - diamonds);
+                    const pct =
+                      price <= 0
+                        ? 100
+                        : Math.min(100, Math.round((diamonds / price) * 100));
 
-                  const glidePct = Math.round(
-                    Math.max(
-                      0.25,
-                      Math.min(1, (1.15 - resolved.gravityScale) / 0.45)
-                    ) * 100
-                  );
-                  const speedPct = Math.round(
-                    Math.max(
-                      0.25,
-                      Math.min(1, (resolved.speedScale - 0.85) / 0.4)
-                    ) * 100
-                  );
-                  const agilityPct = Math.round(
-                    Math.max(
-                      0.25,
-                      Math.min(1, (1.05 - resolved.hitRadiusScale) / 0.32)
-                    ) * 100
-                  );
-                  const magnetPct = Math.round(
-                    Math.max(
-                      0.25,
-                      Math.min(1, (resolved.heartMagnetScale - 0.85) / 1.1)
-                    ) * 100
-                  );
+                    const glidePct = Math.round(
+                      Math.max(
+                        0.25,
+                        Math.min(1, (1.15 - resolved.gravityScale) / 0.45)
+                      ) * 100
+                    );
+                    const speedPct = Math.round(
+                      Math.max(
+                        0.25,
+                        Math.min(1, (resolved.speedScale - 0.85) / 0.4)
+                      ) * 100
+                    );
+                    const agilityPct = Math.round(
+                      Math.max(
+                        0.25,
+                        Math.min(1, (1.05 - resolved.hitRadiusScale) / 0.32)
+                      ) * 100
+                    );
+                    const magnetPct = Math.round(
+                      Math.max(
+                        0.25,
+                        Math.min(1, (resolved.heartMagnetScale - 0.85) / 1.1)
+                      ) * 100
+                    );
 
-                  return (
-                    <div
-                      key={skinKey}
-                      className={`text-left rounded-[18px] bg-white p-3.5 shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between ${
-                        active
-                          ? 'border-2 border-[#0EA5E9]'
-                          : isMapBest
-                            ? 'border-2 border-[#22C55E]'
-                            : 'border border-[#1E3A5F]/15'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="rounded-xl border flex items-center justify-center shrink-0"
-                            style={{
-                              backgroundColor: `${skin.accentGlow}22`,
-                              borderColor: `${skin.primaryMid}44`,
-                            }}
-                          >
-                            <BirdThumbCanvas bird={skinKey} />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[15px] font-black text-[#15325B] truncate">
-                                {skin.label}
-                              </span>
-                              <span
-                                className={`text-xs font-black shrink-0 tabular-nums ${
-                                  unlocked ? 'text-[#10B981]' : 'text-[#E5253A]'
-                                }`}
-                              >
-                                {req === 0
-                                  ? upgradeLevel > 0
-                                    ? `Starter · Lv${upgradeLevel}`
-                                    : 'Starter'
-                                  : unlocked
-                                    ? upgradeLevel > 0
-                                      ? `Unlocked · Lv${upgradeLevel}`
-                                      : 'Unlocked'
-                                    : `${req} ♥`}
-                              </span>
-                            </div>
-                            <p className="text-[11px] font-bold text-[#475569] truncate">
-                              {skin.role} · Home: {skin.homeBiomeName}
-                            </p>
-                            {isMapBest && (
-                              <p className="mt-0.5 text-[10.5px] font-black text-[#15803D] truncate">
-                                ★ Best Match for {mapCfg.label}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        <p className="mt-2.5 text-[11.5px] font-bold text-[#334155] truncate">
-                          {skin.capabilitySummary}
-                        </p>
-
-                        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] font-extrabold text-[#475569]">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-10">Glide</span>
-                            <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
-                              <div
-                                className="h-full bg-[#0EA5E9]"
-                                style={{ width: `${glidePct}%` }}
-                              />
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-10">Speed</span>
-                            <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
-                              <div
-                                className="h-full bg-[#F59E0B]"
-                                style={{ width: `${speedPct}%` }}
-                              />
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-10">Agility</span>
-                            <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
-                              <div
-                                className="h-full bg-[#10B981]"
-                                style={{ width: `${agilityPct}%` }}
-                              />
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-10">Magnet</span>
-                            <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
-                              <div
-                                className="h-full bg-[#E5253A]"
-                                style={{ width: `${magnetPct}%` }}
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        <p className="mt-2 text-[10.5px] font-bold text-[#64748B] tabular-nums">
-                          Start {resolved.startingHearts}♥ · Max{' '}
-                          {resolved.maxHearts}♥ ·{' '}
-                          {resolved.invulnDuration.toFixed(2)}s Shield
-                          {upgradeLevel > 0 ? ` · Up Lv${upgradeLevel}/5` : ''}
-                        </p>
-                      </div>
-
-                      {!unlocked ? (
-                        <div className="mt-2.5 space-y-2">
-                          <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                    return (
+                      <div
+                        key={skinKey}
+                        className={`text-left rounded-[18px] bg-white p-3.5 shadow-[0_4px_14px_rgba(15,39,68,0.08)] flex flex-col justify-between ${
+                          active
+                            ? 'border-2 border-[#0EA5E9]'
+                            : isMapBest
+                              ? 'border-2 border-[#22C55E]'
+                              : 'border border-[#1E3A5F]/15'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-3">
                             <div
-                              className="h-full rounded-full bg-[#E5253A]"
-                              style={{ width: `${pct}%` }}
-                            />
+                              className="rounded-xl border flex items-center justify-center shrink-0"
+                              style={{
+                                backgroundColor: `${skin.accentGlow}22`,
+                                borderColor: `${skin.primaryMid}44`,
+                              }}
+                            >
+                              <BirdThumbCanvas bird={skinKey} />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[15px] font-black text-[#15325B] truncate">
+                                  {skin.label}
+                                </span>
+                                <span
+                                  className="px-1.5 py-0.5 rounded text-[10px] font-black shrink-0 border"
+                                  style={{
+                                    backgroundColor: rarity.bgColor,
+                                    color: rarity.color,
+                                    borderColor: rarity.borderColor,
+                                  }}
+                                >
+                                  {rarity.label}
+                                </span>
+                              </div>
+                              <div className="mt-0.5 flex items-center justify-between gap-2">
+                                <p className="text-[11px] font-bold text-[#475569] truncate">
+                                  {skin.role} · {skin.homeBiomeName}
+                                </p>
+                                <span
+                                  className={`text-xs font-black shrink-0 tabular-nums ${
+                                    unlocked
+                                      ? 'text-[#10B981]'
+                                      : canAfford
+                                        ? 'text-[#0284C7]'
+                                        : 'text-[#64748B]'
+                                  }`}
+                                >
+                                  {price === 0
+                                    ? upgradeLevel > 0
+                                      ? `Starter · Lv${upgradeLevel}`
+                                      : 'Starter'
+                                    : unlocked
+                                      ? upgradeLevel > 0
+                                        ? `Unlocked · Lv${upgradeLevel}`
+                                        : 'Unlocked'
+                                      : `${price.toLocaleString()} ◆`}
+                                </span>
+                              </div>
+                              {isMapBest && (
+                                <p className="mt-0.5 text-[10.5px] font-black text-[#15803D] truncate">
+                                  ★ Best Match for {mapCfg.label}
+                                </p>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[10.5px] font-extrabold text-[#475569] tabular-nums truncate">
-                              {totalHearts}/{req} ♥ · {remaining} more ♥
-                            </span>
-                            {skin.shopPrice > 0 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleBuyGarageBird(skinKey, skin.shopPrice)
-                                }
-                                className={`px-3 min-h-[36px] rounded-xl text-[11px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
-                                  canBuyEarly
-                                    ? 'bg-[#E5253A] text-white hover:bg-[#DC2626]'
-                                    : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
-                                }`}
-                              >
-                                Buy Early · {skin.shopPrice} ♥
-                              </button>
-                            )}
+
+                          <p className="mt-2.5 text-[11.5px] font-bold text-[#334155] truncate">
+                            {skin.capabilitySummary}
+                          </p>
+
+                          <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] font-extrabold text-[#475569]">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-10">Glide</span>
+                              <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
+                                <div
+                                  className="h-full bg-[#0EA5E9]"
+                                  style={{ width: `${glidePct}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-10">Speed</span>
+                              <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
+                                <div
+                                  className="h-full bg-[#F59E0B]"
+                                  style={{ width: `${speedPct}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-10">Agility</span>
+                              <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
+                                <div
+                                  className="h-full bg-[#10B981]"
+                                  style={{ width: `${agilityPct}%` }}
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-10">Magnet</span>
+                              <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
+                                <div
+                                  className="h-full bg-[#E5253A]"
+                                  style={{ width: `${magnetPct}%` }}
+                                />
+                              </div>
+                            </div>
                           </div>
+
+                          <p className="mt-2 text-[10.5px] font-bold text-[#64748B] tabular-nums">
+                            Start {resolved.startingHearts}♥ · Max{' '}
+                            {resolved.maxHearts}♥ ·{' '}
+                            {resolved.invulnDuration.toFixed(2)}s Shield
+                            {upgradeLevel > 0 ? ` · Up Lv${upgradeLevel}/5` : ''}
+                          </p>
                         </div>
-                      ) : (
-                        <div className="mt-2.5 flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLockedHint(null);
-                              onSelectBird(skinKey);
-                            }}
-                            className={`flex-1 min-h-[44px] flex items-center justify-center rounded-xl text-xs font-black text-white whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer ${
-                              active
-                                ? 'bg-[#15325B]'
-                                : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
-                            }`}
-                          >
-                            {active ? 'Equipped · Fly' : 'Select Bird'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isMaxUpgrade}
-                            onClick={() =>
-                              handleUpgrade(skinKey, skin.label, upgradeCost)
-                            }
-                            className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
-                              isMaxUpgrade
-                                ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
-                                : canUpgrade
-                                  ? 'bg-[#E5253A] hover:bg-[#DC2626] text-white'
+
+                        {!unlocked ? (
+                          <div className="mt-2.5 space-y-2">
+                            <div className="h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#0284C7]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleBuyGarageBird(skinKey)}
+                              className={`w-full min-h-[44px] rounded-xl text-xs font-black whitespace-nowrap transition-transform active:scale-[0.98] cursor-pointer ${
+                                canAfford
+                                  ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
                                   : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
-                            }`}
-                          >
-                            {isMaxUpgrade
-                              ? 'MAX Lv5'
-                              : `Up +1 · ${upgradeCost} ♥`}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+                              }`}
+                            >
+                              {canAfford
+                                ? `Unlock · ${price.toLocaleString()} ◆`
+                                : `Need ${deficit.toLocaleString()} more ◆ (${diamonds}/${price} ◆)`}
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="mt-2.5 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setLockedHint(null);
+                                onSelectBird(skinKey);
+                              }}
+                              className={`flex-1 min-h-[44px] flex items-center justify-center rounded-xl text-xs font-black text-white whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer ${
+                                active
+                                  ? 'bg-[#15325B]'
+                                  : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
+                              }`}
+                            >
+                              {active ? 'Equipped · Fly' : 'Select Bird'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isMaxUpgrade}
+                              onClick={() => handleUpgrade(skinKey, skin.label)}
+                              className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
+                                isMaxUpgrade
+                                  ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
+                                  : canUpgrade
+                                    ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
+                                    : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
+                              }`}
+                            >
+                              {isMaxUpgrade
+                                ? 'MAX Lv5'
+                                : `Up +1 · ${upgradeCost} ◆`}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
         </div>
       </div>
     </div>
