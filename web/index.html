@@ -281,16 +281,28 @@
             playMarimba(ctx, sfxBus, bt, bd, birdNotes[bi], 0.24 + bi * 0.015);
             playTone(ctx, sfxBus, bt, bd * 0.6, birdNotes[bi] * 1.5, birdNotes[bi] * 1.5, birdNotes[bi] * 1.5, 0.07, 'triangle');
           }
-        } else if (type === 'heart') {
-          var hnotes = [1046.5, 1318.51, 1567.98, 2093.0];
-          for (var j = 0; j < hnotes.length; j++) {
-            playMarimba(ctx, sfxBus, now + j * 0.052, 0.14, hnotes[j] * p, 0.22);
+        } else if (type === 'coin') {
+          playMarimba(ctx, sfxBus, now, 0.08, 1318.51 * p * jitter, 0.25);
+          playMarimba(ctx, sfxBus, now + 0.048, 0.14, 1760.0 * p * jitter, 0.28);
+          playTone(ctx, sfxBus, now + 0.052, 0.12, 2637.02 * p, 2793.83 * p, 2637.02 * p, 0.09, 'sine', 20, 12);
+        } else if (type === 'levelUp') {
+          playNoise(ctx, sfxBus, now, 0.16, 'bandpass', 900, 3200, 0.11, 1.5);
+          var lvNotes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+          for (var li = 0; li < lvNotes.length; li++) {
+            var lt = now + li * 0.068;
+            var ld = li === lvNotes.length - 1 ? 0.36 : 0.14;
+            playMarimba(ctx, sfxBus, lt, ld, lvNotes[li] * p, 0.24 + li * 0.015);
+            playTone(ctx, sfxBus, lt, ld * 0.65, lvNotes[li] * 2, lvNotes[li] * 2.02, lvNotes[li] * 2, 0.07, 'triangle');
           }
-        } else if (type === 'shield') {
-          playNoise(ctx, sfxBus, now, 0.15, 'bandpass', 2200, 620, 0.18, 1.5);
-          playSquawk(ctx, sfxBus, now, 0.14, 783.99 * p, 987.77 * p, 0.18);
-          playMarimba(ctx, sfxBus, now + 0.05, 0.24, 1567.98 * p, 0.24);
-          playTone(ctx, sfxBus, now + 0.06, 0.22, 1975.53 * p, 2349.32 * p, 1975.53 * p, 0.09, 'sine', 24, 18);
+        } else if (type === 'rankUp') {
+          playNoise(ctx, sfxBus, now, 0.22, 'bandpass', 1100, 4200, 0.14, 1.4);
+          var rkNotes = [587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0];
+          for (var ri = 0; ri < rkNotes.length; ri++) {
+            var rt = now + ri * 0.072;
+            var rd = ri === rkNotes.length - 1 ? 0.42 : 0.16;
+            playMarimba(ctx, sfxBus, rt, rd, rkNotes[ri], 0.26 + ri * 0.015);
+            playTone(ctx, sfxBus, rt, rd * 0.7, rkNotes[ri] * 1.5, rkNotes[ri] * 1.52, rkNotes[ri] * 1.5, 0.08, 'sine');
+          }
         } else if (type === 'hit') {
           playNoise(ctx, sfxBus, now, 0.13, 'lowpass', 1850, 190, 0.34);
           playTone(ctx, sfxBus, now, 0.16, 175, 120, 42, 0.42, 'sine');
@@ -548,6 +560,27 @@
       window.flappySetBirdUpgrades = function (json) {
         try {
           window.localStorage.setItem('flappy_bird_upgrades', String(json));
+        } catch (e) {}
+      };
+
+      window.flappyGetGoldenCoins = function () {
+        try {
+          var vc = window.localStorage.getItem('flappy_golden_coins');
+          var vh = window.localStorage.getItem('flappy_golden_hearts');
+          var nc = vc ? Math.max(0, parseInt(vc, 10) || 0) : 0;
+          var nh = vh ? Math.max(0, parseInt(vh, 10) || 0) : 0;
+          return Math.max(nc, nh);
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetGoldenCoins = function (coins) {
+        try {
+          window.localStorage.setItem(
+            'flappy_golden_coins',
+            String(Math.max(0, Math.floor(coins)))
+          );
         } catch (e) {}
       };
 

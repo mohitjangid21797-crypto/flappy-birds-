@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { drawCool3DBird } from '../game/renderer3d';
 import {
+  ACHIEVEMENTS,
   BIRD_RARITIES,
   BIRD_SKIN_ORDER,
   BIRD_SKINS,
@@ -12,14 +13,13 @@ import {
   GameMap,
   getBirdUpgradeLevel,
   getMapConfig,
-  getMedalDisplayName,
-  getRankBadgeFromGoldenHearts,
+  getNextRankBadge,
+  getRankBadgeFromGoldenCoins,
+  getRankProgressPct,
   isBirdUnlocked,
   isHomeTurfMatch,
   isMapUnlocked,
   isPremiumSkinUnlocked,
-  MedalTier,
-  PHYSICS,
   pillarsIntoCurrentLevel,
   pillarsRemainingToNextLevel,
   pillarsSpanForCurrentLevel,
@@ -30,9 +30,9 @@ import {
   rankTitleForLevel,
   resolveActiveBirdCapabilities,
 } from '../game/types';
+import { CoinIcon } from './CoinIcon';
 import { DiamondIcon } from './DiamondIcon';
 import { RankBadgeIcon } from './RankBadgeModal';
-import { RankMedalIcon } from './RankMedalIcon';
 
 interface HomeDashboardProps {
   playerLevel: number;
@@ -41,24 +41,20 @@ interface HomeDashboardProps {
   bestDistance: number;
   totalPillars: number;
   diamonds: number;
-  totalDiamondsCollected: number;
-  totalHearts: number;
-  lastHeartsRemaining: number;
-  goldenHearts: number;
+  goldenCoins: number;
   unlockedMaps: string[];
   purchasedBirds: string[];
+  unlockedAchievements: string[];
   birdUpgrades: Record<string, number>;
   selectedMap: GameMap;
   selectedBird: BirdSkin;
   selectedPremiumSkin: PremiumBirdSkin | null;
-  leaderboardRank: number;
-  medal: MedalTier;
   sfxEnabled: boolean;
   muted: boolean;
   difficulty: DifficultyLevel;
   onBack: () => void;
   onOpenBirds: () => void;
-  onOpenLeaderboard: () => void;
+  onOpenAchievements: () => void;
   onOpenRankLadder: () => void;
   onToggleSfx: () => void;
   onToggleMuted: () => void;
@@ -120,24 +116,20 @@ export function HomeDashboard({
   bestDistance,
   totalPillars,
   diamonds,
-  totalDiamondsCollected,
-  totalHearts,
-  lastHeartsRemaining,
-  goldenHearts,
+  goldenCoins,
   unlockedMaps,
   purchasedBirds,
+  unlockedAchievements,
   birdUpgrades,
   selectedMap,
   selectedBird,
   selectedPremiumSkin,
-  leaderboardRank,
-  medal,
   sfxEnabled,
   muted,
   difficulty,
   onBack,
   onOpenBirds,
-  onOpenLeaderboard,
+  onOpenAchievements,
   onOpenRankLadder,
   onToggleSfx,
   onToggleMuted,
@@ -148,10 +140,8 @@ export function HomeDashboard({
   const activeBird = resolveActiveBirdCapabilities(
     selectedBird,
     selectedPremiumSkin,
-    totalHearts,
     upgradeLv
   );
-  const maxLifelines = Math.max(PHYSICS.maxHearts, activeBird.maxHearts);
   const activeMap = getMapConfig(selectedMap);
   const isHomeMatch = isHomeTurfMatch(selectedBird, selectedMap);
 
@@ -164,9 +154,10 @@ export function HomeDashboard({
     Math.round((intoLevel / spanLevel) * 100)
   );
 
-  const competitiveRank = getRankBadgeFromGoldenHearts(goldenHearts);
+  const competitiveRank = getRankBadgeFromGoldenCoins(goldenCoins);
+  const nextCompetitiveRank = getNextRankBadge(competitiveRank);
   const rankCat = RANK_CATEGORIES[competitiveRank.category];
-  const medalName = getMedalDisplayName(medal);
+  const rankProgressPct = getRankProgressPct(goldenCoins);
 
   const unlockedGarageBirdsCount = BIRD_SKIN_ORDER.filter((b) =>
     isBirdUnlocked(b, purchasedBirds)
@@ -183,43 +174,35 @@ export function HomeDashboard({
   ).length;
   const totalMapsCount = GAME_MAP_ORDER.length;
 
+  const unlockedAchievementsCount = ACHIEVEMENTS.filter((a) =>
+    unlockedAchievements.includes(a.id)
+  ).length;
+
   return (
     <div className="animate-screen-in absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      {/* Header */}
-      <div className="bg-white border-b border-[#1E3A5F]/12 shadow-[0_4px_14px_rgba(15,39,68,0.06)] px-3.5 sm:px-4 py-3 shrink-0">
+      {/* Compact Top Navigation Utility Bar (no redundant header bar) */}
+      <div className="px-3.5 sm:px-4 pt-3 pb-1 shrink-0">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={onBack}
-              className="px-3 py-2 min-h-[44px] rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#15325B] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <span>←</span>
-              <span>Back</span>
-            </button>
-            <div className="min-w-0">
-              <h2 className="text-base sm:text-xl font-black tracking-wide leading-tight truncate">
-                PLAYER HOME
-              </h2>
-              <p className="text-[11px] sm:text-[11.5px] font-bold text-[#64748B] truncate">
-                Profile · Resources · Birds · Leaderboard · Settings
-              </p>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="px-3.5 py-2 min-h-[42px] rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.06)] text-[#15325B] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <span>←</span>
+            <span>Back</span>
+          </button>
 
-          <div className="flex items-center gap-1.5 shrink-0">
-            <div className="px-2.5 py-1.5 min-h-[38px] rounded-xl bg-[#E0F2FE] border border-[#0284C7]/35 flex items-center gap-1.5 tabular-nums">
-              <DiamondIcon size={15} />
-              <span className="text-[#0369A1] text-xs sm:text-sm font-black">
-                {diamonds.toLocaleString()}
-              </span>
-            </div>
+          <div className="px-3 py-1.5 min-h-[40px] rounded-xl bg-white border border-[#0284C7]/35 shadow-[0_3px_10px_rgba(15,39,68,0.06)] flex items-center gap-1.5 tabular-nums shrink-0">
+            <DiamondIcon size={15} />
+            <span className="text-[#0369A1] text-xs sm:text-sm font-black">
+              {diamonds.toLocaleString()}
+            </span>
           </div>
         </div>
       </div>
 
       {/* Scrollable Dashboard Content */}
-      <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 py-4">
+      <div className="flex-1 overflow-y-auto px-3.5 sm:px-4 py-3">
         <div className="max-w-4xl mx-auto space-y-4">
           {/* A. Player Profile Card */}
           <section className="rounded-2xl bg-white border border-[#1E3A5F]/12 shadow-[0_6px_18px_rgba(15,39,68,0.06)] p-4">
@@ -283,28 +266,37 @@ export function HomeDashboard({
                 </div>
               </div>
 
-              {/* Current Rank & Rank-Based Medal */}
-              <div className="flex items-center justify-between sm:justify-end gap-3 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/12 shrink-0">
-                <RankMedalIcon tier={medal} size={42} />
-                <div className="text-left sm:text-right">
+              {/* 7-Rank Badge Card (replaces Leaderboard & Medal widget) */}
+              <button
+                type="button"
+                onClick={onOpenRankLadder}
+                style={{
+                  backgroundColor: rankCat.badgeBgColor,
+                  borderColor: `${rankCat.primaryColor}80`,
+                }}
+                className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl border text-left hover:brightness-[0.99] active:scale-[0.99] transition-transform cursor-pointer shrink-0 min-w-[210px]"
+              >
+                <RankBadgeIcon badge={competitiveRank} size={42} />
+                <div className="min-w-0 flex-1">
                   <div className="text-[10px] font-extrabold tracking-wider text-[#64748B] uppercase">
-                    Leaderboard #{leaderboardRank}
+                    Current Rank
                   </div>
-                  <div className="text-sm font-black text-[#15325B]">
-                    {medalName}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={onOpenRankLadder}
+                  <div
                     style={{ color: rankCat.darkColor }}
-                    className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-black hover:underline cursor-pointer"
+                    className="text-sm font-black leading-tight"
                   >
-                    <RankBadgeIcon badge={competitiveRank} size={14} />
-                    <span>{competitiveRank.label}</span>
-                    <span>({goldenHearts} Golden ♥)</span>
-                  </button>
+                    {competitiveRank.label}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-1 text-[11px] font-bold text-[#475569] tabular-nums">
+                    <CoinIcon size={12} />
+                    <span>
+                      {nextCompetitiveRank
+                        ? `${goldenCoins}/${nextCompetitiveRank.requiredGoldenCoins} Coins → ${nextCompetitiveRank.label}`
+                        : `${goldenCoins} Coins · Max Rank`}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              </button>
             </div>
 
             {/* Profile Progression Stats */}
@@ -344,18 +336,18 @@ export function HomeDashboard({
             </div>
           </section>
 
-          {/* B. Game Resources */}
+          {/* B. Game Resources (Strictly 4 unique cards) */}
           <section className="rounded-2xl bg-white border border-[#1E3A5F]/12 shadow-[0_6px_18px_rgba(15,39,68,0.06)] p-4">
-            <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <span className="text-[11px] font-black tracking-widest text-[#0284C7] uppercase">
                 Game Resources
               </span>
               <span className="text-[10.5px] font-bold text-[#64748B]">
-                Diamonds unlock maps &amp; birds · Hearts are lifelines only
+                Diamonds unlock maps &amp; birds · Golden Coins advance your Rank
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <div className="px-3 py-2.5 rounded-xl bg-[#F0F9FF] border border-[#38BDF8]/45">
                 <div className="text-[10.5px] font-bold text-[#0369A1]">
                   Available Diamonds
@@ -366,25 +358,13 @@ export function HomeDashboard({
                 </div>
               </div>
 
-              <div className="px-3 py-2.5 rounded-xl bg-[#FFF1F2] border border-[#FDA4AF]/70">
-                <div className="text-[10.5px] font-bold text-[#9F1239]">
-                  Hearts / Lifelines
+              <div className="px-3 py-2.5 rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/45">
+                <div className="text-[10.5px] font-bold text-[#92400E]">
+                  Golden Coins
                 </div>
-                <div className="mt-0.5 flex items-center gap-1 text-base font-black text-[#E5253A] tabular-nums">
-                  <span>♥</span>
-                  <span>{totalHearts.toLocaleString()}</span>
-                  <span className="text-[10.5px] font-bold text-[#9F1239]/80">
-                    ({lastHeartsRemaining}/{maxLifelines})
-                  </span>
-                </div>
-              </div>
-
-              <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
-                <div className="text-[10.5px] font-bold text-[#64748B]">
-                  Diamonds Earned
-                </div>
-                <div className="mt-0.5 text-base font-black text-[#15325B] tabular-nums">
-                  {totalDiamondsCollected.toLocaleString()}
+                <div className="mt-0.5 flex items-center gap-1.5 text-base font-black text-[#B45309] tabular-nums">
+                  <CoinIcon size={15} />
+                  <span>{goldenCoins.toLocaleString()}</span>
                 </div>
               </div>
 
@@ -397,7 +377,7 @@ export function HomeDashboard({
                 </div>
               </div>
 
-              <div className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+              <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
                 <div className="text-[10.5px] font-bold text-[#64748B]">
                   Maps Unlocked
                 </div>
@@ -408,7 +388,7 @@ export function HomeDashboard({
             </div>
           </section>
 
-          {/* C. Bird Collection */}
+          {/* C. Bird Collection (routes directly to Store -> Birds tab) */}
           <section className="rounded-2xl bg-white border border-[#1E3A5F]/12 shadow-[0_6px_18px_rgba(15,39,68,0.06)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
@@ -416,8 +396,7 @@ export function HomeDashboard({
                   Bird Collection
                 </span>
                 <p className="text-xs font-bold text-[#64748B] tabular-nums">
-                  {totalUnlockedBirds} of {totalBirdsCount} unlocked · Unlock
-                  rare, epic &amp; legendary birds with Diamonds
+                  {totalUnlockedBirds} of {totalBirdsCount} unlocked · Unlock &amp; upgrade birds in Store with Diamonds
                 </p>
               </div>
               <button
@@ -425,7 +404,7 @@ export function HomeDashboard({
                 onClick={onOpenBirds}
                 className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-black tracking-wide active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
               >
-                Open Bird Collection →
+                Open Bird Store →
               </button>
             </div>
 
@@ -535,37 +514,74 @@ export function HomeDashboard({
             </div>
           </section>
 
-          {/* D. Leaderboard & E. Settings Side-by-Side on Wide Screens */}
+          {/* D. Achievements & Rank Progression + E. Settings Side-by-Side */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* D. Leaderboard Card */}
+            {/* D. Achievements & 7-Rank Progression */}
             <section className="rounded-2xl bg-white border border-[#1E3A5F]/12 shadow-[0_6px_18px_rgba(15,39,68,0.06)] p-4 flex flex-col justify-between gap-3">
               <div>
-                <span className="text-[11px] font-black tracking-widest text-[#0284C7] uppercase">
-                  Leaderboard &amp; Rank Medals
-                </span>
-                <div className="mt-3 flex items-center gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
-                  <RankMedalIcon tier={medal} size={46} />
-                  <div className="min-w-0">
-                    <div className="text-sm font-black text-[#15325B] tabular-nums">
-                      Current Position: #{leaderboardRank}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black tracking-widest text-[#0284C7] uppercase">
+                    Achievements &amp; Rank Progression
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#E0F2FE] text-[#0369A1] text-[10px] font-black tabular-nums">
+                    {unlockedAchievementsCount}/{ACHIEVEMENTS.length} Unlocked
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    backgroundColor: rankCat.badgeBgColor,
+                    borderColor: `${rankCat.primaryColor}66`,
+                  }}
+                  className="mt-3 p-3 rounded-xl border"
+                >
+                  <div className="flex items-center gap-3">
+                    <RankBadgeIcon badge={competitiveRank} size={44} />
+                    <div className="min-w-0 flex-1">
+                      <div
+                        style={{ color: rankCat.darkColor }}
+                        className="text-sm font-black"
+                      >
+                        {competitiveRank.label} Rank
+                      </div>
+                      <div className="text-xs font-bold text-[#475569] tabular-nums">
+                        {nextCompetitiveRank
+                          ? `${nextCompetitiveRank.requiredGoldenCoins - goldenCoins} Golden Coins to ${nextCompetitiveRank.label}`
+                          : 'Grandmaster — Highest Rank Reached!'}
+                      </div>
+                      <div className="mt-0.5 text-[10px] font-bold text-[#64748B]">
+                        Bronze · Silver · Gold · Platinum · Diamond · Heroic · Grandmaster
+                      </div>
                     </div>
-                    <div className="text-xs font-extrabold text-[#0284C7]">
-                      Medal: {medalName}
-                    </div>
-                    <div className="mt-0.5 text-[10.5px] font-bold text-[#64748B]">
-                      #1 Platinum · #2 Diamond · #3 Gold · #4 Silver · #5 Bronze
-                    </div>
+                  </div>
+                  <div className="mt-2.5 h-1.5 w-full rounded-full bg-white overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${rankProgressPct}%`,
+                        backgroundColor: rankCat.primaryColor,
+                      }}
+                    />
                   </div>
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onOpenLeaderboard}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#15325B] hover:bg-[#1E3A5F] text-white text-xs font-black tracking-wide active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
-              >
-                Open Leaderboard &amp; Milestones →
-              </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onOpenAchievements}
+                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#15325B] hover:bg-[#1E3A5F] text-white text-xs font-black tracking-wide active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  Achievements →
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenRankLadder}
+                  className="w-full min-h-[46px] px-3.5 rounded-xl bg-[#FEF3C7] hover:bg-[#FDE68A] border border-[#F59E0B]/60 text-[#92400E] text-xs font-black tracking-wide active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
+                >
+                  7-Rank Ladder ▸
+                </button>
+              </div>
             </section>
 
             {/* E. Settings Card */}

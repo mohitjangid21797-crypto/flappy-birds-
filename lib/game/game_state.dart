@@ -11,54 +11,6 @@ enum GamePhase {
   gameOver,
 }
 
-enum MedalTier {
-  none,
-  bronze,
-  silver,
-  gold,
-  diamond,
-  platinum,
-}
-
-extension MedalTierConfig on MedalTier {
-  String get label => switch (this) {
-        MedalTier.none => 'No Medal',
-        MedalTier.bronze => 'Bronze',
-        MedalTier.silver => 'Silver',
-        MedalTier.gold => 'Gold',
-        MedalTier.diamond => 'Diamond',
-        MedalTier.platinum => 'Platinum',
-      };
-
-  String get rankRequirement => switch (this) {
-        MedalTier.platinum => '1st Place',
-        MedalTier.diamond => '2nd Place',
-        MedalTier.gold => '3rd Place',
-        MedalTier.silver => '4th Place',
-        MedalTier.bronze => '5th Place',
-        MedalTier.none => '6th Place onwards',
-      };
-
-  static MedalTier fromLeaderboardRank(int rank) {
-    return switch (rank) {
-      1 => MedalTier.platinum,
-      2 => MedalTier.diamond,
-      3 => MedalTier.gold,
-      4 => MedalTier.silver,
-      5 => MedalTier.bronze,
-      _ => MedalTier.none,
-    };
-  }
-
-  static MedalTier fromScore(int score) {
-    if (score >= 40) return MedalTier.platinum;
-    if (score >= 30) return MedalTier.gold;
-    if (score >= 20) return MedalTier.silver;
-    if (score >= 10) return MedalTier.bronze;
-    return MedalTier.none;
-  }
-}
-
 class PipePair {
   PipePair({
     required this.x,
@@ -105,16 +57,16 @@ class PipePair {
       currentGapCenterY(elapsedTime) + currentGapHeight(elapsedTime) / 2;
 }
 
-class HeartPickup {
-  HeartPickup({
+class CoinPickup {
+  CoinPickup({
     required this.x,
     required this.baseY,
     required this.phase,
     this.bobAmplitude = 6.0,
-    this.bobSpeed = 4.2,
-    this.collectRadius = 33.0,
+    this.bobSpeed = 4.0,
+    this.collectRadius = 34.0,
+    this.value = 1,
     this.collected = false,
-    this.isGolden = false,
   });
 
   double x;
@@ -123,8 +75,8 @@ class HeartPickup {
   final double bobAmplitude;
   final double bobSpeed;
   final double collectRadius;
+  final int value;
   bool collected;
-  final bool isGolden;
 }
 
 class DiamondPickup {
@@ -257,14 +209,14 @@ class AchievementStats {
   const AchievementStats({
     required this.totalPillars,
     required this.bestScore,
-    required this.goldenHearts,
+    required this.goldenCoins,
     required this.unlockedBirdsCount,
     required this.unlockedMapsCount,
   });
 
   final int totalPillars;
   final int bestScore;
-  final int goldenHearts;
+  final int goldenCoins;
   final int unlockedBirdsCount;
   final int unlockedMapsCount;
 }
@@ -329,10 +281,10 @@ class AchievementDef {
     ),
     AchievementDef(
       id: 'golden_seeker',
-      title: 'Golden Seeker',
-      description: 'Collect 5 Golden Hearts',
+      title: 'Coin Collector',
+      description: 'Collect 15 Golden Coins',
       diamondReward: 35,
-      check: (AchievementStats s) => s.goldenHearts >= 5,
+      check: (AchievementStats s) => s.goldenCoins >= 15,
     ),
     AchievementDef(
       id: 'collector_bird',
@@ -351,48 +303,7 @@ class AchievementDef {
   ];
 }
 
-class EconomyLeaderboardEntry {
-  const EconomyLeaderboardEntry({
-    required this.id,
-    required this.name,
-    required this.level,
-    required this.heartsRemaining,
-    required this.diamonds,
-    required this.achievementsCount,
-    required this.bestScore,
-    required this.totalPillars,
-    required this.isPlayer,
-  });
-
-  final String id;
-  final String name;
-  final int level;
-  final int heartsRemaining;
-  final int diamonds;
-  final int achievementsCount;
-  final int bestScore;
-  final int totalPillars;
-  final bool isPlayer;
-
-  static int compare(EconomyLeaderboardEntry a, EconomyLeaderboardEntry b) {
-    if (b.level != a.level) return b.level.compareTo(a.level);
-    if (a.heartsRemaining != b.heartsRemaining) {
-      return a.heartsRemaining.compareTo(b.heartsRemaining);
-    }
-    if (b.diamonds != a.diamonds) return b.diamonds.compareTo(a.diamonds);
-    if (b.achievementsCount != a.achievementsCount) {
-      return b.achievementsCount.compareTo(a.achievementsCount);
-    }
-    if (b.bestScore != a.bestScore) return b.bestScore.compareTo(a.bestScore);
-    if (b.totalPillars != a.totalPillars) {
-      return b.totalPillars.compareTo(a.totalPillars);
-    }
-    if (a.isPlayer != b.isPlayer) return a.isPlayer ? -1 : 1;
-    return a.id.compareTo(b.id);
-  }
-}
-
-class HeartProgression {
+class CoinProgression {
   static const List<String> _rankTitles = <String>[
     'Rookie Pilot',
     'Sky Hopper',
@@ -444,7 +355,8 @@ class HeartProgression {
 
   static int pillarsIntoCurrentLevel(int totalPillars) {
     final int lvl = levelFromTotalPillars(totalPillars);
-    return math.max(0, math.max(0, totalPillars) - cumulativePillarsForLevel(lvl));
+    return math.max(
+        0, math.max(0, totalPillars) - cumulativePillarsForLevel(lvl));
   }
 
   static int pillarsSpanForCurrentLevel(int totalPillars) {
@@ -460,30 +372,26 @@ class HeartProgression {
 
   static int pillarsRemainingToNextLevel(int totalPillars) {
     final int lvl = levelFromTotalPillars(totalPillars);
-    return math.max(0, cumulativePillarsForLevel(lvl + 1) - math.max(0, totalPillars));
+    return math.max(
+        0, cumulativePillarsForLevel(lvl + 1) - math.max(0, totalPillars));
   }
 
-  static int pillarsPerHeartForLevel(int level) {
-    if (level <= 1) return 25;
-    return 25 + (level - 1) * 10 + (((level - 1) * (level - 2) * 3) ~/ 2);
+  static double coinBobAmplitudeForLevel(int level) {
+    return 6.0 + math.min(22.0, math.max(0, level - 1) * 3.5);
   }
 
-  static double heartBobAmplitudeForLevel(int level) {
-    return 6.0 + math.min(28.0, math.max(0, level - 1) * 5.0);
+  static double coinBobSpeedForLevel(int level) {
+    return 4.0 + math.min(3.2, math.max(0, level - 1) * 0.5);
   }
 
-  static double heartBobSpeedForLevel(int level) {
-    return 4.2 + math.min(3.8, math.max(0, level - 1) * 0.65);
+  static double coinCollectRadiusForLevel(int level) {
+    return math.max(24.0, 34.0 - math.max(0, level - 1) * 1.2);
   }
 
-  static double heartCollectRadiusForLevel(int level) {
-    return math.max(22.0, 33.0 - math.max(0, level - 1) * 1.5);
-  }
-
-  static double heartVerticalOffsetForLevel(int level, int spawnIndex) {
+  static double coinVerticalOffsetForLevel(int level, int spawnIndex) {
     if (level <= 1) return 0.0;
     final double dir = spawnIndex.isEven ? 1.0 : -1.0;
-    return dir * math.min(34.0, (level - 1) * 7.0);
+    return dir * math.min(30.0, (level - 1) * 5.5);
   }
 
   static int distanceMetersFromScroll(double worldScroll) {
@@ -678,17 +586,4 @@ class HeartProgression {
     }
     return newly;
   }
-
-  static int heartMasteryTier(int totalHearts) =>
-      ActiveBirdProfile.masteryTierForHearts(totalHearts);
-
-  static int? nextHeartMasteryThreshold(int totalHearts) {
-    const List<int> thresholds = <int>[10, 30, 75, 150, 300];
-    for (final int t in thresholds) {
-      if (totalHearts < t) return t;
-    }
-    return null;
-  }
 }
-
-

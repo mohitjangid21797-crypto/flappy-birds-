@@ -8,8 +8,11 @@ import {
   UNIFIED_BACKUP_KEY,
   UNIFIED_SAVE_KEY,
 } from './progressStorage.ts';
-import { buildEconomyLeaderboard } from './daily.ts';
 import {
+  MAP_TIERS,
+  MAP_TIER_ORDER,
+  RANK_BADGES,
+  coinCollectRadiusForLevel,
   diamondBobAmplitudeForLevel,
   diamondBobSpeedForLevel,
   diamondCollectRadiusForLevel,
@@ -17,10 +20,12 @@ import {
   diamondJackpotChanceForLevel,
   diamondVerticalOffsetForLevel,
   distanceMetersFromScroll,
-  getMedalDisplayName,
-  getMedalForLeaderboardRank,
+  getNextRankBadge,
+  getRankBadgeFromGoldenCoins,
+  getRankProgressPct,
   levelFromTotalPillars,
   pillarsPerDiamondForLevel,
+  rankPromotedBetween,
   unlockBirdWithDiamonds,
   unlockMapWithDiamonds,
   upgradeBirdWithDiamonds,
@@ -43,15 +48,16 @@ function createMemoryStorage(initial: Record<string, string> = {}): {
   return { adapter, raw };
 }
 
-test('Scenario 1-3: Level 3 and high score persist permanently across app close and reopen', () => {
+test('Level 3, high score, and Golden Coins persist permanently across app close and reopen', () => {
   const { adapter, raw } = createMemoryStorage();
   const session1 = new ProgressStorageService(adapter);
 
   const init = session1.load('2026-12-04');
   assert.equal(init.currentLevel, 1);
   assert.equal(init.bestScore, 0);
+  assert.equal(init.goldenCoins, 0);
 
-  // Reach Level 3 (125 pillars) and achieve a new high score + best distance
+  // Reach Level 3 (125 pillars) and achieve a new high score + Golden Coins
   const totalPillars = 125;
   const level = levelFromTotalPillars(totalPillars);
   assert.equal(level, 3);
@@ -62,8 +68,7 @@ test('Scenario 1-3: Level 3 and high score persist permanently across app close 
     highestLevel: level,
     bestScore: 52,
     bestDistance: 360,
-    totalHearts: 22,
-    goldenHearts: 7,
+    goldenCoins: 48,
     mode: 'dailyChallenge',
     difficulty: 'hard',
   }));
@@ -77,13 +82,12 @@ test('Scenario 1-3: Level 3 and high score persist permanently across app close 
   assert.equal(restored.bestScore, 52);
   assert.equal(restored.bestDistance, 360);
   assert.equal(restored.totalPillars, 125);
-  assert.equal(restored.totalHearts, 22);
-  assert.equal(restored.goldenHearts, 7);
+  assert.equal(restored.goldenCoins, 48);
   assert.equal(restored.mode, 'dailyChallenge');
   assert.equal(restored.difficulty, 'hard');
 });
 
-test('Scenario 6-7: Earn and spend diamonds + unlock map & bird + upgrade persist across restarts', () => {
+test('Earn and spend diamonds + unlock map & bird + upgrade persist across restarts', () => {
   const backing = new Map<string, string>();
   const sharedAdapter: KeyValueStorageAdapter = {
     getItem: (k) => backing.get(k) ?? null,
@@ -136,18 +140,17 @@ test('Scenario 6-7: Earn and spend diamonds + unlock map & bird + upgrade persis
   assert.ok(restored.unlockedAchievements.includes('first_flight'));
 });
 
-test('Scenario 4 & 8: Legacy saves migrate cleanly and backup recovers corrupted primary save', () => {
-  // Pre-existing player with only legacy localStorage keys
+test('Legacy saves migrate cleanly into Golden Coins and backup recovers corrupted primary save', () => {
   const { adapter, raw } = createMemoryStorage({
     [LEGACY_KEYS.bestScore]: '39',
     [LEGACY_KEYS.totalPillars]: '140',
     [LEGACY_KEYS.diamonds]: '77',
-    [LEGACY_KEYS.totalHearts]: '19',
-    [LEGACY_KEYS.goldenHearts]: '4',
+    [LEGACY_KEYS.goldenCoins]: '18',
     [LEGACY_KEYS.unlockedMaps]: JSON.stringify(['skyPastel', 'map_002']),
     [LEGACY_KEYS.purchasedBirds]: JSON.stringify(['skyCap', 'emeraldWing']),
     [LEGACY_KEYS.selectedMap]: 'map_002',
     [LEGACY_KEYS.selectedBird]: 'emeraldWing',
+    [LEGACY_KEYS.mode]: 'heartRun',
   });
 
   const service = new ProgressStorageService(adapter);
@@ -156,6 +159,8 @@ test('Scenario 4 & 8: Legacy saves migrate cleanly and backup recovers corrupted
   assert.equal(migrated.currentLevel, 3);
   assert.equal(migrated.bestScore, 39);
   assert.equal(migrated.diamonds, 77);
+  assert.equal(migrated.goldenCoins, 18);
+  assert.equal(migrated.mode, 'coinRun');
   assert.equal(migrated.selectedMap, 'map_002');
   assert.equal(migrated.selectedBird, 'emeraldWing');
   assert.ok(raw.get(UNIFIED_SAVE_KEY));
@@ -167,6 +172,7 @@ test('Scenario 4 & 8: Legacy saves migrate cleanly and backup recovers corrupted
   assert.equal(afterReboot.currentLevel, 3);
   assert.equal(afterReboot.bestScore, 39);
   assert.equal(afterReboot.diamonds, 77);
+  assert.equal(afterReboot.goldenCoins, 18);
   assert.ok(afterReboot.unlockedMaps.includes('map_002'));
 });
 
@@ -188,7 +194,7 @@ test('Debounced bestDistance writes are preserved when flushed on background/pau
   assert.equal(reopened.bestDistance, 200);
 });
 
-test('Free Fire rare diamond difficulty scales strictly harder as level increases', () => {
+test('Free Fire rare diamond difficulty and Golden Coin pickup radius scale with level', () => {
   assert.equal(pillarsPerDiamondForLevel(1), 12);
   assert.ok(pillarsPerDiamondForLevel(2) > pillarsPerDiamondForLevel(1));
   assert.ok(pillarsPerDiamondForLevel(3) > pillarsPerDiamondForLevel(2));
@@ -198,6 +204,7 @@ test('Free Fire rare diamond difficulty scales strictly harder as level increase
   assert.ok(diamondBobAmplitudeForLevel(4) > diamondBobAmplitudeForLevel(1));
   assert.ok(diamondBobSpeedForLevel(4) > diamondBobSpeedForLevel(1));
   assert.ok(diamondCollectRadiusForLevel(4) < diamondCollectRadiusForLevel(1));
+  assert.ok(coinCollectRadiusForLevel(4) < coinCollectRadiusForLevel(1));
   assert.ok(
     Math.abs(diamondVerticalOffsetForLevel(4, 0)) >
       Math.abs(diamondVerticalOffsetForLevel(1, 0))
@@ -255,78 +262,42 @@ test('Startup audio respects sfxEnabled and muted flags cleanly', async () => {
   }
 });
 
-test('Rank-based medal assignment maps #1..#6+ strictly, updates dynamically, and prevents duplicates', () => {
-  assert.equal(getMedalForLeaderboardRank(1), 'PLATINUM');
-  assert.equal(getMedalForLeaderboardRank(2), 'DIAMOND');
-  assert.equal(getMedalForLeaderboardRank(3), 'GOLD');
-  assert.equal(getMedalForLeaderboardRank(4), 'SILVER');
-  assert.equal(getMedalForLeaderboardRank(5), 'BRONZE');
-  assert.equal(getMedalForLeaderboardRank(6), 'NONE');
-  assert.equal(getMedalForLeaderboardRank(10), 'NONE');
-  assert.equal(getMedalDisplayName('PLATINUM'), 'Platinum');
-  assert.equal(getMedalDisplayName('DIAMOND'), 'Diamond');
-  assert.equal(getMedalDisplayName('GOLD'), 'Gold');
-  assert.equal(getMedalDisplayName('SILVER'), 'Silver');
-  assert.equal(getMedalDisplayName('BRONZE'), 'Bronze');
-  assert.equal(getMedalDisplayName('NONE'), 'No Medal');
-
-  // Even with huge diamonds (50,000), a Level 1 player in 6th+ gets No Medal
-  const lowLevelRichRows = buildEconomyLeaderboard({
-    level: 1,
-    heartsRemaining: 0,
-    diamonds: 50000,
-    achievementsCount: 0,
-    bestScore: 5,
-    totalPillars: 10,
-  });
-  const richLowPlayer = lowLevelRichRows.find((r) => r.isPlayer);
-  assert.ok(richLowPlayer);
-  assert.ok(richLowPlayer.rank >= 6);
-  assert.equal(richLowPlayer.medal, 'NONE');
-  assert.equal(richLowPlayer.medalName, 'No Medal');
-
-  // Verify ranks 1..5 have unique medals and 6+ have NONE
+test('Rank system has strictly 7 ranks (Bronze..Grandmaster) without Roman subdivisions and promotes via Golden Coins', () => {
   assert.deepEqual(
-    lowLevelRichRows.slice(0, 6).map((r) => [r.rank, r.medal]),
-    [
-      [1, 'PLATINUM'],
-      [2, 'DIAMOND'],
-      [3, 'GOLD'],
-      [4, 'SILVER'],
-      [5, 'BRONZE'],
-      [6, 'NONE'],
-    ]
+    RANK_BADGES.map((b) => b.label),
+    ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Heroic', 'Grandmaster']
   );
 
-  // Move player to 3rd place -> Gold
-  const thirdPlaceRows = buildEconomyLeaderboard({
-    level: 4,
-    heartsRemaining: 0,
-    diamonds: 700,
-    achievementsCount: 5,
-    bestScore: 40,
-    totalPillars: 300,
-  });
-  const atThird = thirdPlaceRows.find((r) => r.isPlayer);
-  assert.equal(atThird?.rank, 3);
-  assert.equal(atThird?.medal, 'GOLD');
-  assert.equal(atThird?.medalName, 'Gold');
+  for (let i = 1; i < RANK_BADGES.length; i++) {
+    const prev = RANK_BADGES[i - 1];
+    const cur = RANK_BADGES[i];
+    assert.ok(cur.requiredGoldenCoins > prev.requiredGoldenCoins);
+    assert.ok(cur.speedScale > prev.speedScale);
+    assert.ok(cur.gapDelta < prev.gapDelta);
+    assert.ok(cur.motionScale > prev.motionScale);
+    assert.ok(cur.hazardChance >= prev.hazardChance);
+  }
 
-  // Advance player from 3rd to 1st place -> medal automatically becomes Platinum
-  const firstPlaceRows = buildEconomyLeaderboard({
-    level: 8,
-    heartsRemaining: 0,
-    diamonds: 700,
-    achievementsCount: 5,
-    bestScore: 70,
-    totalPillars: 850,
-  });
-  const atFirst = firstPlaceRows.find((r) => r.isPlayer);
-  assert.equal(atFirst?.rank, 1);
-  assert.equal(atFirst?.medal, 'PLATINUM');
-  assert.equal(atFirst?.medalName, 'Platinum');
-  // Previous #1 rival demotes to 2nd place -> Diamond
-  assert.equal(firstPlaceRows[1]?.id, 'rival_sky_monarch');
-  assert.equal(firstPlaceRows[1]?.medal, 'DIAMOND');
-  assert.equal(firstPlaceRows[1]?.medalName, 'Diamond');
+  assert.equal(getRankBadgeFromGoldenCoins(0).label, 'Bronze');
+  assert.equal(getRankBadgeFromGoldenCoins(15).label, 'Silver');
+  assert.equal(getRankBadgeFromGoldenCoins(45).label, 'Gold');
+  assert.equal(getRankBadgeFromGoldenCoins(100).label, 'Platinum');
+  assert.equal(getRankBadgeFromGoldenCoins(185).label, 'Diamond');
+  assert.equal(getRankBadgeFromGoldenCoins(300).label, 'Heroic');
+  assert.equal(getRankBadgeFromGoldenCoins(450).label, 'Grandmaster');
+
+  assert.equal(rankPromotedBetween(14, 15)?.label, 'Silver');
+  assert.equal(rankPromotedBetween(44, 45)?.label, 'Gold');
+  assert.equal(rankPromotedBetween(449, 450)?.label, 'Grandmaster');
+  assert.equal(rankPromotedBetween(450, 500), null);
+  assert.equal(getNextRankBadge(RANK_BADGES[6]), null);
+  assert.equal(getRankProgressPct(450), 100);
+});
+
+test('Map categories use stage-range labels rather than tier titles like Bronze Map..Platinum Map', () => {
+  for (const tier of MAP_TIER_ORDER) {
+    const cfg = MAP_TIERS[tier];
+    assert.match(cfg.label, /^Stages /);
+    assert.doesNotMatch(cfg.label, /Bronze Map|Silver Map|Gold Map|Diamond Map|Platinum Map/i);
+  }
 });

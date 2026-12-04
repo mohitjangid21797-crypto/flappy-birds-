@@ -17,9 +17,8 @@ class FlappyScenePainter extends CustomPainter {
     required this.flapSquash,
     required this.hatBounce,
     required this.birdSkin,
-    required this.invulnTimer,
     required this.pipes,
-    required this.hearts,
+    required this.coins,
     this.diamonds = const <DiamondPickup>[],
     required this.clouds,
     required this.particles,
@@ -42,9 +41,8 @@ class FlappyScenePainter extends CustomPainter {
   final double hatBounce;
   final BirdSkin birdSkin;
   final PremiumBirdSkin? premiumSkin;
-  final double invulnTimer;
   final List<PipePair> pipes;
-  final List<HeartPickup> hearts;
+  final List<CoinPickup> coins;
   final List<DiamondPickup> diamonds;
   final List<SkyCloud> clouds;
   final List<FlapParticle> particles;
@@ -109,7 +107,7 @@ class FlappyScenePainter extends CustomPainter {
     _drawMapAtmosphere(canvas, size, groundTop);
     _drawPastelHills(canvas, size, groundTop, nightProgress);
     _drawPipes3D(canvas, groundTop);
-    _drawHearts3D(canvas);
+    _drawCoins3D(canvas);
     _drawDiamonds3D(canvas);
     _drawGroundTiles(canvas, size, groundTop);
     _drawParticles(canvas);
@@ -1972,58 +1970,6 @@ class FlappyScenePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-
-    _drawHazardDamageTag(
-      canvas: canvas,
-      center: Offset(
-        capRect.center.dx,
-        capAtBottom ? capRect.top + 12 : capRect.bottom - 12,
-      ),
-      label: '⚡-2♥',
-      accentColor: GameColors.teslaArc,
-    );
-  }
-
-  void _drawHazardDamageTag({
-    required Canvas canvas,
-    required Offset center,
-    required String label,
-    required Color accentColor,
-  }) {
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: label,
-        style: const TextStyle(
-          fontSize: 9.5,
-          fontWeight: FontWeight.w900,
-          color: Colors.white,
-          letterSpacing: 0.2,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-
-    final Rect pillRect = Rect.fromCenter(
-      center: center,
-      width: tp.width + 10,
-      height: tp.height + 4,
-    );
-    final RRect pill = RRect.fromRectAndRadius(pillRect, const Radius.circular(6));
-    canvas.drawRRect(
-      pill,
-      Paint()..color = const Color(0xD90F172A),
-    );
-    canvas.drawRRect(
-      pill,
-      Paint()
-        ..color = accentColor.withValues(alpha: 0.9)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4,
-    );
-    tp.paint(
-      canvas,
-      Offset(center.dx - tp.width / 2, center.dy - tp.height / 2),
-    );
   }
 
   void _drawSkyDrone3D({
@@ -2132,13 +2078,6 @@ class FlappyScenePainter extends CustomPainter {
           ],
         ).createShader(Rect.fromCircle(center: center, radius: 6.5)),
     );
-
-    _drawHazardDamageTag(
-      canvas: canvas,
-      center: Offset(center.dx, center.dy - 40),
-      label: '●-2♥',
-      accentColor: GameColors.droneCoreGlow,
-    );
   }
 
   void _paintCylinderRect(
@@ -2190,111 +2129,135 @@ class FlappyScenePainter extends CustomPainter {
     );
   }
 
-  void _drawHearts3D(Canvas canvas) {
-    for (final HeartPickup heart in hearts) {
-      if (heart.collected) continue;
-      final double y = heart.baseY +
-          math.sin(elapsedTime * heart.bobSpeed + heart.phase) *
-              heart.bobAmplitude;
+  void _drawCoins3D(Canvas canvas) {
+    for (final CoinPickup coin in coins) {
+      if (coin.collected) continue;
+      final double y = coin.baseY +
+          math.sin(elapsedTime * coin.bobSpeed + coin.phase) *
+              coin.bobAmplitude;
       final double pulse =
-          1.0 + 0.08 * math.sin(elapsedTime * 6.0 + heart.phase);
-      final double spinX =
-          0.74 + 0.26 * math.cos(elapsedTime * 3.4 + heart.phase);
+          1.0 + 0.06 * math.sin(elapsedTime * 5.8 + coin.phase);
+      final double spinCos = math.cos(elapsedTime * 3.8 + coin.phase);
+      final double spinX = math.max(0.24, spinCos.abs());
+      final double rimDepth = (1.0 - spinX) * 5.5;
+      final double rimShift = spinCos >= 0 ? -rimDepth : rimDepth;
 
       canvas.save();
-      canvas.translate(heart.x, y);
+      canvas.translate(coin.x, y);
 
-      if (heart.isGolden) {
-        // Rare treasure aura, golden halo ring & 4-point orbiting diamond glints
-        final double glowPulse =
-            0.82 + 0.18 * math.sin(elapsedTime * 7.5 + heart.phase);
-        canvas.drawCircle(
-          Offset.zero,
-          29 * glowPulse,
-          Paint()..color = const Color(0xFFFDE047).withValues(alpha: 0.32),
+      final double glowPulse =
+          0.84 + 0.16 * math.sin(elapsedTime * 7.2 + coin.phase);
+      canvas.drawCircle(
+        Offset.zero,
+        26 * glowPulse,
+        Paint()..color = GameColors.coinBright.withValues(alpha: 0.28),
+      );
+      canvas.drawCircle(
+        Offset.zero,
+        21 * glowPulse,
+        Paint()
+          ..color = const Color(0xFFFEF08A).withValues(alpha: 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+
+      for (int g = 0; g < 4; g++) {
+        final double ang = elapsedTime * 2.2 + coin.phase + g * (math.pi / 2);
+        final double gx = math.cos(ang) * 20.5;
+        final double gy = math.sin(ang) * 18.5;
+        final Path sparkle = Path()
+          ..moveTo(gx, gy - 3.6)
+          ..lineTo(gx + 1.3, gy - 1.3)
+          ..lineTo(gx + 3.6, gy)
+          ..lineTo(gx + 1.3, gy + 1.3)
+          ..lineTo(gx, gy + 3.6)
+          ..lineTo(gx - 1.3, gy + 1.3)
+          ..lineTo(gx - 3.6, gy)
+          ..lineTo(gx - 1.3, gy - 1.3)
+          ..close();
+        canvas.drawPath(
+          sparkle,
+          Paint()..color = Colors.white.withValues(alpha: 0.94),
         );
-        canvas.drawCircle(
-          Offset.zero,
-          23 * glowPulse,
+      }
+
+      final double r = 15.5 * pulse;
+      final double rx = r * spinX;
+
+      if (rimDepth > 0.3) {
+        final Rect rimRect =
+            Rect.fromCenter(center: Offset(rimShift, 0), width: rx * 2, height: r * 2);
+        canvas.drawOval(rimRect, Paint()..color = GameColors.coinDeep);
+        canvas.drawOval(
+          rimRect,
           Paint()
-            ..color = const Color(0xFFFEF08A).withValues(alpha: 0.72)
+            ..color = GameColors.coinRim
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.6,
         );
-        for (int g = 0; g < 4; g++) {
-          final double ang = elapsedTime * 2.4 + heart.phase + g * (math.pi / 2);
-          final double gx = math.cos(ang) * 22.0;
-          final double gy = math.sin(ang) * 19.0;
-          final Path sparkle = Path()
-            ..moveTo(gx, gy - 4.2)
-            ..lineTo(gx + 1.5, gy - 1.5)
-            ..lineTo(gx + 4.2, gy)
-            ..lineTo(gx + 1.5, gy + 1.5)
-            ..lineTo(gx, gy + 4.2)
-            ..lineTo(gx - 1.5, gy + 1.5)
-            ..lineTo(gx - 4.2, gy)
-            ..lineTo(gx - 1.5, gy - 1.5)
-            ..close();
-          canvas.drawPath(
-            sparkle,
-            Paint()..color = Colors.white.withValues(alpha: 0.95),
-          );
-        }
       }
 
-      canvas.scale(pulse * spinX, pulse);
-
-      canvas.drawCircle(
-        Offset.zero,
-        22,
+      final Rect faceRect =
+          Rect.fromCenter(center: Offset.zero, width: rx * 2, height: r * 2);
+      canvas.drawOval(
+        faceRect,
         Paint()
-          ..color = (heart.isGolden
-                  ? const Color(0xFFFDE047)
-                  : GameColors.heartBright)
-              .withValues(alpha: heart.isGolden ? 0.44 : 0.28),
+          ..shader = const RadialGradient(
+            center: Alignment(-0.35, -0.38),
+            radius: 1.0,
+            colors: <Color>[
+              Colors.white,
+              GameColors.coinBright,
+              GameColors.coinGold,
+              GameColors.coinDeep,
+            ],
+            stops: <double>[0.0, 0.24, 0.64, 1.0],
+          ).createShader(faceRect),
       );
-
-      final Path path = Path()
-        ..moveTo(0, 14)
-        ..cubicTo(-19, 2, -19, -15, -8, -15)
-        ..cubicTo(-2, -15, 0, -8, 0, -7)
-        ..cubicTo(0, -8, 2, -15, 8, -15)
-        ..cubicTo(19, -15, 19, 2, 0, 14)
-        ..close();
-
-      final Rect bounds = path.getBounds();
-      canvas.drawPath(
-        path,
+      canvas.drawOval(
+        faceRect,
         Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-0.35, -0.4),
-            radius: 0.95,
-            colors: heart.isGolden
-                ? const <Color>[
-                    Colors.white,
-                    Color(0xFFFEF08A),
-                    Color(0xFFF59E0B),
-                    Color(0xFFB45309),
-                  ]
-                : const <Color>[
-                    Colors.white,
-                    GameColors.heartBright,
-                    GameColors.heartRed,
-                    GameColors.heartDeep,
-                  ],
-            stops: const <double>[0.0, 0.22, 0.62, 1.0],
-          ).createShader(bounds),
-      );
-
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = heart.isGolden
-              ? const Color(0xFF78350F)
-              : const Color(0xFF4A0810)
+          ..color = GameColors.coinRim
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.0,
+          ..strokeWidth = 1.9,
       );
+
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset.zero,
+          width: rx * 1.48,
+          height: r * 1.48,
+        ),
+        Paint()
+          ..color = const Color(0xFFFEF9C3).withValues(alpha: 0.85)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3,
+      );
+
+      if (rx > 4.2) {
+        final Path outerStar = Path();
+        final Path innerStar = Path();
+        for (int s = 0; s < 8; s++) {
+          final double srOuter = s.isEven ? 6.2 : 2.6;
+          final double srInner = s.isEven ? 4.4 : 1.9;
+          final double sa = -math.pi / 2 + s * (math.pi / 4);
+          final double osx = math.cos(sa) * srOuter * spinX;
+          final double osy = math.sin(sa) * srOuter;
+          final double isx = math.cos(sa) * srInner * spinX;
+          final double isy = math.sin(sa) * srInner;
+          if (s == 0) {
+            outerStar.moveTo(osx, osy);
+            innerStar.moveTo(isx, isy);
+          } else {
+            outerStar.lineTo(osx, osy);
+            innerStar.lineTo(isx, isy);
+          }
+        }
+        outerStar.close();
+        innerStar.close();
+        canvas.drawPath(outerStar, Paint()..color = const Color(0xFF92400E));
+        canvas.drawPath(innerStar, Paint()..color = const Color(0xFFFEF9C3));
+      }
 
       canvas.restore();
     }
@@ -2728,15 +2691,6 @@ class FlappyScenePainter extends CustomPainter {
   void _drawBird3D(Canvas canvas) {
     final ActiveBirdProfile profile =
         ActiveBirdProfile.resolve(birdSkin, premiumSkin);
-    if (invulnTimer > 0 && ((invulnTimer * 18).floor().isOdd)) {
-      _drawShieldRing(canvas, profile);
-      return;
-    }
-
-    if (invulnTimer > 0) {
-      _drawShieldRing(canvas, profile);
-    }
-
     drawCool3DBird(
       canvas: canvas,
       center: Offset(birdX, birdY),
@@ -2749,38 +2703,18 @@ class FlappyScenePainter extends CustomPainter {
     );
   }
 
-  void _drawShieldRing(Canvas canvas, ActiveBirdProfile profile) {
-    final double pulse = 1.0 + 0.08 * math.sin(elapsedTime * 16.0);
-    canvas.drawCircle(
-      Offset(birdX, birdY),
-      29 * pulse,
-      Paint()
-        ..color = profile.accentGlow.withValues(alpha: 0.26)
-        ..style = PaintingStyle.fill,
-    );
-    canvas.drawCircle(
-      Offset(birdX, birdY),
-      29 * pulse,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.9)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6,
-    );
-  }
-
   void _drawFloatingFeedbacks(Canvas canvas) {
     for (final FloatingFeedback fb in feedbacks) {
-      final bool isDamagePopup =
-          fb.text.startsWith('-') && fb.text.contains('♥');
-      final bool isGoldenPopup =
-          fb.text.contains('GOLDEN ♥') || fb.text.contains('RANK UP');
+      final bool isHighlightPopup = fb.text.contains('COIN') ||
+          fb.text.contains('RANK UP') ||
+          fb.text.contains('LEVEL UP');
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: fb.text,
           style: TextStyle(
-            fontSize: (isDamagePopup || isGoldenPopup) ? 19 : 18,
+            fontSize: isHighlightPopup ? 18 : 18,
             fontWeight: FontWeight.w900,
-            color: isGoldenPopup
+            color: isHighlightPopup
                 ? const Color(0xFF92400E).withValues(alpha: fb.alpha)
                 : fb.color.withValues(alpha: fb.alpha),
             shadows: [
@@ -2794,7 +2728,7 @@ class FlappyScenePainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
 
-      if (isDamagePopup || isGoldenPopup) {
+      if (isHighlightPopup) {
         final Rect badgeRect = Rect.fromCenter(
           center: Offset(fb.x, fb.y),
           width: tp.width + 18,
@@ -2810,18 +2744,12 @@ class FlappyScenePainter extends CustomPainter {
         canvas.drawRRect(
           badgeRRect,
           Paint()
-            ..color = (isGoldenPopup
-                    ? const Color(0xFFFEF3C7)
-                    : const Color(0xFFFFF1F2))
-                .withValues(alpha: 0.96 * fb.alpha),
+            ..color = const Color(0xFFFEF3C7).withValues(alpha: 0.96 * fb.alpha),
         );
         canvas.drawRRect(
           badgeRRect,
           Paint()
-            ..color = (isGoldenPopup
-                    ? const Color(0xFFF59E0B)
-                    : GameColors.heartRed)
-                .withValues(alpha: fb.alpha)
+            ..color = GameColors.coinGold.withValues(alpha: fb.alpha)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.0,
         );
@@ -3481,27 +3409,170 @@ class RankBadgePainter extends CustomPainter {
       star.close();
       canvas.drawPath(star, Paint()..color = hi.withValues(alpha: 0.9));
     } else {
-      // Center subrank numeral or star/crown emblem
-      final TextPainter tp = TextPainter(
-        text: TextSpan(
-          text: badge.romanSubrank,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: badge.romanSubrank.length >= 3 ? 10.5 : 12.5,
-            fontWeight: FontWeight.w900,
-            letterSpacing: -0.4,
-            shadows: <Shadow>[
-              Shadow(
-                color: dark.withValues(alpha: 0.9),
-                offset: const Offset(0, 1),
-                blurRadius: 2,
-              ),
-            ],
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2 - 0.5));
+      // Distinct core emblem per 7-tier rank category (zero Roman numerals)
+      switch (badge.category) {
+        case RankCategory.bronze:
+          final Paint chev = Paint()
+            ..color = Colors.white
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.3
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round;
+          final Path topC = Path()
+            ..moveTo(-5.5, 0.5)
+            ..lineTo(0, -5.0)
+            ..lineTo(5.5, 0.5);
+          final Path botC = Path()
+            ..moveTo(-4.5, 5.5)
+            ..lineTo(0, 1.0)
+            ..lineTo(4.5, 5.5);
+          canvas.drawPath(topC, chev);
+          canvas.drawPath(
+            botC,
+            chev..color = Colors.white.withValues(alpha: 0.85),
+          );
+
+        case RankCategory.silver:
+          final Path gem = Path()
+            ..moveTo(0, -8)
+            ..lineTo(6, -0.5)
+            ..lineTo(0, 7)
+            ..lineTo(-6, -0.5)
+            ..close();
+          canvas.drawPath(
+            gem,
+            Paint()..color = Colors.white.withValues(alpha: 0.94),
+          );
+          canvas.drawPath(
+            gem,
+            Paint()
+              ..color = dark
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0,
+          );
+          final Path inner = Path()
+            ..moveTo(0, -4.5)
+            ..lineTo(3.2, -0.5)
+            ..lineTo(0, 3.5)
+            ..lineTo(-3.2, -0.5)
+            ..close();
+          canvas.drawPath(inner, Paint()..color = primary);
+
+        case RankCategory.gold:
+        case RankCategory.heroic:
+          final Path star = Path();
+          for (int i = 0; i < 10; i++) {
+            final double r = i.isEven ? 7.8 : 3.4;
+            final double a = -math.pi / 2 + i * (math.pi / 5);
+            final Offset pt = Offset(math.cos(a) * r, math.sin(a) * r - 0.5);
+            if (i == 0) {
+              star.moveTo(pt.dx, pt.dy);
+            } else {
+              star.lineTo(pt.dx, pt.dy);
+            }
+          }
+          star.close();
+          canvas.drawPath(
+            star,
+            Paint()
+              ..color = badge.category == RankCategory.heroic ? hi : Colors.white,
+          );
+          canvas.drawPath(
+            star,
+            Paint()
+              ..color = dark
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0,
+          );
+          if (badge.category == RankCategory.heroic) {
+            canvas.drawCircle(
+              const Offset(0, -0.5),
+              2.3,
+              Paint()..color = Colors.white,
+            );
+          }
+
+        case RankCategory.platinum:
+          final Path hex = Path()
+            ..moveTo(0, -8)
+            ..lineTo(6.8, -3.5)
+            ..lineTo(6.8, 3.5)
+            ..lineTo(0, 8)
+            ..lineTo(-6.8, 3.5)
+            ..lineTo(-6.8, -3.5)
+            ..close();
+          canvas.drawPath(
+            hex,
+            Paint()..color = Colors.white.withValues(alpha: 0.95),
+          );
+          canvas.drawPath(
+            hex,
+            Paint()
+              ..color = dark
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0,
+          );
+          final Path core = Path()
+            ..moveTo(0, -4.8)
+            ..lineTo(4.0, 0)
+            ..lineTo(0, 4.8)
+            ..lineTo(-4.0, 0)
+            ..close();
+          canvas.drawPath(
+            core,
+            Paint()..color = const Color(0xFF0EA5E9).withValues(alpha: 0.78),
+          );
+
+        case RankCategory.diamond:
+          final Path dia = Path()
+            ..moveTo(-4.2, -7)
+            ..lineTo(4.2, -7)
+            ..lineTo(7.5, -1.8)
+            ..lineTo(0, 7.8)
+            ..lineTo(-7.5, -1.8)
+            ..close();
+          canvas.drawPath(dia, Paint()..color = Colors.white);
+          canvas.drawPath(
+            dia,
+            Paint()
+              ..color = dark
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0
+              ..strokeJoin = StrokeJoin.round,
+          );
+          canvas.drawLine(
+            const Offset(-7.5, -1.8),
+            const Offset(7.5, -1.8),
+            Paint()
+              ..color = primary
+              ..strokeWidth = 1.1,
+          );
+
+        case RankCategory.grandmaster:
+          final Path gmCrown = Path()
+            ..moveTo(-6.5, 5)
+            ..lineTo(-6.5, -4)
+            ..lineTo(-2.8, -0.8)
+            ..lineTo(0, -7.2)
+            ..lineTo(2.8, -0.8)
+            ..lineTo(6.5, -4)
+            ..lineTo(6.5, 5)
+            ..close();
+          canvas.drawPath(gmCrown, Paint()..color = hi);
+          canvas.drawPath(
+            gmCrown,
+            Paint()
+              ..color = dark
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.0
+              ..strokeJoin = StrokeJoin.round,
+          );
+          canvas.drawCircle(
+            const Offset(0, 1.5),
+            2.1,
+            Paint()..color = Colors.white,
+          );
+      }
     }
 
     // Diagonal metallic glint sweep clipped inside the shield

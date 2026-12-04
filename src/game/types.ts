@@ -1,6 +1,6 @@
 export type GamePhase = 'ready' | 'playing' | 'paused' | 'dying' | 'gameOver';
 
-export type GameMode = 'heartRun' | 'classic' | 'speedUp' | 'dailyChallenge';
+export type GameMode = 'coinRun' | 'classic' | 'speedUp' | 'dailyChallenge';
 
 export type DifficultyLevel = 'easy' | 'normal' | 'hard';
 
@@ -76,93 +76,6 @@ export type ObstacleKind =
   | 'teslaCoil'
   | 'skyDrone';
 
-export function getObstacleDamageHearts(kind: ObstacleKind): number {
-  return kind === 'teslaCoil' || kind === 'skyDrone' ? 2 : 1;
-}
-
-export type MedalTier =
-  | 'NONE'
-  | 'BRONZE'
-  | 'SILVER'
-  | 'GOLD'
-  | 'DIAMOND'
-  | 'PLATINUM';
-
-export interface MedalInfo {
-  tier: MedalTier;
-  name: string;
-  shortLabel: string;
-  rankRequirement: string;
-  description: string;
-}
-
-export const MEDAL_INFO: Record<MedalTier, MedalInfo> = {
-  PLATINUM: {
-    tier: 'PLATINUM',
-    name: 'Platinum',
-    shortLabel: 'PLATINUM',
-    rankRequirement: '1st Place',
-    description: 'Awarded automatically to the #1 leaderboard player',
-  },
-  DIAMOND: {
-    tier: 'DIAMOND',
-    name: 'Diamond',
-    shortLabel: 'DIAMOND',
-    rankRequirement: '2nd Place',
-    description: 'Awarded automatically to the #2 leaderboard player',
-  },
-  GOLD: {
-    tier: 'GOLD',
-    name: 'Gold',
-    shortLabel: 'GOLD',
-    rankRequirement: '3rd Place',
-    description: 'Awarded automatically to the #3 leaderboard player',
-  },
-  SILVER: {
-    tier: 'SILVER',
-    name: 'Silver',
-    shortLabel: 'SILVER',
-    rankRequirement: '4th Place',
-    description: 'Awarded automatically to the #4 leaderboard player',
-  },
-  BRONZE: {
-    tier: 'BRONZE',
-    name: 'Bronze',
-    shortLabel: 'BRONZE',
-    rankRequirement: '5th Place',
-    description: 'Awarded automatically to the #5 leaderboard player',
-  },
-  NONE: {
-    tier: 'NONE',
-    name: 'No Medal',
-    shortLabel: 'NO MEDAL',
-    rankRequirement: '6th Place onwards',
-    description: 'Reach Top 5 on the leaderboard to earn a medal',
-  },
-};
-
-export function getMedalForLeaderboardRank(rank: number): MedalTier {
-  if (!Number.isFinite(rank) || rank < 1) return 'NONE';
-  switch (Math.floor(rank)) {
-    case 1:
-      return 'PLATINUM';
-    case 2:
-      return 'DIAMOND';
-    case 3:
-      return 'GOLD';
-    case 4:
-      return 'SILVER';
-    case 5:
-      return 'BRONZE';
-    default:
-      return 'NONE';
-  }
-}
-
-export function getMedalDisplayName(tier: MedalTier): string {
-  return MEDAL_INFO[tier].name;
-}
-
 export interface ModeConfig {
   id: GameMode;
   label: string;
@@ -170,55 +83,55 @@ export interface ModeConfig {
   pipeSpeed: number;
   pipeGap: number;
   pipeSpacing: number;
-  heartsEnabled: boolean;
+  coinsEnabled: boolean;
   accelerates: boolean;
 }
 
 export const BASE_GAME_MODES: Record<GameMode, ModeConfig> = {
-  heartRun: {
-    id: 'heartRun',
-    label: 'Heart Run',
-    subtitle: '3D moving gates & collectible hearts (Max ♥ every 10 pts)',
+  coinRun: {
+    id: 'coinRun',
+    label: 'Coin Run',
+    subtitle: '3D moving gates & collectible Golden Coins for rank progression',
     pipeSpeed: 215,
     pipeGap: 156,
     pipeSpacing: 268,
-    heartsEnabled: true,
+    coinsEnabled: true,
     accelerates: false,
   },
   classic: {
     id: 'classic',
     label: 'Classic',
-    subtitle: 'Pure 1-life arcade run through 3D sky pillars',
+    subtitle: 'Pure arcade run through 3D sky pillars with milestone coins',
     pipeSpeed: 220,
     pipeGap: 148,
     pipeSpacing: 256,
-    heartsEnabled: false,
+    coinsEnabled: false,
     accelerates: false,
   },
   speedUp: {
     id: 'speedUp',
     label: 'Speed Up',
-    subtitle: 'Speed ramps up every point + shield hearts (Max ♥ every 10 pts)',
+    subtitle: 'Speed ramps up every point + bonus Golden Coins',
     pipeSpeed: 210,
     pipeGap: 152,
     pipeSpacing: 262,
-    heartsEnabled: true,
+    coinsEnabled: true,
     accelerates: true,
   },
   dailyChallenge: {
     id: 'dailyChallenge',
     label: 'Daily Challenge',
-    subtitle: 'Fixed 24h seeded layout — compare your daily scores',
+    subtitle: 'Fixed 24h seeded course — beat your daily best',
     pipeSpeed: 220,
     pipeGap: 148,
     pipeSpacing: 256,
-    heartsEnabled: true,
+    coinsEnabled: true,
     accelerates: false,
   },
 };
 
 export const GAME_MODES: Record<GameMode, ModeConfig> = {
-  heartRun: { ...BASE_GAME_MODES.heartRun },
+  coinRun: { ...BASE_GAME_MODES.coinRun },
   classic: { ...BASE_GAME_MODES.classic },
   speedUp: { ...BASE_GAME_MODES.speedUp },
   dailyChallenge: { ...BASE_GAME_MODES.dailyChallenge },
@@ -316,11 +229,7 @@ export interface BirdCapabilities {
   flapScale: number;
   speedScale: number;
   hitRadiusScale: number;
-  heartMagnetScale: number;
-  startingHearts: number;
-  maxHearts: number;
-  invulnDuration: number;
-  heartChargeBonusEvery: number;
+  coinMagnetScale: number;
   pitchScale: number;
   headgear: BirdHeadgear;
   primaryLight: string;
@@ -330,7 +239,6 @@ export interface BirdCapabilities {
   hatShade: string;
   accentGlow: string;
   upgradeLevel?: number;
-  heartMasteryTier?: number;
 }
 
 export type SkinPalette = BirdCapabilities;
@@ -349,11 +257,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.0,
     speedScale: 1.0,
     hitRadiusScale: 1.0,
-    heartMagnetScale: 1.0,
-    startingHearts: 1,
-    maxHearts: 3,
-    invulnDuration: 1.35,
-    heartChargeBonusEvery: 0,
+    coinMagnetScale: 1.0,
     pitchScale: 1.0,
     headgear: 'fedora',
     primaryLight: '#A8ECFF',
@@ -376,11 +280,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.08,
     speedScale: 1.0,
     hitRadiusScale: 0.96,
-    heartMagnetScale: 1.1,
-    startingHearts: 1,
-    maxHearts: 3,
-    invulnDuration: 1.45,
-    heartChargeBonusEvery: 0,
+    coinMagnetScale: 1.1,
     pitchScale: 0.9,
     headgear: 'fedora',
     primaryLight: '#FFF099',
@@ -403,11 +303,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.04,
     speedScale: 1.12,
     hitRadiusScale: 0.9,
-    heartMagnetScale: 1.05,
-    startingHearts: 1,
-    maxHearts: 3,
-    invulnDuration: 1.35,
-    heartChargeBonusEvery: 0,
+    coinMagnetScale: 1.05,
     pitchScale: 1.12,
     headgear: 'fedora',
     primaryLight: '#A7F3D0',
@@ -420,9 +316,9 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
   auroraOwl: {
     id: 'auroraOwl',
     label: 'Aurora Owl',
-    role: 'Polar Magnet Seeker',
+    role: 'Polar Coin Seeker',
     rarity: 'rare',
-    capabilitySummary: '1.55x wide Heart Magnet + 2 starting shield hearts',
+    capabilitySummary: '1.55x wide Coin Magnet & 0.92x smooth polar glide',
     homeBiomeIndex: 3,
     homeBiomeName: 'Aurora Night',
     diamondPrice: 140,
@@ -430,11 +326,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.02,
     speedScale: 1.0,
     hitRadiusScale: 0.95,
-    heartMagnetScale: 1.55,
-    startingHearts: 2,
-    maxHearts: 3,
-    invulnDuration: 1.55,
-    heartChargeBonusEvery: 5,
+    coinMagnetScale: 1.55,
     pitchScale: 0.95,
     headgear: 'goggles',
     primaryLight: '#C7D2FE',
@@ -447,9 +339,9 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
   emberPhoenix: {
     id: 'emberPhoenix',
     label: 'Ember Phoenix',
-    role: 'Armored Firebird',
+    role: 'Solar Firebird',
     rarity: 'rare',
-    capabilitySummary: '4 Max Shields, 2 starting ♥ & 2.0s Flame Shield aura',
+    capabilitySummary: '+6% flap lift, +4% speed & 0.96x agile blaze frame',
     homeBiomeIndex: 4,
     homeBiomeName: 'Ember Peaks',
     diamondPrice: 220,
@@ -457,11 +349,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.06,
     speedScale: 1.04,
     hitRadiusScale: 0.96,
-    heartMagnetScale: 1.15,
-    startingHearts: 2,
-    maxHearts: 4,
-    invulnDuration: 2.0,
-    heartChargeBonusEvery: 0,
+    coinMagnetScale: 1.15,
     pitchScale: 0.86,
     headgear: 'flameCrest',
     primaryLight: '#FED7AA',
@@ -476,7 +364,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     label: 'Frost Penguin',
     role: 'Arctic Wind Stabilizer',
     rarity: 'rare',
-    capabilitySummary: 'Heavy wind-cutting stability & 1.85s Frost Barrier',
+    capabilitySummary: 'Heavy wind-cutting stability, +8% lift & 1.20x magnet',
     homeBiomeIndex: 5,
     homeBiomeName: 'Glacier Tundra',
     diamondPrice: 310,
@@ -484,11 +372,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.08,
     speedScale: 0.98,
     hitRadiusScale: 0.94,
-    heartMagnetScale: 1.2,
-    startingHearts: 2,
-    maxHearts: 3,
-    invulnDuration: 1.85,
-    heartChargeBonusEvery: 5,
+    coinMagnetScale: 1.2,
     pitchScale: 0.92,
     headgear: 'beanie',
     primaryLight: '#F0F9FF',
@@ -511,11 +395,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 0.95,
     speedScale: 1.08,
     hitRadiusScale: 0.84,
-    heartMagnetScale: 1.2,
-    startingHearts: 1,
-    maxHearts: 3,
-    invulnDuration: 1.5,
-    heartChargeBonusEvery: 4,
+    coinMagnetScale: 1.2,
     pitchScale: 1.18,
     headgear: 'goggles',
     primaryLight: '#FEF3C7',
@@ -530,7 +410,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     label: 'Coral Pelagic',
     role: 'Abyssal Buoyant Flyer',
     rarity: 'epic',
-    capabilitySummary: '0.80x ultra-buoyant float, 1.35x magnet & 4 Max Shields',
+    capabilitySummary: '0.80x ultra-buoyant float, 1.35x magnet & 0.90x hull',
     homeBiomeIndex: 7,
     homeBiomeName: 'Coral Abyss',
     diamondPrice: 620,
@@ -538,11 +418,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 0.96,
     speedScale: 0.98,
     hitRadiusScale: 0.9,
-    heartMagnetScale: 1.35,
-    startingHearts: 2,
-    maxHearts: 4,
-    invulnDuration: 1.75,
-    heartChargeBonusEvery: 4,
+    coinMagnetScale: 1.35,
     pitchScale: 1.04,
     headgear: 'goggles',
     primaryLight: '#CCFBF1',
@@ -555,9 +431,9 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
   neonCyber: {
     id: 'neonCyber',
     label: 'Neon Cyber',
-    role: 'Heart Overdrive Drone',
+    role: 'Coin Overdrive Drone',
     rarity: 'legendary',
-    capabilitySummary: 'Fast heart-pillar charge (+33%) & 0.88x precision hull',
+    capabilitySummary: '+10% overdrive speed, 1.35x magnet & 0.88x precision hull',
     homeBiomeIndex: 8,
     homeBiomeName: 'Neon Skyline',
     diamondPrice: 980,
@@ -565,11 +441,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.02,
     speedScale: 1.1,
     hitRadiusScale: 0.88,
-    heartMagnetScale: 1.35,
-    startingHearts: 2,
-    maxHearts: 4,
-    invulnDuration: 1.75,
-    heartChargeBonusEvery: 3,
+    coinMagnetScale: 1.35,
     pitchScale: 1.22,
     headgear: 'cyberVisor',
     primaryLight: '#F5D0FE',
@@ -584,7 +456,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     label: 'Cosmic Void',
     role: 'Apex Starlight Champion',
     rarity: 'legendary',
-    capabilitySummary: 'Apex stats: 0.86x glide, 0.86x hitbox, 1.5x magnet, 4 Max ♥',
+    capabilitySummary: 'Apex stats: 0.86x glide, 0.86x hitbox & 1.50x Coin Magnet',
     homeBiomeIndex: 9,
     homeBiomeName: 'Cosmic Void',
     diamondPrice: 1350,
@@ -592,11 +464,7 @@ export const BIRD_SKINS: Record<BirdSkin, BirdCapabilities> = {
     flapScale: 1.04,
     speedScale: 1.08,
     hitRadiusScale: 0.86,
-    heartMagnetScale: 1.5,
-    startingHearts: 2,
-    maxHearts: 4,
-    invulnDuration: 2.0,
-    heartChargeBonusEvery: 3,
+    coinMagnetScale: 1.5,
     pitchScale: 1.08,
     headgear: 'cosmicHalo',
     primaryLight: '#E9D5FF',
@@ -633,11 +501,7 @@ export interface PremiumBirdSkinConfig {
   flapScale: number;
   speedScale: number;
   hitRadiusScale: number;
-  heartMagnetScale: number;
-  startingHearts: number;
-  maxHearts: number;
-  invulnDuration: number;
-  heartChargeBonusEvery: number;
+  coinMagnetScale: number;
   pitchScale: number;
   headgear: BirdHeadgear;
   primaryLight: string;
@@ -652,20 +516,16 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
   royalSovereign: {
     id: 'royalSovereign',
     label: 'Royal Sovereign',
-    role: 'Gilded Shield Guardian',
+    role: 'Gilded Sky Guardian',
     rarity: 'epic',
-    capabilitySummary: '+1 Starting ♥, 1.80s Golden Shield, 1.20x Magnet & +4% Lift',
-    modifierBadges: ['+1 Start ♥', '1.80s Shield', '1.20x Magnet', '+4% Lift'],
+    capabilitySummary: '0.96x smooth glide, 1.25x Coin Magnet, -6% hitbox & +4% Lift',
+    modifierBadges: ['+4% Lift', '0.96x Glide', '1.25x Magnet', '-6% Hitbox'],
     diamondPrice: 750,
     gravityScale: 0.96,
     flapScale: 1.04,
     speedScale: 1.0,
     hitRadiusScale: 0.94,
-    heartMagnetScale: 1.2,
-    startingHearts: 2,
-    maxHearts: 3,
-    invulnDuration: 1.8,
-    heartChargeBonusEvery: 5,
+    coinMagnetScale: 1.25,
     pitchScale: 0.96,
     headgear: 'royalCrown',
     primaryLight: '#FEF08A',
@@ -680,18 +540,14 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
     label: 'Shadow Phantom',
     role: 'Stealth Precision Flyer',
     rarity: 'epic',
-    capabilitySummary: '-14% Precision Hitbox (0.86x), +8% Speed & fast heart charge',
-    modifierBadges: ['-14% Hitbox', '+8% Speed', '0.94x Glide', 'Bonus ♥/4p'],
+    capabilitySummary: '-14% Precision Hitbox (0.86x), +8% Speed & 1.25x Coin Magnet',
+    modifierBadges: ['-14% Hitbox', '+8% Speed', '0.94x Glide', '1.25x Magnet'],
     diamondPrice: 880,
     gravityScale: 0.94,
     flapScale: 1.02,
     speedScale: 1.08,
     hitRadiusScale: 0.86,
-    heartMagnetScale: 1.25,
-    startingHearts: 1,
-    maxHearts: 3,
-    invulnDuration: 1.65,
-    heartChargeBonusEvery: 4,
+    coinMagnetScale: 1.25,
     pitchScale: 1.14,
     headgear: 'phantomCowl',
     primaryLight: '#DDD6FE',
@@ -703,21 +559,17 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
   },
   heartSeraph: {
     id: 'heartSeraph',
-    label: 'Heart Seraph',
-    role: 'Radiant Heart Harvester',
+    label: 'Solar Seraph',
+    role: 'Radiant Coin Harvester',
     rarity: 'legendary',
-    capabilitySummary: '1.50x Heart Magnet, 4 Max Shields, 2 Start ♥ & rapid ♥ spawn',
-    modifierBadges: ['1.50x Magnet', '4 Max ♥', '2 Start ♥', 'Bonus ♥/3p'],
+    capabilitySummary: '1.60x Coin Magnet, 0.90x glide, +4% lift & -10% precision hitbox',
+    modifierBadges: ['1.60x Magnet', '0.90x Glide', '+4% Lift', '-10% Hitbox'],
     diamondPrice: 1550,
     gravityScale: 0.9,
     flapScale: 1.04,
     speedScale: 1.02,
     hitRadiusScale: 0.9,
-    heartMagnetScale: 1.5,
-    startingHearts: 2,
-    maxHearts: 4,
-    invulnDuration: 1.9,
-    heartChargeBonusEvery: 3,
+    coinMagnetScale: 1.6,
     pitchScale: 1.06,
     headgear: 'seraphHalo',
     primaryLight: '#FFE4E6',
@@ -732,18 +584,14 @@ export const PREMIUM_BIRD_SKINS: Record<PremiumBirdSkin, PremiumBirdSkinConfig> 
     label: 'Prismatic Apex',
     role: 'Diamond Prism Champion',
     rarity: 'legendary',
-    capabilitySummary: '0.84x Feather Glide, 0.85x Hitbox, 4 Max ♥ & 2.10s Prism Shield',
-    modifierBadges: ['0.84x Glide', '-15% Hitbox', '4 Max ♥', '2.10s Shield'],
+    capabilitySummary: '0.84x Feather Glide, -15% Hitbox, +6% Speed & 1.45x Coin Magnet',
+    modifierBadges: ['0.84x Glide', '-15% Hitbox', '+6% Speed', '1.45x Magnet'],
     diamondPrice: 2100,
     gravityScale: 0.84,
     flapScale: 1.05,
     speedScale: 1.06,
     hitRadiusScale: 0.85,
-    heartMagnetScale: 1.45,
-    startingHearts: 2,
-    maxHearts: 4,
-    invulnDuration: 2.1,
-    heartChargeBonusEvery: 3,
+    coinMagnetScale: 1.45,
     pitchScale: 1.1,
     headgear: 'prismTiara',
     primaryLight: '#CFFAFE',
@@ -778,26 +626,9 @@ export function getBirdUpgradeLevel(
   return Math.max(0, Math.min(MAX_BIRD_UPGRADE_LEVEL, Math.floor(raw)));
 }
 
-export function getHeartMasteryTier(totalHearts: number): number {
-  if (totalHearts >= 300) return 5;
-  if (totalHearts >= 150) return 4;
-  if (totalHearts >= 75) return 3;
-  if (totalHearts >= 30) return 2;
-  if (totalHearts >= 10) return 1;
-  return 0;
-}
-
-export function getNextHeartMasteryThreshold(totalHearts: number): number | null {
-  for (const t of [10, 30, 75, 150, 300]) {
-    if (totalHearts < t) return t;
-  }
-  return null;
-}
-
 export function resolveActiveBirdCapabilities(
   baseBird: BirdSkin,
   premiumSkin: PremiumBirdSkin | null,
-  totalHearts = 0,
   upgradeLevel = 0
 ): BirdCapabilities {
   const base = BIRD_SKINS[baseBird];
@@ -814,11 +645,7 @@ export function resolveActiveBirdCapabilities(
         flapScale: prem.flapScale,
         speedScale: prem.speedScale,
         hitRadiusScale: prem.hitRadiusScale,
-        heartMagnetScale: prem.heartMagnetScale,
-        startingHearts: prem.startingHearts,
-        maxHearts: prem.maxHearts,
-        invulnDuration: prem.invulnDuration,
-        heartChargeBonusEvery: prem.heartChargeBonusEvery,
+        coinMagnetScale: prem.coinMagnetScale,
         pitchScale: prem.pitchScale,
         headgear: prem.headgear,
         primaryLight: prem.primaryLight,
@@ -831,74 +658,20 @@ export function resolveActiveBirdCapabilities(
     : base;
 
   const clampedUpgrade = Math.max(0, Math.min(MAX_BIRD_UPGRADE_LEVEL, Math.floor(upgradeLevel)));
-  const masteryTier = getHeartMasteryTier(totalHearts);
-  if (clampedUpgrade === 0 && masteryTier === 0) {
-    return { ...raw, upgradeLevel: 0, heartMasteryTier: 0 };
+  if (clampedUpgrade === 0) {
+    return { ...raw, upgradeLevel: 0 };
   }
-
-  const bonusMaxHearts =
-    (clampedUpgrade >= 5 ? 2 : clampedUpgrade >= 2 ? 1 : 0) +
-    (masteryTier >= 3 ? 1 : 0);
-  const nextMaxHearts =
-    Math.max(PHYSICS.maxHearts, raw.maxHearts) + bonusMaxHearts;
-  const bonusStartHearts =
-    (clampedUpgrade >= 4 ? 1 : 0) + (masteryTier >= 4 ? 1 : 0);
-  const nextStartingHearts = Math.max(
-    1,
-    Math.min(nextMaxHearts, raw.startingHearts + bonusStartHearts)
-  );
 
   const clamp = (v: number, lo: number, hi: number) =>
     Math.max(lo, Math.min(hi, v));
-  const nextGravityScale = clamp(
-    raw.gravityScale - clampedUpgrade * 0.02 - masteryTier * 0.01,
-    0.7,
-    1.25
-  );
-  const nextFlapScale = clamp(
-    raw.flapScale + clampedUpgrade * 0.015 + masteryTier * 0.008,
-    0.85,
-    1.3
-  );
-  const nextSpeedScale = clamp(
-    raw.speedScale + clampedUpgrade * 0.02 + masteryTier * 0.01,
-    0.85,
-    1.3
-  );
-  const nextHitRadiusScale = clamp(
-    raw.hitRadiusScale - clampedUpgrade * 0.02 - masteryTier * 0.015,
-    0.72,
-    1.1
-  );
-  const nextMagnetScale = clamp(
-    raw.heartMagnetScale + clampedUpgrade * 0.08 + masteryTier * 0.05,
-    1.0,
-    2.25
-  );
-  const nextInvuln =
-    raw.invulnDuration + clampedUpgrade * 0.15 + masteryTier * 0.08;
-
-  let nextChargeEvery = raw.heartChargeBonusEvery;
-  if (clampedUpgrade >= 5 || masteryTier >= 5) {
-    nextChargeEvery =
-      nextChargeEvery === 0 ? 4 : Math.max(2, nextChargeEvery - 1);
-  } else if ((clampedUpgrade >= 3 || masteryTier >= 2) && nextChargeEvery === 0) {
-    nextChargeEvery = 5;
-  }
-
   return {
     ...raw,
-    gravityScale: nextGravityScale,
-    flapScale: nextFlapScale,
-    speedScale: nextSpeedScale,
-    hitRadiusScale: nextHitRadiusScale,
-    heartMagnetScale: nextMagnetScale,
-    startingHearts: nextStartingHearts,
-    maxHearts: nextMaxHearts,
-    invulnDuration: nextInvuln,
-    heartChargeBonusEvery: nextChargeEvery,
+    gravityScale: clamp(raw.gravityScale - clampedUpgrade * 0.02, 0.7, 1.25),
+    flapScale: clamp(raw.flapScale + clampedUpgrade * 0.015, 0.85, 1.3),
+    speedScale: clamp(raw.speedScale + clampedUpgrade * 0.02, 0.85, 1.3),
+    hitRadiusScale: clamp(raw.hitRadiusScale - clampedUpgrade * 0.02, 0.72, 1.1),
+    coinMagnetScale: clamp(raw.coinMagnetScale + clampedUpgrade * 0.1, 1.0, 2.35),
     upgradeLevel: clampedUpgrade,
-    heartMasteryTier: masteryTier,
   };
 }
 
@@ -913,18 +686,9 @@ export const PHYSICS = {
   pipeCapHeight: 28,
   obstacle3dDepth: 12,
   skyDroneHitRadius: 24,
-  maxHearts: 3,
-  maxHeartsMilestoneScore: 10,
-  goldenHeartSpawnInterval: 4,
-  classicGoldenHeartPillars: 40,
-  goldenHeartMilestoneScore: 25,
+  goldenCoinSpawnInterval: 2,
+  classicGoldenCoinPillars: 8,
 };
-
-export function isGoldenHeartSpawnIndex(spawnIndex: number): boolean {
-  return (
-    spawnIndex > 0 && spawnIndex % PHYSICS.goldenHeartSpawnInterval === 0
-  );
-}
 
 export interface PipePair {
   x: number;
@@ -939,14 +703,14 @@ export interface PipePair {
   passed: boolean;
 }
 
-export interface HeartPickup {
+export interface CoinPickup {
   x: number;
   baseY: number;
   phase: number;
-  bobAmplitude?: number;
-  bobSpeed?: number;
-  collectRadius?: number;
-  isGolden?: boolean;
+  bobAmplitude: number;
+  bobSpeed: number;
+  collectRadius: number;
+  value: number;
   collected: boolean;
 }
 
@@ -1024,14 +788,6 @@ export function getPipeBoundsAt(
   };
 }
 
-export function getMedalFromScore(score: number): MedalTier {
-  if (score >= 40) return 'PLATINUM';
-  if (score >= 30) return 'GOLD';
-  if (score >= 20) return 'SILVER';
-  if (score >= 10) return 'BRONZE';
-  return 'NONE';
-}
-
 export type GameMap = string;
 
 export type CelestialTheme =
@@ -1096,8 +852,8 @@ export interface MapTierConfig {
 export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
   bronze: {
     id: 'bronze',
-    label: 'Bronze Map',
-    shortLabel: 'Bronze',
+    label: 'Stages 1 – 20',
+    shortLabel: 'Stages 1–20',
     order: 1,
     color: '#B45309',
     bgColor: '#FEF3C7',
@@ -1106,8 +862,8 @@ export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
   },
   silver: {
     id: 'silver',
-    label: 'Silver Map',
-    shortLabel: 'Silver',
+    label: 'Stages 21 – 40',
+    shortLabel: 'Stages 21–40',
     order: 2,
     color: '#475569',
     bgColor: '#F1F5F9',
@@ -1116,8 +872,8 @@ export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
   },
   gold: {
     id: 'gold',
-    label: 'Gold Map',
-    shortLabel: 'Gold',
+    label: 'Stages 41 – 60',
+    shortLabel: 'Stages 41–60',
     order: 3,
     color: '#D97706',
     bgColor: '#FEF9C3',
@@ -1126,8 +882,8 @@ export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
   },
   diamond: {
     id: 'diamond',
-    label: 'Diamond Map',
-    shortLabel: 'Diamond',
+    label: 'Stages 61 – 80',
+    shortLabel: 'Stages 61–80',
     order: 4,
     color: '#0284C7',
     bgColor: '#E0F2FE',
@@ -1136,8 +892,8 @@ export const MAP_TIERS: Record<MapTier, MapTierConfig> = {
   },
   platinum: {
     id: 'platinum',
-    label: 'Platinum Map',
-    shortLabel: 'Platinum',
+    label: 'Stages 81 – 100',
+    shortLabel: 'Stages 81–100',
     order: 5,
     color: '#334155',
     bgColor: '#F8FAFC',
@@ -2239,30 +1995,25 @@ export function rankTitleForLevel(level: number): string {
   return RANK_TITLES[idx];
 }
 
-export function pillarsPerHeartForLevel(level: number): number {
-  if (level <= 1) return 25;
-  return 25 + (level - 1) * 10 + Math.floor(((level - 1) * (level - 2) * 3) / 2);
+export function coinBobAmplitudeForLevel(level: number): number {
+  return 6 + Math.min(22, Math.max(0, level - 1) * 3.5);
 }
 
-export function heartBobAmplitudeForLevel(level: number): number {
-  return 6 + Math.min(28, Math.max(0, level - 1) * 5);
+export function coinBobSpeedForLevel(level: number): number {
+  return 4.0 + Math.min(3.2, Math.max(0, level - 1) * 0.5);
 }
 
-export function heartBobSpeedForLevel(level: number): number {
-  return 4.2 + Math.min(3.8, Math.max(0, level - 1) * 0.65);
+export function coinCollectRadiusForLevel(level: number): number {
+  return Math.max(24, 34 - Math.max(0, level - 1) * 1.2);
 }
 
-export function heartCollectRadiusForLevel(level: number): number {
-  return Math.max(22, 33 - Math.max(0, level - 1) * 1.5);
-}
-
-export function heartVerticalOffsetForLevel(
+export function coinVerticalOffsetForLevel(
   level: number,
   spawnIndex: number
 ): number {
   if (level <= 1) return 0;
   const dir = spawnIndex % 2 === 0 ? 1 : -1;
-  return dir * Math.min(34, (level - 1) * 7);
+  return dir * Math.min(30, (level - 1) * 5.5);
 }
 
 // Free Fire-style rare Diamond logic: diamonds are rare premium pickups that become
@@ -2307,12 +2058,10 @@ export function diamondJackpotChanceForLevel(level: number): number {
   return Math.max(0.05, Number((0.22 - (lv - 1) * 0.03).toFixed(4)));
 }
 
-export interface HeartProgressionState {
+export interface PlayerProgressionState {
   totalPillars: number;
   diamonds: number;
-  totalHearts: number;
-  goldenHearts: number;
-  lastHeartsRemaining: number;
+  goldenCoins: number;
   unlockedMaps: string[];
   purchasedBirds: string[];
   unlockedAchievements: string[];
@@ -2485,7 +2234,7 @@ export function upgradeBirdWithDiamonds(
 export interface AchievementStats {
   totalPillars: number;
   bestScore: number;
-  goldenHearts: number;
+  goldenCoins: number;
   unlockedBirdsCount: number;
   unlockedMapsCount: number;
 }
@@ -2543,10 +2292,10 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   },
   {
     id: 'golden_seeker',
-    title: 'Golden Seeker',
-    description: 'Collect 5 Golden Hearts',
+    title: 'Coin Collector',
+    description: 'Collect 15 Golden Coins',
     diamondReward: 35,
-    check: (s) => s.goldenHearts >= 5,
+    check: (s) => s.goldenCoins >= 15,
   },
   {
     id: 'collector_bird',
@@ -2577,36 +2326,6 @@ export function evaluateNewAchievements(
     }
   }
   return { newlyUnlocked, bonusDiamonds };
-}
-
-export interface EconomyLeaderboardEntry {
-  id: string;
-  name: string;
-  level: number;
-  heartsRemaining: number;
-  diamonds: number;
-  achievementsCount: number;
-  bestScore: number;
-  totalPillars: number;
-  isPlayer: boolean;
-}
-
-export function compareLeaderboardEntries(
-  a: EconomyLeaderboardEntry,
-  b: EconomyLeaderboardEntry
-): number {
-  if (b.level !== a.level) return b.level - a.level;
-  if (a.heartsRemaining !== b.heartsRemaining) {
-    return a.heartsRemaining - b.heartsRemaining;
-  }
-  if (b.diamonds !== a.diamonds) return b.diamonds - a.diamonds;
-  if (b.achievementsCount !== a.achievementsCount) {
-    return b.achievementsCount - a.achievementsCount;
-  }
-  if (b.bestScore !== a.bestScore) return b.bestScore - a.bestScore;
-  if (b.totalPillars !== a.totalPillars) return b.totalPillars - a.totalPillars;
-  if (a.isPlayer !== b.isPlayer) return a.isPlayer ? -1 : 1;
-  return a.id.localeCompare(b.id);
 }
 
 export type RankCategory =
@@ -2688,12 +2407,11 @@ export const RANK_CATEGORIES: Record<RankCategory, RankCategoryConfig> = {
 
 export interface RankBadge {
   index: number;
-  id: string;
+  id: RankCategory;
   category: RankCategory;
   label: string;
   shortLabel: string;
-  romanSubrank: string;
-  requiredGoldenHearts: number;
+  requiredGoldenCoins: number;
   speedScale: number;
   gapDelta: number;
   motionScale: number;
@@ -2703,12 +2421,11 @@ export interface RankBadge {
 export const RANK_BADGES: RankBadge[] = [
   {
     index: 0,
-    id: 'bronze1',
+    id: 'bronze',
     category: 'bronze',
-    label: 'Bronze I',
-    shortLabel: 'BRZ I',
-    romanSubrank: 'I',
-    requiredGoldenHearts: 0,
+    label: 'Bronze',
+    shortLabel: 'BRZ',
+    requiredGoldenCoins: 0,
     speedScale: 1.0,
     gapDelta: 0,
     motionScale: 1.0,
@@ -2716,276 +2433,75 @@ export const RANK_BADGES: RankBadge[] = [
   },
   {
     index: 1,
-    id: 'bronze2',
-    category: 'bronze',
-    label: 'Bronze II',
-    shortLabel: 'BRZ II',
-    romanSubrank: 'II',
-    requiredGoldenHearts: 2,
-    speedScale: 1.01,
-    gapDelta: -1,
-    motionScale: 1.02,
-    hazardChance: 0.0,
-  },
-  {
-    index: 2,
-    id: 'bronze3',
-    category: 'bronze',
-    label: 'Bronze III',
-    shortLabel: 'BRZ III',
-    romanSubrank: 'III',
-    requiredGoldenHearts: 5,
-    speedScale: 1.02,
-    gapDelta: -3,
-    motionScale: 1.05,
-    hazardChance: 0.04,
-  },
-  {
-    index: 3,
-    id: 'silver1',
+    id: 'silver',
     category: 'silver',
-    label: 'Silver I',
-    shortLabel: 'SLV I',
-    romanSubrank: 'I',
-    requiredGoldenHearts: 9,
+    label: 'Silver',
+    shortLabel: 'SLV',
+    requiredGoldenCoins: 15,
     speedScale: 1.04,
-    gapDelta: -5,
+    gapDelta: -6,
     motionScale: 1.08,
     hazardChance: 0.08,
   },
   {
+    index: 2,
+    id: 'gold',
+    category: 'gold',
+    label: 'Gold',
+    shortLabel: 'GLD',
+    requiredGoldenCoins: 45,
+    speedScale: 1.09,
+    gapDelta: -12,
+    motionScale: 1.16,
+    hazardChance: 0.18,
+  },
+  {
+    index: 3,
+    id: 'platinum',
+    category: 'platinum',
+    label: 'Platinum',
+    shortLabel: 'PLT',
+    requiredGoldenCoins: 100,
+    speedScale: 1.15,
+    gapDelta: -18,
+    motionScale: 1.24,
+    hazardChance: 0.3,
+  },
+  {
     index: 4,
-    id: 'silver2',
-    category: 'silver',
-    label: 'Silver II',
-    shortLabel: 'SLV II',
-    romanSubrank: 'II',
-    requiredGoldenHearts: 14,
-    speedScale: 1.055,
-    gapDelta: -7,
-    motionScale: 1.11,
-    hazardChance: 0.12,
+    id: 'diamond',
+    category: 'diamond',
+    label: 'Diamond',
+    shortLabel: 'DIA',
+    requiredGoldenCoins: 185,
+    speedScale: 1.22,
+    gapDelta: -25,
+    motionScale: 1.32,
+    hazardChance: 0.42,
   },
   {
     index: 5,
-    id: 'silver3',
-    category: 'silver',
-    label: 'Silver III',
-    shortLabel: 'SLV III',
-    romanSubrank: 'III',
-    requiredGoldenHearts: 20,
-    speedScale: 1.07,
-    gapDelta: -9,
-    motionScale: 1.14,
-    hazardChance: 0.16,
-  },
-  {
-    index: 6,
-    id: 'gold1',
-    category: 'gold',
-    label: 'Gold I',
-    shortLabel: 'GLD I',
-    romanSubrank: 'I',
-    requiredGoldenHearts: 28,
-    speedScale: 1.09,
-    gapDelta: -11,
-    motionScale: 1.17,
-    hazardChance: 0.2,
-  },
-  {
-    index: 7,
-    id: 'gold2',
-    category: 'gold',
-    label: 'Gold II',
-    shortLabel: 'GLD II',
-    romanSubrank: 'II',
-    requiredGoldenHearts: 37,
-    speedScale: 1.11,
-    gapDelta: -13,
-    motionScale: 1.2,
-    hazardChance: 0.24,
-  },
-  {
-    index: 8,
-    id: 'gold3',
-    category: 'gold',
-    label: 'Gold III',
-    shortLabel: 'GLD III',
-    romanSubrank: 'III',
-    requiredGoldenHearts: 47,
-    speedScale: 1.125,
-    gapDelta: -15,
-    motionScale: 1.23,
-    hazardChance: 0.28,
-  },
-  {
-    index: 9,
-    id: 'gold4',
-    category: 'gold',
-    label: 'Gold IV',
-    shortLabel: 'GLD IV',
-    romanSubrank: 'IV',
-    requiredGoldenHearts: 58,
-    speedScale: 1.14,
-    gapDelta: -17,
-    motionScale: 1.26,
-    hazardChance: 0.31,
-  },
-  {
-    index: 10,
-    id: 'platinum1',
-    category: 'platinum',
-    label: 'Platinum I',
-    shortLabel: 'PLT I',
-    romanSubrank: 'I',
-    requiredGoldenHearts: 72,
-    speedScale: 1.16,
-    gapDelta: -19,
-    motionScale: 1.28,
-    hazardChance: 0.34,
-  },
-  {
-    index: 11,
-    id: 'platinum2',
-    category: 'platinum',
-    label: 'Platinum II',
-    shortLabel: 'PLT II',
-    romanSubrank: 'II',
-    requiredGoldenHearts: 88,
-    speedScale: 1.18,
-    gapDelta: -21,
-    motionScale: 1.3,
-    hazardChance: 0.37,
-  },
-  {
-    index: 12,
-    id: 'platinum3',
-    category: 'platinum',
-    label: 'Platinum III',
-    shortLabel: 'PLT III',
-    romanSubrank: 'III',
-    requiredGoldenHearts: 106,
-    speedScale: 1.2,
-    gapDelta: -23,
-    motionScale: 1.32,
-    hazardChance: 0.4,
-  },
-  {
-    index: 13,
-    id: 'platinum4',
-    category: 'platinum',
-    label: 'Platinum IV',
-    shortLabel: 'PLT IV',
-    romanSubrank: 'IV',
-    requiredGoldenHearts: 126,
-    speedScale: 1.22,
-    gapDelta: -25,
-    motionScale: 1.34,
-    hazardChance: 0.43,
-  },
-  {
-    index: 14,
-    id: 'platinum5',
-    category: 'platinum',
-    label: 'Platinum V',
-    shortLabel: 'PLT V',
-    romanSubrank: 'V',
-    requiredGoldenHearts: 148,
-    speedScale: 1.24,
-    gapDelta: -27,
-    motionScale: 1.36,
-    hazardChance: 0.46,
-  },
-  {
-    index: 15,
-    id: 'diamond1',
-    category: 'diamond',
-    label: 'Diamond I',
-    shortLabel: 'DIA I',
-    romanSubrank: 'I',
-    requiredGoldenHearts: 175,
-    speedScale: 1.26,
-    gapDelta: -29,
-    motionScale: 1.38,
-    hazardChance: 0.49,
-  },
-  {
-    index: 16,
-    id: 'diamond2',
-    category: 'diamond',
-    label: 'Diamond II',
-    shortLabel: 'DIA II',
-    romanSubrank: 'II',
-    requiredGoldenHearts: 205,
-    speedScale: 1.28,
-    gapDelta: -31,
-    motionScale: 1.4,
-    hazardChance: 0.52,
-  },
-  {
-    index: 17,
-    id: 'diamond3',
-    category: 'diamond',
-    label: 'Diamond III',
-    shortLabel: 'DIA III',
-    romanSubrank: 'III',
-    requiredGoldenHearts: 238,
-    speedScale: 1.3,
-    gapDelta: -33,
-    motionScale: 1.42,
-    hazardChance: 0.55,
-  },
-  {
-    index: 18,
-    id: 'diamond4',
-    category: 'diamond',
-    label: 'Diamond IV',
-    shortLabel: 'DIA IV',
-    romanSubrank: 'IV',
-    requiredGoldenHearts: 275,
-    speedScale: 1.32,
-    gapDelta: -35,
-    motionScale: 1.44,
-    hazardChance: 0.58,
-  },
-  {
-    index: 19,
-    id: 'diamond5',
-    category: 'diamond',
-    label: 'Diamond V',
-    shortLabel: 'DIA V',
-    romanSubrank: 'V',
-    requiredGoldenHearts: 315,
-    speedScale: 1.34,
-    gapDelta: -37,
-    motionScale: 1.46,
-    hazardChance: 0.61,
-  },
-  {
-    index: 20,
     id: 'heroic',
     category: 'heroic',
     label: 'Heroic',
     shortLabel: 'HERO',
-    romanSubrank: '★',
-    requiredGoldenHearts: 365,
-    speedScale: 1.38,
-    gapDelta: -40,
-    motionScale: 1.5,
-    hazardChance: 0.65,
+    requiredGoldenCoins: 300,
+    speedScale: 1.3,
+    gapDelta: -32,
+    motionScale: 1.42,
+    hazardChance: 0.55,
   },
   {
-    index: 21,
+    index: 6,
     id: 'grandmaster',
     category: 'grandmaster',
     label: 'Grandmaster',
     shortLabel: 'GM',
-    romanSubrank: '♛',
-    requiredGoldenHearts: 425,
-    speedScale: 1.44,
-    gapDelta: -44,
-    motionScale: 1.56,
-    hazardChance: 0.72,
+    requiredGoldenCoins: 450,
+    speedScale: 1.38,
+    gapDelta: -40,
+    motionScale: 1.52,
+    hazardChance: 0.68,
   },
 ];
 
@@ -2997,10 +2513,10 @@ export function getRankDifficultySummary(badge: RankBadge): string {
   return hazPct > 0 ? `${spd} · ${gap} · +${hazPct}% Hazards` : `${spd} · ${gap}`;
 }
 
-export function getRankBadgeFromGoldenHearts(goldenHearts: number): RankBadge {
-  const gh = Math.max(0, goldenHearts);
+export function getRankBadgeFromGoldenCoins(goldenCoins: number): RankBadge {
+  const coins = Math.max(0, goldenCoins);
   for (let i = RANK_BADGES.length - 1; i >= 0; i--) {
-    if (gh >= RANK_BADGES[i].requiredGoldenHearts) {
+    if (coins >= RANK_BADGES[i].requiredGoldenCoins) {
       return RANK_BADGES[i];
     }
   }
@@ -3012,22 +2528,22 @@ export function getNextRankBadge(current: RankBadge): RankBadge | null {
   return RANK_BADGES[current.index + 1];
 }
 
-export function getRankProgressPct(goldenHearts: number): number {
-  const cur = getRankBadgeFromGoldenHearts(goldenHearts);
+export function getRankProgressPct(goldenCoins: number): number {
+  const cur = getRankBadgeFromGoldenCoins(goldenCoins);
   const nxt = getNextRankBadge(cur);
   if (!nxt) return 100;
-  const span = Math.max(1, nxt.requiredGoldenHearts - cur.requiredGoldenHearts);
+  const span = Math.max(1, nxt.requiredGoldenCoins - cur.requiredGoldenCoins);
   return Math.max(
     0,
-    Math.min(100, Math.round(((goldenHearts - cur.requiredGoldenHearts) / span) * 100))
+    Math.min(100, Math.round(((goldenCoins - cur.requiredGoldenCoins) / span) * 100))
   );
 }
 
 export function rankPromotedBetween(
-  prevGoldenHearts: number,
-  newGoldenHearts: number
+  prevGoldenCoins: number,
+  newGoldenCoins: number
 ): RankBadge | null {
-  const prev = getRankBadgeFromGoldenHearts(prevGoldenHearts);
-  const next = getRankBadgeFromGoldenHearts(newGoldenHearts);
+  const prev = getRankBadgeFromGoldenCoins(prevGoldenCoins);
+  const next = getRankBadgeFromGoldenCoins(newGoldenCoins);
   return next.index > prev.index ? next : null;
 }

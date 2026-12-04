@@ -17,9 +17,7 @@ class PlayerProgressSnapshot {
     required this.totalPillars,
     required this.totalDiamondsCollected,
     required this.diamonds,
-    required this.totalHearts,
-    required this.goldenHearts,
-    required this.lastHeartsRemaining,
+    required this.goldenCoins,
     required this.unlockedMaps,
     required this.purchasedBirds,
     required this.birdUpgrades,
@@ -45,9 +43,7 @@ class PlayerProgressSnapshot {
   final int totalPillars;
   final int totalDiamondsCollected;
   final int diamonds;
-  final int totalHearts;
-  final int goldenHearts;
-  final int lastHeartsRemaining;
+  final int goldenCoins;
   final List<String> unlockedMaps;
   final List<String> purchasedBirds;
   final Map<String, int> birdUpgrades;
@@ -74,9 +70,7 @@ class PlayerProgressSnapshot {
       totalPillars: 0,
       totalDiamondsCollected: 0,
       diamonds: 0,
-      totalHearts: 0,
-      goldenHearts: 0,
-      lastHeartsRemaining: 1,
+      goldenCoins: 0,
       unlockedMaps: <String>[GameMap.skyPastel.id],
       purchasedBirds: <String>[BirdSkin.skyCap.name],
       birdUpgrades: const <String, int>{},
@@ -85,7 +79,7 @@ class PlayerProgressSnapshot {
       selectedPremiumBird: null,
       unlockedAchievements: const <String>[],
       difficulty: DifficultyLevel.normal.name,
-      mode: GameMode.heartRun.name,
+      mode: GameMode.coinRun.name,
       muted: false,
       sfxEnabled: true,
       dailyStorage: DailyChallengeStorage.empty(dk),
@@ -101,9 +95,7 @@ class PlayerProgressSnapshot {
     int? totalPillars,
     int? totalDiamondsCollected,
     int? diamonds,
-    int? totalHearts,
-    int? goldenHearts,
-    int? lastHeartsRemaining,
+    int? goldenCoins,
     List<String>? unlockedMaps,
     List<String>? purchasedBirds,
     Map<String, int>? birdUpgrades,
@@ -128,9 +120,7 @@ class PlayerProgressSnapshot {
       totalDiamondsCollected:
           totalDiamondsCollected ?? this.totalDiamondsCollected,
       diamonds: diamonds ?? this.diamonds,
-      totalHearts: totalHearts ?? this.totalHearts,
-      goldenHearts: goldenHearts ?? this.goldenHearts,
-      lastHeartsRemaining: lastHeartsRemaining ?? this.lastHeartsRemaining,
+      goldenCoins: goldenCoins ?? this.goldenCoins,
       unlockedMaps: unlockedMaps ?? this.unlockedMaps,
       purchasedBirds: purchasedBirds ?? this.purchasedBirds,
       birdUpgrades: birdUpgrades ?? this.birdUpgrades,
@@ -158,9 +148,7 @@ class PlayerProgressSnapshot {
         'totalPillars': totalPillars,
         'totalDiamondsCollected': totalDiamondsCollected,
         'diamonds': diamonds,
-        'totalHearts': totalHearts,
-        'goldenHearts': goldenHearts,
-        'lastHeartsRemaining': lastHeartsRemaining,
+        'goldenCoins': goldenCoins,
         'unlockedMaps': unlockedMaps,
         'purchasedBirds': purchasedBirds,
         'birdUpgrades': birdUpgrades,
@@ -218,13 +206,25 @@ class PlayerProgressSnapshot {
     for (final MapEntry<dynamic, dynamic> entry in src.entries) {
       if (entry.key is String) {
         final int lv = _clampNonNegInt(entry.value, 0)
-            .clamp(0, HeartProgression.maxBirdUpgradeLevel);
+            .clamp(0, CoinProgression.maxBirdUpgradeLevel);
         if (lv > 0) {
           out[entry.key as String] = lv;
         }
       }
     }
     return out;
+  }
+
+  static String normalizeModeName(String? rawMode) {
+    if (rawMode == 'heartRun' || rawMode == GameMode.coinRun.name) {
+      return GameMode.coinRun.name;
+    }
+    for (final GameMode m in GameMode.values) {
+      if (m.name == rawMode) {
+        return m.name;
+      }
+    }
+    return GameMode.coinRun.name;
   }
 
   static PlayerProgressSnapshot sanitize(
@@ -236,7 +236,7 @@ class PlayerProgressSnapshot {
     if (raw == null) return def;
 
     final int totalPillars = _clampNonNegInt(raw['totalPillars'], 0);
-    final int derivedLv = HeartProgression.levelFromTotalPillars(totalPillars);
+    final int derivedLv = CoinProgression.levelFromTotalPillars(totalPillars);
     final int currentLevel = math.max(
       1,
       math.max(derivedLv, _clampNonNegInt(raw['currentLevel'], derivedLv)),
@@ -291,6 +291,11 @@ class PlayerProgressSnapshot {
       _clampNonNegInt(raw['totalDiamondsCollected'], diamonds),
     );
 
+    final int goldenCoins = math.max(
+      _clampNonNegInt(raw['goldenCoins'], 0),
+      _clampNonNegInt(raw['goldenHearts'], 0),
+    );
+
     String diffName = def.difficulty;
     if (raw['difficulty'] is String) {
       for (final DifficultyLevel d in DifficultyLevel.values) {
@@ -301,15 +306,8 @@ class PlayerProgressSnapshot {
       }
     }
 
-    String modeName = def.mode;
-    if (raw['mode'] is String) {
-      for (final GameMode m in GameMode.values) {
-        if (m.name == raw['mode']) {
-          modeName = m.name;
-          break;
-        }
-      }
-    }
+    final String modeName =
+        normalizeModeName(raw['mode'] is String ? raw['mode'] as String : null);
 
     DailyChallengeStorage dailyStorage = DailyChallengeStorage.empty(dk);
     final dynamic rawDaily = raw['dailyStorage'];
@@ -335,9 +333,7 @@ class PlayerProgressSnapshot {
       totalPillars: totalPillars,
       totalDiamondsCollected: totalDiamonds,
       diamonds: diamonds,
-      totalHearts: _clampNonNegInt(raw['totalHearts'], 0),
-      goldenHearts: _clampNonNegInt(raw['goldenHearts'], 0),
-      lastHeartsRemaining: _clampNonNegInt(raw['lastHeartsRemaining'], 1),
+      goldenCoins: goldenCoins,
       unlockedMaps: mapsSet.toList(),
       purchasedBirds: birdsSet.toList(),
       birdUpgrades: _parseUpgrades(raw['birdUpgrades']),
@@ -388,9 +384,7 @@ class ProgressStorageService {
     final int legacyHighLv = _sfx.loadHighestLevel();
     final int legacyDiamonds = _sfx.loadDiamonds();
     final int legacyTotalDiamonds = _sfx.loadTotalDiamondsCollected();
-    final int legacyHearts = _sfx.loadTotalHearts();
-    final int legacyGolden = _sfx.loadGoldenHearts();
-    final int legacyLastRem = _sfx.loadLastHeartsRemaining();
+    final int legacyGoldenCoins = _sfx.loadGoldenCoins();
     final List<String> legacyMaps =
         PlayerProgressSnapshot._parseStringList(_sfx.loadUnlockedMapsJson());
     final List<String> legacyBirds =
@@ -411,8 +405,7 @@ class ProgressStorageService {
     final bool hasLegacy = legacyBest > 0 ||
         legacyPillars > 0 ||
         legacyDiamonds > 0 ||
-        legacyHearts > 0 ||
-        legacyGolden > 0 ||
+        legacyGoldenCoins > 0 ||
         legacyMaps.isNotEmpty ||
         legacyBirds.isNotEmpty ||
         legacyAch.isNotEmpty ||
@@ -430,7 +423,7 @@ class ProgressStorageService {
       if (hasLegacy) {
         final int mergedPillars = math.max(snapshot.totalPillars, legacyPillars);
         final int derivedLv =
-            HeartProgression.levelFromTotalPillars(mergedPillars);
+            CoinProgression.levelFromTotalPillars(mergedPillars);
         final int mergedCurrLv = math.max(
           derivedLv,
           math.max(snapshot.currentLevel, legacyCurrLv),
@@ -453,8 +446,7 @@ class ProgressStorageService {
             snapshot.totalDiamondsCollected,
             math.max(legacyTotalDiamonds, legacyDiamonds),
           ),
-          totalHearts: math.max(snapshot.totalHearts, legacyHearts),
-          goldenHearts: math.max(snapshot.goldenHearts, legacyGolden),
+          goldenCoins: math.max(snapshot.goldenCoins, legacyGoldenCoins),
           unlockedMaps: <String>{
             ...legacyMaps,
             ...snapshot.unlockedMaps,
@@ -479,9 +471,7 @@ class ProgressStorageService {
         'totalPillars': legacyPillars,
         'diamonds': legacyDiamonds,
         'totalDiamondsCollected': math.max(legacyTotalDiamonds, legacyDiamonds),
-        'totalHearts': legacyHearts,
-        'goldenHearts': legacyGolden,
-        'lastHeartsRemaining': legacyLastRem,
+        'goldenCoins': legacyGoldenCoins,
         'unlockedMaps': legacyMaps,
         'purchasedBirds': legacyBirds,
         'birdUpgrades': legacyUpgrades,
@@ -513,7 +503,7 @@ class ProgressStorageService {
   }) {
     final PlayerProgressSnapshot? prev = _cache;
     final int derivedLv =
-        HeartProgression.levelFromTotalPillars(next.totalPillars);
+        CoinProgression.levelFromTotalPillars(next.totalPillars);
     final int currLv = math.max(1, math.max(next.currentLevel, derivedLv));
     final int highLv = math.max(
       currLv,
@@ -527,9 +517,8 @@ class ProgressStorageService {
       next.totalDiamondsCollected,
       math.max(prev?.totalDiamondsCollected ?? 0, next.diamonds),
     );
-    final int totalHearts = math.max(next.totalHearts, prev?.totalHearts ?? 0);
-    final int goldenHearts =
-        math.max(next.goldenHearts, prev?.goldenHearts ?? 0);
+    final int goldenCoins =
+        math.max(next.goldenCoins, prev?.goldenCoins ?? 0);
 
     final Set<String> maps = <String>{
       GameMap.skyPastel.id,
@@ -563,8 +552,7 @@ class ProgressStorageService {
       bestDistance: bestDist,
       totalPillars: totalPillars,
       totalDiamondsCollected: totalDiamonds,
-      totalHearts: totalHearts,
-      goldenHearts: goldenHearts,
+      goldenCoins: goldenCoins,
       unlockedMaps: maps.toList(),
       purchasedBirds: birds.toList(),
       unlockedAchievements: achs.toList(),
@@ -601,9 +589,7 @@ class ProgressStorageService {
     _sfx.saveTotalPillars(s.totalPillars);
     _sfx.saveDiamonds(s.diamonds);
     _sfx.saveTotalDiamondsCollected(s.totalDiamondsCollected);
-    _sfx.saveTotalHearts(s.totalHearts);
-    _sfx.saveGoldenHearts(s.goldenHearts);
-    _sfx.saveLastHeartsRemaining(s.lastHeartsRemaining);
+    _sfx.saveGoldenCoins(s.goldenCoins);
     _sfx.saveUnlockedMapsJson(jsonEncode(s.unlockedMaps));
     _sfx.savePurchasedBirdsJson(jsonEncode(s.purchasedBirds));
     _sfx.saveBirdUpgradesJson(jsonEncode(s.birdUpgrades));

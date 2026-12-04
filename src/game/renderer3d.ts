@@ -1,12 +1,12 @@
 import {
   BirdSkin,
+  CoinPickup,
   DiamondPickup,
   FlapParticle,
   FloatingFeedback,
   GameMap,
   getMapConfig,
   getPipeBoundsAt,
-  HeartPickup,
   MapConfig,
   ObstacleKind,
   PHYSICS,
@@ -35,9 +35,8 @@ export interface SceneRenderState {
   birdSkin: BirdSkin;
   premiumSkin?: PremiumBirdSkin | null;
   gameMap?: GameMap;
-  invulnTimer: number;
   pipes: PipePair[];
-  hearts: HeartPickup[];
+  coins: CoinPickup[];
   diamonds?: DiamondPickup[];
   clouds: SkyCloud[];
   particles: FlapParticle[];
@@ -108,7 +107,7 @@ export function renderFlappyScene(
   drawMapAtmosphere(ctx, s.width, groundTop, s.elapsedTime, s.worldScroll, mapCfg);
   drawPastelHills(ctx, s.width, groundTop, s.worldScroll, nightProgress, mapCfg);
   drawPipes3D(ctx, s.pipes, groundTop, s.elapsedTime, mapCfg);
-  drawHearts3D(ctx, s.hearts, s.elapsedTime);
+  drawCoins3D(ctx, s.coins, s.elapsedTime);
   if (s.diamonds && s.diamonds.length > 0) {
     drawDiamonds3D(ctx, s.diamonds, s.elapsedTime);
   }
@@ -119,30 +118,17 @@ export function renderFlappyScene(
     s.birdSkin,
     s.premiumSkin ?? null
   );
-  const blinkingHide =
-    s.invulnTimer > 0 && Math.floor(s.invulnTimer * 18) % 2 === 1;
-  if (s.invulnTimer > 0) {
-    drawShieldRing(
-      ctx,
-      s.birdX,
-      s.birdY,
-      s.elapsedTime,
-      activeBirdCfg.accentGlow
-    );
-  }
-  if (!blinkingHide) {
-    drawCool3DBird(ctx, {
-      x: s.birdX,
-      y: s.birdY,
-      angle: s.birdAngle,
-      wingPhase: s.wingPhase,
-      flapSquash: s.flapSquash,
-      hatBounce: s.hatBounce,
-      elapsedTime: s.elapsedTime,
-      skin: activeBirdCfg,
-      scale: 1,
-    });
-  }
+  drawCool3DBird(ctx, {
+    x: s.birdX,
+    y: s.birdY,
+    angle: s.birdAngle,
+    wingPhase: s.wingPhase,
+    flapSquash: s.flapSquash,
+    hatBounce: s.hatBounce,
+    elapsedTime: s.elapsedTime,
+    skin: activeBirdCfg,
+    scale: 1,
+  });
 
   drawFloatingFeedbacks(ctx, s.feedbacks);
 
@@ -1814,55 +1800,6 @@ function drawTeslaEmitterArcs(
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
-
-  drawHazardDamageTag(
-    ctx,
-    capX + capW / 2,
-    capAtBottom ? capY + 12 : capY + capH - 12,
-    '⚡-2♥',
-    '#38BDF8'
-  );
-}
-
-function drawHazardDamageTag(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  label: string,
-  accentColor: string
-): void {
-  ctx.save();
-  ctx.font = '900 9.5px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const tw = ctx.measureText(label).width;
-  const pw = tw + 10;
-  const ph = 15;
-  const px = cx - pw / 2;
-  const py = cy - ph / 2;
-  const r = 5;
-
-  ctx.beginPath();
-  ctx.moveTo(px + r, py);
-  ctx.lineTo(px + pw - r, py);
-  ctx.quadraticCurveTo(px + pw, py, px + pw, py + r);
-  ctx.lineTo(px + pw, py + ph - r);
-  ctx.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
-  ctx.lineTo(px + r, py + ph);
-  ctx.quadraticCurveTo(px, py + ph, px, py + ph - r);
-  ctx.lineTo(px, py + r);
-  ctx.quadraticCurveTo(px, py, px + r, py);
-  ctx.closePath();
-
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-  ctx.fill();
-  ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillText(label, cx, cy + 0.5);
-  ctx.restore();
 }
 
 function drawSkyDrone3D(
@@ -1956,8 +1893,6 @@ function drawSkyDrone3D(
   ctx.beginPath();
   ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
   ctx.fill();
-
-  drawHazardDamageTag(ctx, cx, cy - 40, '●-2♥', '#FB7185');
 }
 
 function paintCylinderRect(
@@ -2009,90 +1944,121 @@ function drawSpinningPropeller3D(
   ctx.fill();
 }
 
-function drawHearts3D(
+function drawCoins3D(
   ctx: CanvasRenderingContext2D,
-  hearts: HeartPickup[],
+  coins: CoinPickup[],
   elapsedTime: number
 ): void {
-  for (const h of hearts) {
-    if (h.collected) continue;
-    const isGolden = Boolean(h.isGolden);
-    const amp = h.bobAmplitude ?? 6;
-    const spd = h.bobSpeed ?? 4.2;
-    const y = h.baseY + Math.sin(elapsedTime * spd + h.phase) * amp;
-    const pulse = 1 + 0.08 * Math.sin(elapsedTime * 6.0 + h.phase);
-    const spinX = 0.74 + 0.26 * Math.cos(elapsedTime * 3.4 + h.phase);
+  for (const c of coins) {
+    if (c.collected) continue;
+    const amp = c.bobAmplitude ?? 6;
+    const spd = c.bobSpeed ?? 4.2;
+    const y = c.baseY + Math.sin(elapsedTime * spd + c.phase) * amp;
+    const pulse = 1 + 0.06 * Math.sin(elapsedTime * 5.8 + c.phase);
+    const spinCos = Math.cos(elapsedTime * 3.8 + c.phase);
+    const spinX = Math.max(0.24, Math.abs(spinCos));
+    const rimDepth = (1 - spinX) * 5.5;
+    const rimShift = spinCos >= 0 ? -rimDepth : rimDepth;
 
     ctx.save();
-    ctx.translate(h.x, y);
+    ctx.translate(c.x, y);
 
-    if (isGolden) {
-      const glowPulse = 0.82 + 0.18 * Math.sin(elapsedTime * 7.5 + h.phase);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
+    // Outer radiant gold halo
+    const glowPulse = 0.84 + 0.16 * Math.sin(elapsedTime * 7.2 + c.phase);
+    ctx.fillStyle = 'rgba(251, 191, 36, 0.28)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 26 * glowPulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21 * glowPulse, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Orbiting 4-point glints
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    for (let i = 0; i < 4; i++) {
+      const ang = elapsedTime * 2.2 + c.phase + (i * Math.PI) / 2;
+      const gx = Math.cos(ang) * 20.5;
+      const gy = Math.sin(ang) * 18.5;
       ctx.beginPath();
-      ctx.arc(0, 0, 29 * glowPulse, 0, Math.PI * 2);
+      ctx.moveTo(gx, gy - 3.6);
+      ctx.lineTo(gx + 1.3, gy - 1.3);
+      ctx.lineTo(gx + 3.6, gy);
+      ctx.lineTo(gx + 1.3, gy + 1.3);
+      ctx.lineTo(gx, gy + 3.6);
+      ctx.lineTo(gx - 1.3, gy + 1.3);
+      ctx.lineTo(gx - 3.6, gy);
+      ctx.lineTo(gx - 1.3, gy - 1.3);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const r = 15.5 * pulse;
+    const rx = r * spinX;
+
+    // 3D Coin metallic edge thickness when turned sideways
+    if (rimDepth > 0.3) {
+      ctx.fillStyle = '#B45309';
+      ctx.beginPath();
+      ctx.ellipse(rimShift, 0, rx, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
+    // Coin face gradient
+    const faceGrad = ctx.createRadialGradient(-rx * 0.35, -r * 0.38, 1, 0, 0, r * 1.05);
+    faceGrad.addColorStop(0, '#FFFFFF');
+    faceGrad.addColorStop(0.22, '#FEF08A');
+    faceGrad.addColorStop(0.62, '#F59E0B');
+    faceGrad.addColorStop(1, '#D97706');
+    ctx.fillStyle = faceGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, r, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#78350F';
+    ctx.lineWidth = 1.9;
+    ctx.stroke();
+
+    // Inner embossed coin rim
+    ctx.strokeStyle = 'rgba(254, 249, 195, 0.85)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 0.74, r * 0.74, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Embossed center star emblem
+    if (rx > 4.2) {
+      ctx.fillStyle = '#92400E';
+      ctx.beginPath();
+      for (let s = 0; s < 8; s++) {
+        const sr = s % 2 === 0 ? 6.2 : 2.6;
+        const sa = -Math.PI / 2 + s * (Math.PI / 4);
+        const sx = Math.cos(sa) * sr * spinX;
+        const sy = Math.sin(sa) * sr;
+        if (s === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
-      ctx.lineWidth = 1.6;
+      ctx.fillStyle = '#FEF9C3';
       ctx.beginPath();
-      ctx.arc(0, 0, 23 * glowPulse, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
-      for (let i = 0; i < 4; i++) {
-        const ang = elapsedTime * 2.4 + h.phase + (i * Math.PI) / 2;
-        const gx = Math.cos(ang) * 22;
-        const gy = Math.sin(ang) * 19;
-        ctx.beginPath();
-        ctx.moveTo(gx, gy - 4.2);
-        ctx.lineTo(gx + 1.5, gy - 1.5);
-        ctx.lineTo(gx + 4.2, gy);
-        ctx.lineTo(gx + 1.5, gy + 1.5);
-        ctx.lineTo(gx, gy + 4.2);
-        ctx.lineTo(gx - 1.5, gy + 1.5);
-        ctx.lineTo(gx - 4.2, gy);
-        ctx.lineTo(gx - 1.5, gy - 1.5);
-        ctx.closePath();
-        ctx.fill();
+      for (let s = 0; s < 8; s++) {
+        const sr = s % 2 === 0 ? 4.4 : 1.9;
+        const sa = -Math.PI / 2 + s * (Math.PI / 4);
+        const sx = Math.cos(sa) * sr * spinX;
+        const sy = Math.sin(sa) * sr;
+        if (s === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
       }
+      ctx.closePath();
+      ctx.fill();
     }
-
-    ctx.scale(pulse * spinX, pulse);
-
-    ctx.fillStyle = isGolden
-      ? 'rgba(253, 224, 71, 0.44)'
-      : 'rgba(255, 128, 150, 0.28)';
-    ctx.beginPath();
-    ctx.arc(0, 0, 22, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.moveTo(0, 14);
-    ctx.bezierCurveTo(-19, 2, -19, -15, -8, -15);
-    ctx.bezierCurveTo(-2, -15, 0, -8, 0, -7);
-    ctx.bezierCurveTo(0, -8, 2, -15, 8, -15);
-    ctx.bezierCurveTo(19, -15, 19, 2, 0, 14);
-    ctx.closePath();
-
-    const grad = ctx.createRadialGradient(-6, -7, 1, 0, 0, 18);
-    if (isGolden) {
-      grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.24, '#FEF08A');
-      grad.addColorStop(0.62, '#F59E0B');
-      grad.addColorStop(1, '#B45309');
-    } else {
-      grad.addColorStop(0, '#FFFFFF');
-      grad.addColorStop(0.22, '#FF8096');
-      grad.addColorStop(0.62, '#E5253A');
-      grad.addColorStop(1, '#9E0F21');
-    }
-    ctx.fillStyle = grad;
-    ctx.fill();
-
-    ctx.strokeStyle = isGolden ? '#78350F' : '#4A0810';
-    ctx.lineWidth = 2;
-    ctx.stroke();
 
     ctx.restore();
   }
@@ -2448,28 +2414,6 @@ function drawParticles(
   }
 }
 
-function drawShieldRing(
-  ctx: CanvasRenderingContext2D,
-  bx: number,
-  by: number,
-  elapsedTime: number,
-  accentHex: string
-): void {
-  const pulse = 1 + 0.08 * Math.sin(elapsedTime * 16);
-  ctx.save();
-  ctx.globalAlpha = 0.26;
-  ctx.fillStyle = accentHex;
-  ctx.beginPath();
-  ctx.arc(bx, by, 29 * pulse, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.arc(bx, by, 29 * pulse, 0, Math.PI * 2);
-  ctx.stroke();
-}
 
 export function drawCool3DBird(
   ctx: CanvasRenderingContext2D,
@@ -2921,38 +2865,19 @@ function drawFloatingFeedbacks(
 ): void {
   for (const fb of feedbacks) {
     const alpha = Math.max(0, Math.min(1, fb.life / fb.maxLife));
-    const isDamagePopup = fb.text.startsWith('-') && fb.text.includes('♥');
-    const isRankOrGold =
-      fb.text.includes('GOLDEN ♥') || fb.text.includes('RANK UP');
+    const isGoldOrRankPopup =
+      fb.text.includes('COIN') ||
+      fb.text.includes('RANK UP') ||
+      fb.text.includes('LEVEL UP');
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = isDamagePopup
-      ? '900 19px system-ui, -apple-system, sans-serif'
-      : isRankOrGold
-        ? '900 16px system-ui, -apple-system, sans-serif'
-        : '900 18px system-ui, -apple-system, sans-serif';
+    ctx.font = isGoldOrRankPopup
+      ? '900 16px system-ui, -apple-system, sans-serif'
+      : '900 18px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    if (isDamagePopup) {
-      const tw = ctx.measureText(fb.text).width;
-      const pw = tw + 18;
-      const ph = 30;
-      const px = fb.x - pw / 2;
-      const py = fb.y - ph / 2;
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-      drawRoundedRect(ctx, px, py + 2, pw, ph, 12);
-      ctx.fill();
-
-      ctx.fillStyle = 'rgba(255, 241, 242, 0.96)';
-      drawRoundedRect(ctx, px, py, pw, ph, 12);
-      ctx.fill();
-
-      ctx.strokeStyle = '#E5253A';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    } else if (isRankOrGold) {
+    if (isGoldOrRankPopup) {
       const tw = ctx.measureText(fb.text).width;
       const pw = tw + 18;
       const ph = 27;

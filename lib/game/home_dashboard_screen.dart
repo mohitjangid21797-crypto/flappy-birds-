@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'coin_icon.dart';
 import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
 import 'pixel_sprites.dart';
-import 'rank_medal_badge.dart';
 
 class HomeDashboardView extends StatelessWidget {
   const HomeDashboardView({
@@ -17,24 +17,20 @@ class HomeDashboardView extends StatelessWidget {
     required this.bestDistance,
     required this.totalPillars,
     required this.diamonds,
-    required this.totalDiamondsCollected,
-    required this.totalHearts,
-    required this.lastHeartsRemaining,
-    required this.goldenHearts,
+    required this.goldenCoins,
     required this.unlockedMaps,
     required this.purchasedBirds,
+    required this.unlockedAchievements,
     required this.birdUpgrades,
     required this.selectedMap,
     required this.selectedBird,
     required this.selectedPremiumSkin,
-    required this.leaderboardRank,
-    required this.medal,
     required this.sfxEnabled,
     required this.muted,
     required this.difficulty,
     required this.onBack,
     required this.onOpenBirds,
-    required this.onOpenLeaderboard,
+    required this.onOpenAchievements,
     required this.onOpenRankLadder,
     required this.onToggleSfx,
     required this.onToggleMuted,
@@ -47,24 +43,20 @@ class HomeDashboardView extends StatelessWidget {
   final int bestDistance;
   final int totalPillars;
   final int diamonds;
-  final int totalDiamondsCollected;
-  final int totalHearts;
-  final int lastHeartsRemaining;
-  final int goldenHearts;
+  final int goldenCoins;
   final List<String> unlockedMaps;
   final List<String> purchasedBirds;
+  final List<String> unlockedAchievements;
   final Map<String, int> birdUpgrades;
   final GameMap selectedMap;
   final BirdSkin selectedBird;
   final PremiumBirdSkin? selectedPremiumSkin;
-  final int leaderboardRank;
-  final MedalTier medal;
   final bool sfxEnabled;
   final bool muted;
   final DifficultyLevel difficulty;
   final VoidCallback onBack;
   final VoidCallback onOpenBirds;
-  final VoidCallback onOpenLeaderboard;
+  final VoidCallback onOpenAchievements;
   final VoidCallback onOpenRankLadder;
   final VoidCallback onToggleSfx;
   final VoidCallback onToggleMuted;
@@ -75,39 +67,37 @@ class HomeDashboardView extends StatelessWidget {
     final String activeBirdKey =
         selectedPremiumSkin?.name ?? selectedBird.name;
     final int upgradeLv =
-        HeartProgression.birdUpgradeLevelFor(activeBirdKey, birdUpgrades);
+        CoinProgression.birdUpgradeLevelFor(activeBirdKey, birdUpgrades);
     final ActiveBirdProfile activeBird = ActiveBirdProfile.resolve(
       selectedBird,
       selectedPremiumSkin,
-      totalHearts,
       upgradeLv,
     );
-    final int maxLifelines =
-        GamePhysics.effectiveMaxHeartsForProfile(activeBird);
     final bool isHomeMatch =
-        HeartProgression.isHomeTurfMatch(selectedBird, selectedMap);
+        CoinProgression.isHomeTurfMatch(selectedBird, selectedMap);
 
-    final String rankTitle = HeartProgression.rankTitleForLevel(playerLevel);
-    final int intoLevel = HeartProgression.pillarsIntoCurrentLevel(totalPillars);
-    final int spanLevel = HeartProgression.pillarsSpanForCurrentLevel(totalPillars);
+    final String rankTitle = CoinProgression.rankTitleForLevel(playerLevel);
+    final int intoLevel = CoinProgression.pillarsIntoCurrentLevel(totalPillars);
+    final int spanLevel = CoinProgression.pillarsSpanForCurrentLevel(totalPillars);
     final int remainingPillars =
-        HeartProgression.pillarsRemainingToNextLevel(totalPillars);
+        CoinProgression.pillarsRemainingToNextLevel(totalPillars);
     final double levelProgress =
-        HeartProgression.progressInCurrentLevel(totalPillars);
+        CoinProgression.progressInCurrentLevel(totalPillars);
 
-    final RankBadge competitiveRank =
-        RankBadge.fromGoldenHearts(goldenHearts);
+    final RankBadge competitiveRank = RankBadge.fromGoldenCoins(goldenCoins);
+    final RankBadge? nextCompetitiveRank = RankBadge.nextAfter(competitiveRank);
+    final double rankProgress = RankBadge.progressInRank(goldenCoins);
 
     final int unlockedGarageCount = BirdSkin.values
         .where(
           (BirdSkin b) =>
-              HeartProgression.isBirdUnlocked(b, purchasedIds: purchasedBirds),
+              CoinProgression.isBirdUnlocked(b, purchasedIds: purchasedBirds),
         )
         .length;
     final int unlockedEliteCount = PremiumBirdSkin.values
         .where(
           (PremiumBirdSkin p) =>
-              HeartProgression.isPremiumSkinUnlocked(p, purchasedBirds),
+              CoinProgression.isPremiumSkinUnlocked(p, purchasedBirds),
         )
         .length;
     final int totalUnlockedBirds = unlockedGarageCount + unlockedEliteCount;
@@ -115,49 +105,48 @@ class HomeDashboardView extends StatelessWidget {
         BirdSkin.values.length + PremiumBirdSkin.values.length;
 
     final int unlockedMapsCount = GameMap.values
-        .where((GameMap m) => HeartProgression.isMapUnlocked(m, unlockedMaps))
+        .where((GameMap m) => CoinProgression.isMapUnlocked(m, unlockedMaps))
         .length;
     final int totalMapsCount = GameMap.values.length;
+
+    final int unlockedAchievementsCount = AchievementDef.all
+        .where((AchievementDef a) => unlockedAchievements.contains(a.id))
+        .length;
 
     return ColoredBox(
       color: const Color(0xFFEEF7FF),
       child: SafeArea(
         child: Column(
           children: [
-            // Header Bar
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(
-                  bottom: BorderSide(
-                    color: GameColors.panelBorder.withValues(alpha: 0.12),
-                  ),
-                ),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x0F0F2744),
-                    blurRadius: 14,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            // Compact Top Navigation Utility Row (no redundant PLAYER HOME header)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 880),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Material(
-                        color: const Color(0xFFF1F5F9),
+                        color: Colors.white,
                         borderRadius: BorderRadius.circular(12),
+                        elevation: 1,
+                        shadowColor: const Color(0x180F2744),
                         child: InkWell(
                           onTap: onBack,
                           borderRadius: BorderRadius.circular(12),
                           child: Container(
-                            constraints: const BoxConstraints(minHeight: 44),
+                            constraints: const BoxConstraints(minHeight: 42),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
+                              horizontal: 13,
+                              vertical: 9,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: GameColors.panelBorder
+                                    .withValues(alpha: 0.14),
+                              ),
                             ),
                             child: const Row(
                               mainAxisSize: MainAxisSize.min,
@@ -181,49 +170,26 @@ class HomeDashboardView extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              'PLAYER HOME',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: GameColors.brandNavy,
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.4,
-                              ),
-                            ),
-                            Text(
-                              'Profile · Resources · Birds · Leaderboard · Settings',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(0xFF64748B),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       Container(
-                        constraints: const BoxConstraints(minHeight: 38),
+                        constraints: const BoxConstraints(minHeight: 40),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
+                          horizontal: 11,
+                          vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFE0F2FE),
+                          color: Colors.white,
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: const Color(0xFF0284C7).withValues(alpha: 0.35),
+                            color: const Color(0xFF0284C7)
+                                .withValues(alpha: 0.35),
                           ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x100F2744),
+                              blurRadius: 10,
+                              offset: Offset(0, 3),
+                            ),
+                          ],
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -250,13 +216,16 @@ class HomeDashboardView extends StatelessWidget {
             // Scrollable Dashboard Content
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 880),
                     child: LayoutBuilder(
                       builder: (BuildContext context, BoxConstraints box) {
                         final bool wide = box.maxWidth >= 680;
+                        final double tileWidth = wide
+                            ? (box.maxWidth - 24 - 24) / 4
+                            : (box.maxWidth - 28 - 8) / 2;
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -311,7 +280,10 @@ class HomeDashboardView extends StatelessWidget {
                                           ),
                                         ),
                                         const SizedBox(width: 12),
-                                        _buildRankMedalChip(competitiveRank),
+                                        _buildRankBadgeCard(
+                                          competitiveRank,
+                                          nextCompetitiveRank,
+                                        ),
                                       ],
                                     )
                                   else ...[
@@ -326,7 +298,10 @@ class HomeDashboardView extends StatelessWidget {
                                       levelProgress: levelProgress,
                                     ),
                                     const SizedBox(height: 10),
-                                    _buildRankMedalChip(competitiveRank),
+                                    _buildRankBadgeCard(
+                                      competitiveRank,
+                                      nextCompetitiveRank,
+                                    ),
                                   ],
                                   const SizedBox(height: 14),
                                   GridView.count(
@@ -361,7 +336,7 @@ class HomeDashboardView extends StatelessWidget {
                             ),
                             const SizedBox(height: 12),
 
-                            // B. Game Resources Section
+                            // B. Game Resources Section (Strictly 4 unique cards)
                             _DashboardSectionCard(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -383,7 +358,7 @@ class HomeDashboardView extends StatelessWidget {
                                         ),
                                       ),
                                       Text(
-                                        'Diamonds unlock maps & birds · Hearts are lifelines only',
+                                        'Diamonds unlock maps & birds · Golden Coins advance your Rank',
                                         style: TextStyle(
                                           color: Color(0xFF64748B),
                                           fontSize: 10.5,
@@ -398,9 +373,7 @@ class HomeDashboardView extends StatelessWidget {
                                     runSpacing: 8,
                                     children: [
                                       _ResourceTile(
-                                        width: wide
-                                            ? 160
-                                            : (box.maxWidth - 40) / 2,
+                                        width: tileWidth,
                                         bgColor: const Color(0xFFF0F9FF),
                                         borderColor: const Color(0xFF38BDF8)
                                             .withValues(alpha: 0.45),
@@ -423,41 +396,30 @@ class HomeDashboardView extends StatelessWidget {
                                         ),
                                       ),
                                       _ResourceTile(
-                                        width: wide
-                                            ? 160
-                                            : (box.maxWidth - 40) / 2,
-                                        bgColor: const Color(0xFFFFF1F2),
-                                        borderColor: const Color(0xFFFDA4AF)
-                                            .withValues(alpha: 0.7),
-                                        label: 'Hearts / Lifelines',
-                                        labelColor: const Color(0xFF9F1239),
-                                        child: Text(
-                                          '♥ $totalHearts ($lastHeartsRemaining/$maxLifelines)',
-                                          style: const TextStyle(
-                                            color: GameColors.heartRed,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w900,
-                                          ),
+                                        width: tileWidth,
+                                        bgColor: const Color(0xFFFFFBEB),
+                                        borderColor: const Color(0xFFF59E0B)
+                                            .withValues(alpha: 0.45),
+                                        label: 'Golden Coins',
+                                        labelColor: const Color(0xFF92400E),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const CoinIcon(size: 14),
+                                            const SizedBox(width: 5),
+                                            Text(
+                                              '$goldenCoins',
+                                              style: const TextStyle(
+                                                color: Color(0xFFB45309),
+                                                fontSize: 15.5,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                       _ResourceTile(
-                                        width: wide
-                                            ? 160
-                                            : (box.maxWidth - 40) / 2,
-                                        label: 'Diamonds Earned',
-                                        child: Text(
-                                          '$totalDiamondsCollected',
-                                          style: const TextStyle(
-                                            color: GameColors.brandNavy,
-                                            fontSize: 15.5,
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                        ),
-                                      ),
-                                      _ResourceTile(
-                                        width: wide
-                                            ? 160
-                                            : (box.maxWidth - 40) / 2,
+                                        width: tileWidth,
                                         label: 'Birds Unlocked',
                                         child: Text(
                                           '$totalUnlockedBirds/$totalBirdsCount',
@@ -469,9 +431,7 @@ class HomeDashboardView extends StatelessWidget {
                                         ),
                                       ),
                                       _ResourceTile(
-                                        width: wide
-                                            ? 160
-                                            : box.maxWidth - 32,
+                                        width: tileWidth,
                                         label: 'Maps Unlocked',
                                         child: Text(
                                           '$unlockedMapsCount/$totalMapsCount',
@@ -489,7 +449,7 @@ class HomeDashboardView extends StatelessWidget {
                             ),
                             const SizedBox(height: 12),
 
-                            // C. Bird Collection Section
+                            // C. Bird Collection Section (routes to Store -> Birds tab)
                             _DashboardSectionCard(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -512,7 +472,7 @@ class HomeDashboardView extends StatelessWidget {
                                             ),
                                             const SizedBox(height: 2),
                                             Text(
-                                              '$totalUnlockedBirds of $totalBirdsCount unlocked · Unlock birds with Diamonds',
+                                              '$totalUnlockedBirds of $totalBirdsCount unlocked · Unlock & upgrade birds in Store with Diamonds',
                                               style: const TextStyle(
                                                 color: Color(0xFF64748B),
                                                 fontSize: 11.5,
@@ -540,7 +500,7 @@ class HomeDashboardView extends StatelessWidget {
                                             ),
                                             alignment: Alignment.center,
                                             child: const Text(
-                                              'Open Bird Collection →',
+                                              'Open Bird Store →',
                                               style: TextStyle(
                                                 color: Colors.white,
                                                 fontSize: 12,
@@ -572,7 +532,7 @@ class HomeDashboardView extends StatelessWidget {
                                         final BirdSkin b =
                                             BirdSkin.values[index];
                                         final bool unlocked =
-                                            HeartProgression.isBirdUnlocked(
+                                            CoinProgression.isBirdUnlocked(
                                           b,
                                           purchasedIds: purchasedBirds,
                                         );
@@ -592,7 +552,7 @@ class HomeDashboardView extends StatelessWidget {
                                       final PremiumBirdSkin prem =
                                           PremiumBirdSkin.values[
                                               index - BirdSkin.values.length];
-                                      final bool unlocked = HeartProgression
+                                      final bool unlocked = CoinProgression
                                           .isPremiumSkinUnlocked(
                                         prem,
                                         purchasedBirds,
@@ -616,18 +576,30 @@ class HomeDashboardView extends StatelessWidget {
                             ),
                             const SizedBox(height: 12),
 
-                            // D. Leaderboard & E. Settings
+                            // D. Achievements & Rank Progression + E. Settings
                             if (wide)
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Expanded(child: _buildLeaderboardCard()),
+                                  Expanded(
+                                    child: _buildAchievementsRankCard(
+                                      competitiveRank,
+                                      nextCompetitiveRank,
+                                      rankProgress,
+                                      unlockedAchievementsCount,
+                                    ),
+                                  ),
                                   const SizedBox(width: 12),
                                   Expanded(child: _buildSettingsCard()),
                                 ],
                               )
                             else ...[
-                              _buildLeaderboardCard(),
+                              _buildAchievementsRankCard(
+                                competitiveRank,
+                                nextCompetitiveRank,
+                                rankProgress,
+                                unlockedAchievementsCount,
+                              ),
                               const SizedBox(height: 12),
                               _buildSettingsCard(),
                             ],
@@ -779,162 +751,265 @@ class HomeDashboardView extends StatelessWidget {
     );
   }
 
-  Widget _buildRankMedalChip(RankBadge competitiveRank) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+  Widget _buildRankBadgeCard(
+    RankBadge competitiveRank,
+    RankBadge? nextCompetitiveRank,
+  ) {
+    return Material(
+      color: competitiveRank.category.badgeBgColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onOpenRankLadder,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: GameColors.panelBorder.withValues(alpha: 0.12),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          RankMedalBadge(tier: medal, size: 42),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: competitiveRank.category.primaryColor.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                'LEADERBOARD #$leaderboardRank',
-                style: const TextStyle(
-                  color: Color(0xFF64748B),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: CustomPaint(
+                  painter: RankBadgePainter(badge: competitiveRank),
                 ),
               ),
-              Text(
-                medal.label,
-                style: const TextStyle(
-                  color: GameColors.brandNavy,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              InkWell(
-                onTap: onOpenRankLadder,
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(
+              const SizedBox(width: 10),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'CURRENT RANK',
+                    style: TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  Text(
+                    competitiveRank.label,
+                    style: TextStyle(
+                      color: competitiveRank.category.darkColor,
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CustomPaint(
-                          painter: RankBadgePainter(badge: competitiveRank),
-                        ),
-                      ),
+                      const CoinIcon(size: 12),
                       const SizedBox(width: 4),
                       Text(
-                        '${competitiveRank.label} ($goldenHearts Golden ♥)',
-                        style: TextStyle(
-                          color: competitiveRank.category.darkColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
+                        nextCompetitiveRank != null
+                            ? '$goldenCoins/${nextCompetitiveRank.requiredGoldenCoins} Coins → ${nextCompetitiveRank.label}'
+                            : '$goldenCoins Coins · Max Rank',
+                        style: const TextStyle(
+                          color: Color(0xFF475569),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAchievementsRankCard(
+    RankBadge competitiveRank,
+    RankBadge? nextCompetitiveRank,
+    double rankProgress,
+    int unlockedAchievementsCount,
+  ) {
+    return _DashboardSectionCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Flexible(
+                child: Text(
+                  'ACHIEVEMENTS & RANK PROGRESSION',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Color(0xFF0284C7),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.9,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE0F2FE),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '$unlockedAchievementsCount/${AchievementDef.all.length} Unlocked',
+                  style: const TextStyle(
+                    color: Color(0xFF0369A1),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
             ],
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLeaderboardCard() {
-    return _DashboardSectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'LEADERBOARD & RANK MEDALS',
-            style: TextStyle(
-              color: Color(0xFF0284C7),
-              fontSize: 11,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.0,
-            ),
-          ),
           const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: competitiveRank.category.badgeBgColor,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: GameColors.panelBorder.withValues(alpha: 0.10),
+                color:
+                    competitiveRank.category.primaryColor.withValues(alpha: 0.4),
               ),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                RankMedalBadge(tier: medal, size: 46),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Current Position: #$leaderboardRank',
-                        style: const TextStyle(
-                          color: GameColors.brandNavy,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w900,
-                        ),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: CustomPaint(
+                        painter: RankBadgePainter(badge: competitiveRank),
                       ),
-                      Text(
-                        'Medal: ${medal.label}',
-                        style: const TextStyle(
-                          color: Color(0xFF0284C7),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${competitiveRank.label} Rank',
+                            style: TextStyle(
+                              color: competitiveRank.category.darkColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          Text(
+                            nextCompetitiveRank != null
+                                ? '${nextCompetitiveRank.requiredGoldenCoins - goldenCoins} Golden Coins to ${nextCompetitiveRank.label}'
+                                : 'Grandmaster — Highest Rank Reached!',
+                            style: const TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Bronze · Silver · Gold · Platinum · Diamond · Heroic · Grandmaster',
+                            style: TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      const Text(
-                        '#1 Platinum · #2 Diamond · #3 Gold · #4 Silver · #5 Bronze',
-                        style: TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: rankProgress,
+                    minHeight: 6,
+                    backgroundColor: Colors.white,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      competitiveRank.category.primaryColor,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          Material(
-            color: GameColors.brandNavy,
-            borderRadius: BorderRadius.circular(12),
-            child: InkWell(
-              onTap: onOpenLeaderboard,
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 46),
-                alignment: Alignment.center,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                child: const Text(
-                  'Open Leaderboard & Achievements →',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w900,
+          Row(
+            children: [
+              Expanded(
+                child: Material(
+                  color: GameColors.brandNavy,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: onOpenAchievements,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 46),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      child: const Text(
+                        'Achievements →',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Material(
+                  color: const Color(0xFFFEF3C7),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    onTap: onOpenRankLadder,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 46),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: const Color(0xFFF59E0B)
+                              .withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: const Text(
+                        '7-Rank Ladder ▸',
+                        style: TextStyle(
+                          color: Color(0xFF92400E),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

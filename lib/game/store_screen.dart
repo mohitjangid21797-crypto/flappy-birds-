@@ -1,0 +1,2179 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'bird_shop.dart';
+import 'diamond_icon.dart';
+import 'game_config.dart';
+import 'game_state.dart';
+import 'pixel_sprites.dart';
+import 'sfx.dart';
+
+enum StoreTab { maps, birds }
+
+enum _BirdsSectionTab { all, shop, garage }
+
+class StoreScreenResult {
+  const StoreScreenResult({
+    required this.selectedMap,
+    required this.selectedBird,
+    required this.selectedPremiumSkin,
+    required this.diamonds,
+    required this.unlockedMaps,
+    required this.purchasedBirds,
+    required this.birdUpgrades,
+  });
+
+  final GameMap selectedMap;
+  final BirdSkin selectedBird;
+  final PremiumBirdSkin? selectedPremiumSkin;
+  final int diamonds;
+  final List<String> unlockedMaps;
+  final List<String> purchasedBirds;
+  final Map<String, int> birdUpgrades;
+}
+
+class StoreScreen extends StatefulWidget {
+  const StoreScreen({
+    super.key,
+    this.initialTab = StoreTab.maps,
+    required this.selectedMap,
+    required this.selectedBird,
+    this.selectedPremiumSkin,
+    required this.diamonds,
+    required this.totalPillars,
+    required this.unlockedMaps,
+    this.purchasedBirds = const <String>[],
+    this.birdUpgrades = const <String, int>{},
+    this.sfx,
+  });
+
+  final StoreTab initialTab;
+  final GameMap selectedMap;
+  final BirdSkin selectedBird;
+  final PremiumBirdSkin? selectedPremiumSkin;
+  final int diamonds;
+  final int totalPillars;
+  final List<String> unlockedMaps;
+  final List<String> purchasedBirds;
+  final Map<String, int> birdUpgrades;
+  final SoundController? sfx;
+
+  @override
+  State<StoreScreen> createState() => _StoreScreenState();
+}
+
+class _StoreScreenState extends State<StoreScreen> {
+  late StoreTab _storeTab;
+  late GameMap _currentMap;
+  late BirdSkin _currentBird;
+  PremiumBirdSkin? _currentPremiumSkin;
+  late int _diamonds;
+  late List<String> _unlockedMaps;
+  late List<String> _purchasedBirds;
+  late Map<String, int> _birdUpgrades;
+
+  String? _mapFilterMode;
+  _BirdsSectionTab _birdsSectionTab = _BirdsSectionTab.all;
+  BirdRarity? _rarityFilter;
+
+  String? _feedbackText;
+  bool _feedbackIsError = false;
+  bool _isUnlocking = false;
+  String? _justUnlockedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _storeTab = widget.initialTab;
+    _currentMap = widget.selectedMap;
+    _currentBird = widget.selectedBird;
+    _currentPremiumSkin = widget.selectedPremiumSkin;
+    _diamonds = widget.diamonds;
+    _unlockedMaps = List<String>.from(widget.unlockedMaps);
+    _purchasedBirds = List<String>.from(widget.purchasedBirds);
+    _birdUpgrades = Map<String, int>.from(widget.birdUpgrades);
+  }
+
+  StoreScreenResult _buildResult() => StoreScreenResult(
+        selectedMap: _currentMap,
+        selectedBird: _currentBird,
+        selectedPremiumSkin: _currentPremiumSkin,
+        diamonds: _diamonds,
+        unlockedMaps: List<String>.from(_unlockedMaps),
+        purchasedBirds: List<String>.from(_purchasedBirds),
+        birdUpgrades: Map<String, int>.from(_birdUpgrades),
+      );
+
+  void _triggerUnlockHighlight(String id) {
+    setState(() {
+      _justUnlockedId = id;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 950), () {
+      if (mounted && _justUnlockedId == id) {
+        setState(() {
+          _justUnlockedId = null;
+        });
+      }
+    });
+  }
+
+  List<GameMap> get _filteredMaps {
+    if (_mapFilterMode == null) return GameMap.values;
+    if (_mapFilterMode == 'unlocked') {
+      return GameMap.values
+          .where(
+            (GameMap m) => CoinProgression.isMapUnlocked(m, _unlockedMaps),
+          )
+          .toList();
+    }
+    return GameMap.values
+        .where((GameMap m) => m.mapTier.name == _mapFilterMode)
+        .toList();
+  }
+
+  void _handleMapAction(GameMap map) {
+    final bool unlocked = CoinProgression.isMapUnlocked(map, _unlockedMaps);
+    if (unlocked) {
+      setState(() {
+        _currentMap = map;
+        _feedbackText = null;
+      });
+      Navigator.of(context).pop(_buildResult());
+      return;
+    }
+
+    if (_isUnlocking) return;
+    _isUnlocking = true;
+
+    final DiamondPurchaseResult<String> res =
+        CoinProgression.unlockMapWithDiamonds(map, _diamonds, _unlockedMaps);
+    if (!res.ok) {
+      _isUnlocking = false;
+      final int deficit = math.max(0, map.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds ($_diamonds/${map.diamondPrice}) to unlock #${map.stageNumber} ${map.label}.';
+        _feedbackIsError = true;
+      });
+      return;
+    }
+
+    widget.sfx?.play(GameSfx.mapUnlock);
+
+    setState(() {
+      _diamonds = res.diamonds;
+      _unlockedMaps = res.unlockedIds;
+      _currentMap = map;
+      _feedbackText =
+          'Map Unlocked! #${map.stageNumber} ${map.label} for ${map.diamondPrice} Diamonds.';
+      _feedbackIsError = false;
+    });
+    _isUnlocking = false;
+    _triggerUnlockHighlight(map.id);
+  }
+
+  void _handlePurchasePremium(PremiumBirdSkin skin) {
+    if (CoinProgression.isPremiumSkinUnlocked(skin, _purchasedBirds)) {
+      setState(() {
+        _currentPremiumSkin = skin;
+        _feedbackText = null;
+      });
+      Navigator.of(context).pop(_buildResult());
+      return;
+    }
+    if (_isUnlocking) return;
+    _isUnlocking = true;
+
+    final DiamondPurchaseResult<String> res =
+        CoinProgression.unlockBirdWithDiamonds(
+      skin.name,
+      skin.diamondPrice,
+      _diamonds,
+      _purchasedBirds,
+    );
+    if (!res.ok) {
+      _isUnlocking = false;
+      final int deficit = math.max(0, skin.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds ($_diamonds/${skin.diamondPrice}) to unlock ${skin.label}.';
+        _feedbackIsError = true;
+      });
+      return;
+    }
+
+    widget.sfx?.play(GameSfx.birdUnlock);
+    setState(() {
+      _diamonds = res.diamonds;
+      _purchasedBirds = res.unlockedIds;
+      _currentPremiumSkin = skin;
+      _feedbackText =
+          'Bird Unlocked! ${skin.label} (${skin.rarity.label}) equipped for ${skin.diamondPrice} Diamonds.';
+      _feedbackIsError = false;
+    });
+    _isUnlocking = false;
+    _triggerUnlockHighlight(skin.name);
+  }
+
+  void _handlePurchaseGarageBird(BirdSkin bird) {
+    if (CoinProgression.isBirdUnlocked(bird, purchasedIds: _purchasedBirds)) {
+      setState(() {
+        _currentBird = bird;
+        _currentPremiumSkin = null;
+        _feedbackText = null;
+      });
+      Navigator.of(context).pop(_buildResult());
+      return;
+    }
+    if (_isUnlocking) return;
+    _isUnlocking = true;
+
+    final DiamondPurchaseResult<String> res =
+        CoinProgression.unlockBirdWithDiamonds(
+      bird.name,
+      bird.diamondPrice,
+      _diamonds,
+      _purchasedBirds,
+    );
+    if (!res.ok) {
+      _isUnlocking = false;
+      final int deficit = math.max(0, bird.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds ($_diamonds/${bird.diamondPrice}) to unlock ${bird.label}.';
+        _feedbackIsError = true;
+      });
+      return;
+    }
+
+    widget.sfx?.play(GameSfx.birdUnlock);
+    setState(() {
+      _diamonds = res.diamonds;
+      _purchasedBirds = res.unlockedIds;
+      _currentBird = bird;
+      _currentPremiumSkin = null;
+      _feedbackText =
+          'Bird Unlocked! ${bird.label} (${bird.rarity.label}) equipped for ${bird.diamondPrice} Diamonds.';
+      _feedbackIsError = false;
+    });
+    _isUnlocking = false;
+    _triggerUnlockHighlight(bird.name);
+  }
+
+  void _handleUpgradeBird(String birdId, String label) {
+    final int currentLv = CoinProgression.birdUpgradeLevelFor(
+      birdId,
+      _birdUpgrades,
+    );
+    if (currentLv >= CoinProgression.maxBirdUpgradeLevel) return;
+    final int cost = CoinProgression.birdUpgradeCost(currentLv);
+    final BirdUpgradeResult res = CoinProgression.upgradeBirdWithDiamonds(
+      birdId,
+      _diamonds,
+      _birdUpgrades,
+    );
+    if (!res.ok) {
+      final int deficit = math.max(0, cost - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds to upgrade $label to Lv ${currentLv + 1} ($_diamonds/$cost).';
+        _feedbackIsError = true;
+      });
+      return;
+    }
+    widget.sfx?.play(GameSfx.milestone);
+    setState(() {
+      _diamonds = res.diamonds;
+      _birdUpgrades = res.upgrades;
+      _feedbackText =
+          'Upgraded $label to Lv ${res.newLevel} for $cost Diamonds!';
+      _feedbackIsError = false;
+    });
+    _triggerUnlockHighlight(birdId);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int totalPillars = widget.totalPillars;
+    final int level = CoinProgression.levelFromTotalPillars(totalPillars);
+    final String rankTitle = CoinProgression.rankTitleForLevel(level);
+    final int intoLevel =
+        CoinProgression.pillarsIntoCurrentLevel(totalPillars);
+    final int span = CoinProgression.pillarsSpanForCurrentLevel(totalPillars);
+    final int remainingPillars =
+        CoinProgression.pillarsRemainingToNextLevel(totalPillars);
+    final double levelProgress =
+        CoinProgression.progressInCurrentLevel(totalPillars);
+
+    final int unlockedMapsCount = GameMap.values
+        .where((GameMap m) => CoinProgression.isMapUnlocked(m, _unlockedMaps))
+        .length;
+    final int unlockedGarageCount = BirdSkin.values
+        .where((BirdSkin s) => CoinProgression.isBirdUnlocked(
+              s,
+              purchasedIds: _purchasedBirds,
+            ))
+        .length;
+    final int unlockedShopCount = PremiumBirdSkin.values
+        .where((PremiumBirdSkin s) =>
+            CoinProgression.isPremiumSkinUnlocked(s, _purchasedBirds))
+        .length;
+    final int totalBirdsCount =
+        BirdSkin.values.length + PremiumBirdSkin.values.length;
+
+    final List<GameMap> visibleMaps = _filteredMaps;
+    final List<BirdSkin> visibleGarageBirds = BirdSkin.values
+        .where((BirdSkin s) => _rarityFilter == null || s.rarity == _rarityFilter)
+        .toList();
+    final BirdSkin recommended = _currentMap.recommendedBird;
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFEEF7FF),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  bottom: BorderSide(
+                    color: GameColors.panelBorder.withValues(alpha: 0.14),
+                    width: 1.5,
+                  ),
+                ),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x120F2744),
+                    offset: Offset(0, 4),
+                    blurRadius: 10,
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Material(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          onTap: () =>
+                              Navigator.of(context).pop(_buildResult()),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.arrow_back_rounded,
+                                  size: 18,
+                                  color: GameColors.brandNavy,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Back',
+                                  style: TextStyle(
+                                    color: GameColors.brandNavy,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'STORE',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: GameColors.brandNavy,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            Text(
+                              '$unlockedMapsCount/${GameMap.values.length} Maps · ${unlockedGarageCount + unlockedShopCount}/$totalBirdsCount Birds',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF475569),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFE0F2FE),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF0284C7).withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const DiamondIcon(size: 15),
+                            const SizedBox(width: 4),
+                            Text(
+                              '$_diamonds',
+                              style: const TextStyle(
+                                color: Color(0xFF0369A1),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  // Main Segmented Store Tabs: Maps | Birds
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: GameColors.panelBorder.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _buildStoreTabButton(
+                          StoreTab.maps,
+                          'Maps ($unlockedMapsCount/${GameMap.values.length})',
+                        ),
+                        const SizedBox(width: 4),
+                        _buildStoreTabButton(
+                          StoreTab.birds,
+                          'Birds (${unlockedGarageCount + unlockedShopCount}/$totalBirdsCount)',
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  if (_storeTab == StoreTab.maps) ...[
+                    // Level Progress Strip
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: GameColors.panelBorder.withValues(alpha: 0.14),
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: GameColors.brandNavy,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      'LV $level',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Text(
+                                    rankTitle,
+                                    style: const TextStyle(
+                                      color: GameColors.brandNavy,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Text(
+                                '$intoLevel/$span pillars ($remainingPillars to Lv ${level + 1})',
+                                style: const TextStyle(
+                                  color: Color(0xFF475569),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 5),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: levelProgress,
+                              minHeight: 6,
+                              backgroundColor: const Color(0xFFE2E8F0),
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                Color(0xFF0284C7),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 36,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _FilterChipButton(
+                            label: 'All (100)',
+                            active: _mapFilterMode == null,
+                            onTap: () => setState(() => _mapFilterMode = null),
+                          ),
+                          const SizedBox(width: 6),
+                          _FilterChipButton(
+                            label: 'Unlocked ($unlockedMapsCount)',
+                            active: _mapFilterMode == 'unlocked',
+                            onTap: () =>
+                                setState(() => _mapFilterMode = 'unlocked'),
+                          ),
+                          for (final MapTier tier in MapTier.values) ...[
+                            const SizedBox(width: 6),
+                            _FilterChipButton(
+                              label: tier.label,
+                              active: _mapFilterMode == tier.name,
+                              onTap: () => setState(
+                                () => _mapFilterMode = tier.name,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ] else ...[
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Map #${_currentMap.stageNumber} ${_currentMap.label} · Best Match: ${recommended.label}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF166534),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: GameColors.panelBorder.withValues(alpha: 0.1),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildBirdSectionButton(
+                            _BirdsSectionTab.all,
+                            'All Birds',
+                          ),
+                          const SizedBox(width: 4),
+                          _buildBirdSectionButton(
+                            _BirdsSectionTab.shop,
+                            'Elite Shop',
+                          ),
+                          const SizedBox(width: 4),
+                          _buildBirdSectionButton(
+                            _BirdsSectionTab.garage,
+                            'Fleet',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _buildRarityChip(
+                            label: 'All Rarities',
+                            selected: _rarityFilter == null,
+                            color: GameColors.brandNavy,
+                            bgColor: const Color(0xFFF1F5F9),
+                            borderColor:
+                                GameColors.panelBorder.withValues(alpha: 0.14),
+                            onTap: () => setState(() => _rarityFilter = null),
+                          ),
+                          for (final BirdRarity r in BirdRarity.values) ...[
+                            const SizedBox(width: 6),
+                            _buildRarityChip(
+                              label: r.label,
+                              selected: _rarityFilter == r,
+                              color: r.color,
+                              bgColor: r.bgColor,
+                              borderColor: r.borderColor,
+                              onTap: () => setState(() => _rarityFilter = r),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+
+            if (_feedbackText != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: _feedbackIsError
+                      ? GameColors.brandNavy
+                      : const Color(0xFF0284C7),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  _feedbackText!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+
+            Expanded(
+              child: _storeTab == StoreTab.maps
+                  ? _buildMapsGrid(visibleMaps)
+                  : _buildBirdsCatalog(visibleGarageBirds),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStoreTabButton(StoreTab tab, String label) {
+    final bool active = _storeTab == tab;
+    return Expanded(
+      child: Material(
+        color: active ? GameColors.brandNavy : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: () => setState(() {
+            _storeTab = tab;
+            _feedbackText = null;
+          }),
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: active ? Colors.white : GameColors.brandNavy,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBirdSectionButton(_BirdsSectionTab tab, String label) {
+    final bool active = _birdsSectionTab == tab;
+    return Expanded(
+      child: Material(
+        color: active ? GameColors.brandNavy : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: () => setState(() => _birdsSectionTab = tab),
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 34),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: active ? Colors.white : GameColors.brandNavy,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRarityChip({
+    required String label,
+    required bool selected,
+    required Color color,
+    required Color bgColor,
+    required Color borderColor,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected ? color : bgColor,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 32),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: selected ? color : borderColor),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : color,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMapsGrid(List<GameMap> visibleMaps) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final int crossAxisCount = constraints.maxWidth >= 760
+            ? 3
+            : (constraints.maxWidth >= 460 ? 2 : 1);
+        final double aspectRatio = crossAxisCount == 1 ? 1.32 : 0.82;
+        return GridView.builder(
+          padding: const EdgeInsets.all(14),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: crossAxisCount,
+            crossAxisSpacing: 14,
+            mainAxisSpacing: 14,
+            childAspectRatio: aspectRatio,
+          ),
+          itemCount: visibleMaps.length,
+          itemBuilder: (BuildContext context, int index) {
+            final GameMap map = visibleMaps[index];
+            final bool unlocked =
+                CoinProgression.isMapUnlocked(map, _unlockedMaps);
+            final bool selected = unlocked && map.id == _currentMap.id;
+            final bool isJustUnlocked = _justUnlockedId == map.id;
+            final bool birdMatches = map.recommendedBird == _currentBird;
+            final int price = map.diamondPrice;
+            const int minPrice = 0;
+            final bool canAfford = _diamonds >= price;
+            final int deficit = math.max(minPrice, price - _diamonds);
+            final double unlockProgress =
+                price <= 0 ? 1.0 : (_diamonds / price).clamp(0.0, 1.0);
+
+            return AnimatedScale(
+              scale: isJustUnlocked ? 1.03 : 1.0,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutBack,
+              child: Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: isJustUnlocked
+                          ? const Color(0xFF0284C7)
+                          : (selected
+                              ? GameColors.accentSky
+                              : GameColors.panelBorder.withValues(alpha: 0.14)),
+                      width: isJustUnlocked || selected ? 2.2 : 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: isJustUnlocked
+                            ? const Color(0x380284C7)
+                            : const Color(0x140F2744),
+                        blurRadius: isJustUnlocked ? 18 : 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: ClipRRect(
+                          borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(16),
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              CustomPaint(
+                                painter: _StoreMapPreviewPainter(map: map),
+                              ),
+                              Positioned(
+                                top: 8,
+                                left: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: GameColors.brandNavy
+                                        .withValues(alpha: 0.85),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    'Stage #${map.stageNumber}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                bottom: 8,
+                                left: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.56),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    map.traitLabel,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (!unlocked)
+                                Container(
+                                  color: GameColors.brandNavy
+                                      .withValues(alpha: 0.45),
+                                  alignment: Alignment.center,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: GameColors.brandNavy
+                                          .withValues(alpha: 0.92),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.lock_rounded,
+                                          color: Colors.white,
+                                          size: 16,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Text(
+                                          '$price',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 3),
+                                        const DiamondIcon(size: 12),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (selected)
+                                Positioned(
+                                  top: 8,
+                                  right: 8,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: GameColors.accentSky,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Text(
+                                      'SELECTED',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    map.label,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: GameColors.brandNavy,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                if (price == 0 || unlocked)
+                                  Text(
+                                    price == 0 ? 'Starter' : 'Unlocked',
+                                    style: TextStyle(
+                                      color: unlocked
+                                          ? const Color(0xFF10B981)
+                                          : const Color(0xFF64748B),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  )
+                                else
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '$price',
+                                        style: TextStyle(
+                                          color: canAfford
+                                              ? const Color(0xFF0284C7)
+                                              : const Color(0xFF64748B),
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      const DiamondIcon(size: 11.5),
+                                    ],
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${map.biomeName} · ${map.description}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF64748B),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              birdMatches
+                                  ? '★ Best Match: ${map.recommendedBird.label}'
+                                  : 'Best Bird: ${map.recommendedBird.label}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: birdMatches
+                                    ? const Color(0xFF15803D)
+                                    : const Color(0xFF334155),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            if (!unlocked) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(5),
+                                child: LinearProgressIndicator(
+                                  value: unlockProgress,
+                                  minHeight: 5,
+                                  backgroundColor: const Color(0xFFE2E8F0),
+                                  valueColor:
+                                      const AlwaysStoppedAnimation<Color>(
+                                    Color(0xFF0284C7),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Material(
+                                color: canAfford
+                                    ? const Color(0xFF0284C7)
+                                    : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(10),
+                                child: InkWell(
+                                  onTap: () => _handleMapAction(map),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 44),
+                                    width: double.infinity,
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: canAfford
+                                          ? null
+                                          : Border.all(
+                                              color: GameColors.panelBorder
+                                                  .withValues(alpha: 0.14),
+                                            ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            canAfford
+                                                ? 'Unlock · $price'
+                                                : 'Need $deficit more',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: canAfford
+                                                  ? Colors.white
+                                                  : const Color(0xFF64748B),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        const DiamondIcon(size: 11.5),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ] else
+                              Material(
+                                color: selected
+                                    ? GameColors.brandNavy
+                                    : GameColors.accentSky,
+                                borderRadius: BorderRadius.circular(10),
+                                child: InkWell(
+                                  onTap: () => _handleMapAction(map),
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 44),
+                                    width: double.infinity,
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 8),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      selected
+                                          ? 'Selected · Play'
+                                          : 'Select Map',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildBirdsCatalog(List<BirdSkin> visibleGarageBirds) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_birdsSectionTab == _BirdsSectionTab.all ||
+              _birdsSectionTab == _BirdsSectionTab.shop) ...[
+            BirdShop(
+              diamonds: _diamonds,
+              purchasedBirds: _purchasedBirds,
+              selectedPremiumSkin: _currentPremiumSkin,
+              shopFeedback:
+                  (!_feedbackIsError && _feedbackText != null) ? _feedbackText : null,
+              rarityFilter: _rarityFilter,
+              birdUpgrades: _birdUpgrades,
+              justUnlockedId: _justUnlockedId,
+              onPurchasePremiumSkin: _handlePurchasePremium,
+              onUpgradePremiumSkin: (PremiumBirdSkin skin) =>
+                  _handleUpgradeBird(skin.name, skin.label),
+              onSelectPremiumSkin: (PremiumBirdSkin skin) {
+                setState(() {
+                  _currentPremiumSkin = skin;
+                  _feedbackText = null;
+                });
+                Navigator.of(context).pop(_buildResult());
+              },
+            ),
+            if (_birdsSectionTab == _BirdsSectionTab.all)
+              const SizedBox(height: 20),
+          ],
+          if ((_birdsSectionTab == _BirdsSectionTab.all ||
+                  _birdsSectionTab == _BirdsSectionTab.garage) &&
+              visibleGarageBirds.isNotEmpty) ...[
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'BIOME FLEET',
+                  style: TextStyle(
+                    color: GameColors.brandNavy,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Unlock permanently with ',
+                      style: TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    DiamondIcon(size: 11),
+                    SizedBox(width: 3),
+                    Text(
+                      'Diamonds',
+                      style: TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool twoCol = constraints.maxWidth >= 680;
+                final List<Widget> cards = visibleGarageBirds
+                    .map((BirdSkin skin) => _buildGarageCard(skin: skin))
+                    .toList();
+
+                if (!twoCol) {
+                  return Column(
+                    children: [
+                      for (int i = 0; i < cards.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 12),
+                        cards[i],
+                      ],
+                    ],
+                  );
+                }
+
+                final List<Widget> rows = <Widget>[];
+                for (int i = 0; i < cards.length; i += 2) {
+                  rows.add(
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: cards[i]),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: i + 1 < cards.length
+                              ? cards[i + 1]
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (i + 2 < cards.length) {
+                    rows.add(const SizedBox(height: 14));
+                  }
+                }
+                return Column(children: rows);
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGarageCard({required BirdSkin skin}) {
+    final bool unlocked = CoinProgression.isBirdUnlocked(
+      skin,
+      purchasedIds: _purchasedBirds,
+    );
+    final int upgradeLevel =
+        CoinProgression.birdUpgradeLevelFor(skin.name, _birdUpgrades);
+    final ActiveBirdProfile resolved = ActiveBirdProfile.resolve(
+      skin,
+      null,
+      upgradeLevel,
+    );
+    final int upgradeCost = CoinProgression.birdUpgradeCost(upgradeLevel);
+    final bool isMaxUpgrade =
+        upgradeLevel >= CoinProgression.maxBirdUpgradeLevel;
+    final bool canUpgrade =
+        unlocked && !isMaxUpgrade && _diamonds >= upgradeCost;
+
+    final bool selected =
+        unlocked && _currentPremiumSkin == null && skin == _currentBird;
+    final bool isMapBest = skin == _currentMap.recommendedBird;
+    final int price = skin.diamondPrice;
+    final bool canAfford = _diamonds >= price;
+    final int deficit = math.max(0, price - _diamonds);
+    final double progress =
+        price <= 0 ? 1.0 : (_diamonds / price).clamp(0.0, 1.0);
+
+    final double glideScore =
+        ((1.15 - resolved.gravityScale) / 0.45).clamp(0.25, 1.0);
+    final double speedScore =
+        ((resolved.speedScale - 0.85) / 0.40).clamp(0.25, 1.0);
+    final double agilityScore =
+        ((1.05 - resolved.hitRadiusScale) / 0.32).clamp(0.25, 1.0);
+    final double magnetScore =
+        ((resolved.coinMagnetScale - 0.85) / 1.30).clamp(0.25, 1.0);
+
+    final bool isJustUnlocked = _justUnlockedId == skin.name;
+
+    return AnimatedScale(
+      scale: isJustUnlocked ? 1.03 : 1.0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutBack,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isJustUnlocked
+                ? const Color(0xFF0284C7)
+                : (selected
+                    ? GameColors.accentSky
+                    : (isMapBest
+                        ? const Color(0xFF22C55E)
+                        : GameColors.panelBorder.withValues(alpha: 0.14))),
+            width: isJustUnlocked || selected || isMapBest ? 2.2 : 1.2,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: isJustUnlocked
+                  ? const Color(0x380284C7)
+                  : const Color(0x140F2744),
+              blurRadius: isJustUnlocked ? 18 : 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 68,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: skin.accentGlow.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: skin.primaryMid.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: CustomPaint(
+                    painter: BirdPreviewPainter(skin: skin),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              skin.label,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: GameColors.brandNavy,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: skin.rarity.bgColor,
+                              borderRadius: BorderRadius.circular(6),
+                              border:
+                                  Border.all(color: skin.rarity.borderColor),
+                            ),
+                            child: Text(
+                              skin.rarity.label,
+                              style: TextStyle(
+                                color: skin.rarity.color,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${skin.role} · ${skin.homeBiomeName}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Color(0xFF475569),
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (price == 0 || unlocked)
+                            Text(
+                              price == 0
+                                  ? (upgradeLevel > 0
+                                      ? 'Starter · Lv$upgradeLevel'
+                                      : 'Starter')
+                                  : (upgradeLevel > 0
+                                      ? 'Unlocked · Lv$upgradeLevel'
+                                      : 'Unlocked'),
+                              style: const TextStyle(
+                                color: GameColors.pipeMid,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            )
+                          else
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$price',
+                                  style: TextStyle(
+                                    color: canAfford
+                                        ? const Color(0xFF0284C7)
+                                        : const Color(0xFF64748B),
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(width: 3),
+                                const DiamondIcon(size: 12),
+                              ],
+                            ),
+                        ],
+                      ),
+                      if (isMapBest) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          '★ Best Match for ${_currentMap.label}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF15803D),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 7),
+            Text(
+              skin.capabilitySummary,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFF334155),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _StoreStatBar(
+                    label: 'Glide',
+                    value: glideScore,
+                    color: const Color(0xFF0EA5E9),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _StoreStatBar(
+                    label: 'Speed',
+                    value: speedScore,
+                    color: const Color(0xFFF59E0B),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Row(
+              children: [
+                Expanded(
+                  child: _StoreStatBar(
+                    label: 'Agility',
+                    value: agilityScore,
+                    color: const Color(0xFF10B981),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _StoreStatBar(
+                    label: 'Magnet',
+                    value: magnetScore,
+                    color: GameColors.coinDeep,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${resolved.coinMagnetScale.toStringAsFixed(2)}x Coin Magnet · ${resolved.gravityScale.toStringAsFixed(2)}x Glide · ${resolved.speedScale.toStringAsFixed(2)}x Speed${upgradeLevel > 0 ? ' · Up Lv$upgradeLevel/5' : ''}',
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (!unlocked) ...[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 5,
+                  backgroundColor: const Color(0xFFE2E8F0),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFF0284C7),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Material(
+                color: canAfford
+                    ? const Color(0xFF0284C7)
+                    : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  onTap: () => _handlePurchaseGarageBird(skin),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: canAfford
+                          ? null
+                          : Border.all(
+                              color:
+                                  GameColors.panelBorder.withValues(alpha: 0.14),
+                            ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            canAfford
+                                ? 'Unlock · $price'
+                                : 'Need $deficit more ($_diamonds/$price)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: canAfford
+                                  ? Colors.white
+                                  : const Color(0xFF64748B),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const DiamondIcon(size: 12),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ] else
+              Row(
+                children: [
+                  Expanded(
+                    child: Material(
+                      color:
+                          selected ? GameColors.brandNavy : GameColors.accentSky,
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: () {
+                          setState(() {
+                            _currentBird = skin;
+                            _currentPremiumSkin = null;
+                            _feedbackText = null;
+                          });
+                          Navigator.of(context).pop(_buildResult());
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            selected ? 'Equipped · Fly' : 'Select Bird',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: isMaxUpgrade
+                        ? const Color(0xFFECFDF5)
+                        : (canUpgrade
+                            ? const Color(0xFF0284C7)
+                            : const Color(0xFFF1F5F9)),
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: isMaxUpgrade
+                          ? null
+                          : () => _handleUpgradeBird(skin.name, skin.label),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: isMaxUpgrade
+                              ? Border.all(color: const Color(0xFF10B981))
+                              : (canUpgrade
+                                  ? null
+                                  : Border.all(
+                                      color: GameColors.panelBorder
+                                          .withValues(alpha: 0.14),
+                                    )),
+                        ),
+                        child: isMaxUpgrade
+                            ? const Text(
+                                'MAX Lv5',
+                                style: TextStyle(
+                                  color: Color(0xFF15803D),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              )
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Up +1 · $upgradeCost',
+                                    style: TextStyle(
+                                      color: canUpgrade
+                                          ? Colors.white
+                                          : const Color(0xFF64748B),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 3),
+                                  const DiamondIcon(size: 11),
+                                ],
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterChipButton extends StatelessWidget {
+  const _FilterChipButton({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: active ? GameColors.brandNavy : const Color(0xFFF1F5F9),
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active
+                  ? GameColors.brandNavy
+                  : GameColors.panelBorder.withValues(alpha: 0.16),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? Colors.white : GameColors.brandNavy,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StoreStatBar extends StatelessWidget {
+  const _StoreStatBar({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final String label;
+  final double value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 40,
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF475569),
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: value,
+              minHeight: 6,
+              backgroundColor: const Color(0xFFE2E8F0),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StoreMapPreviewPainter extends CustomPainter {
+  const _StoreMapPreviewPainter({required this.map});
+
+  final GameMap map;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect fullRect = Offset.zero & size;
+    canvas.drawRect(
+      fullRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: map.skyBaseColors,
+        ).createShader(fullRect),
+    );
+
+    if (map.hasAurora) {
+      final Path aurora = Path()
+        ..moveTo(0, size.height * 0.26)
+        ..quadraticBezierTo(
+          size.width * 0.28,
+          size.height * 0.12,
+          size.width * 0.54,
+          size.height * 0.28,
+        )
+        ..quadraticBezierTo(
+          size.width * 0.80,
+          size.height * 0.42,
+          size.width,
+          size.height * 0.18,
+        )
+        ..lineTo(size.width, size.height * 0.36)
+        ..quadraticBezierTo(
+          size.width * 0.78,
+          size.height * 0.56,
+          size.width * 0.52,
+          size.height * 0.40,
+        )
+        ..quadraticBezierTo(
+          size.width * 0.25,
+          size.height * 0.26,
+          0,
+          size.height * 0.40,
+        )
+        ..close();
+      canvas.drawPath(
+        aurora,
+        Paint()..color = map.swatchSecondary.withValues(alpha: 0.28),
+      );
+    }
+
+    if (map.hasRainbow) {
+      canvas.drawArc(
+        Rect.fromCircle(
+          center: Offset(size.width * 0.52, size.height * 0.84),
+          radius: size.width * 0.40,
+        ),
+        math.pi * 1.08,
+        math.pi * 0.84,
+        false,
+        Paint()
+          ..color = const Color(0x44FDE047)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6.0,
+      );
+    }
+
+    final double cx = size.width * map.celestialX;
+    final double cy = size.height * (0.14 + 0.54 * map.celestialY);
+    final double cr = 13.0 * map.celestialScale;
+    final Offset cPos = Offset(cx, cy);
+    if (map.celestialTheme == CelestialTheme.volcanicEclipse) {
+      canvas.drawCircle(
+        cPos,
+        cr * 1.15,
+        Paint()..color = const Color(0x72FB923C),
+      );
+      canvas.drawCircle(
+        cPos,
+        cr * 0.85,
+        Paint()..color = const Color(0xFF1C0A12),
+      );
+      canvas.drawCircle(
+        cPos,
+        cr * 0.85,
+        Paint()
+          ..color = const Color(0xFFFDBA74)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+    } else if (map.celestialTheme == CelestialTheme.auroraNight) {
+      final Path full = Path()..addOval(Rect.fromCircle(center: cPos, radius: cr));
+      final Path cut = Path()
+        ..addOval(
+          Rect.fromCircle(
+            center: cPos + Offset(cr * 0.42, -cr * 0.2),
+            radius: cr * 0.82,
+          ),
+        );
+      canvas.drawPath(
+        Path.combine(PathOperation.difference, full, cut),
+        Paint()..color = const Color(0xFFEEF2FF),
+      );
+    } else {
+      canvas.drawCircle(
+        cPos,
+        cr * 1.45,
+        Paint()..color = map.swatchSecondary.withValues(alpha: 0.28),
+      );
+      canvas.drawCircle(cPos, cr, Paint()..color = map.cloudFill);
+    }
+
+    if (map.hasRingedPlanet) {
+      final Offset pPos = Offset(size.width - cx * 0.65, size.height * 0.22);
+      canvas.drawCircle(
+        pPos,
+        9.0,
+        Paint()..color = map.swatchSecondary.withValues(alpha: 0.85),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: pPos, width: 32, height: 8),
+        Paint()
+          ..color = const Color(0xB2FFFFFF)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5,
+      );
+    }
+
+    final Path backHill = _buildBackTerrainPath(size);
+    canvas.drawPath(backHill, Paint()..color = map.hillBack);
+
+    if (map.terrainStyle == TerrainStyle.floatingIslands) {
+      final Paint islandPaint = Paint()..color = map.hillBack;
+      canvas.drawPath(
+        Path()
+          ..moveTo(size.width * 0.09, size.height * 0.36)
+          ..lineTo(size.width * 0.32, size.height * 0.36)
+          ..lineTo(size.width * 0.27, size.height * 0.48)
+          ..lineTo(size.width * 0.14, size.height * 0.46)
+          ..close(),
+        islandPaint,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(size.width * 0.52, size.height * 0.28)
+          ..lineTo(size.width * 0.77, size.height * 0.28)
+          ..lineTo(size.width * 0.71, size.height * 0.42)
+          ..lineTo(size.width * 0.58, size.height * 0.40)
+          ..close(),
+        islandPaint,
+      );
+    }
+
+    final Path frontHill = _buildFrontTerrainPath(size);
+    canvas.drawPath(frontHill, Paint()..color = map.hillFront);
+
+    if (map.atmosphereKind == AtmosphereKind.rainShowers ||
+        map.atmosphereKind == AtmosphereKind.neonDataRain) {
+      final Paint streakPaint = Paint()
+        ..color = const Color(0x8CFFFFFF)
+        ..strokeWidth = 1.4;
+      for (final double rx in <double>[0.18, 0.39, 0.64, 0.88]) {
+        final double x = size.width * rx;
+        canvas.drawLine(
+          Offset(x, size.height * 0.16),
+          Offset(x - 6, size.height * 0.30),
+          streakPaint,
+        );
+      }
+    } else if (map.atmosphereKind == AtmosphereKind.snowfall ||
+        map.atmosphereKind == AtmosphereKind.abyssBubbles ||
+        map.atmosphereKind == AtmosphereKind.volcanicEmbers ||
+        map.atmosphereKind == AtmosphereKind.fireflies) {
+      final Color dotColor =
+          map.atmosphereKind == AtmosphereKind.volcanicEmbers
+              ? const Color(0xCCFB923C)
+              : (map.atmosphereKind == AtmosphereKind.fireflies
+                  ? const Color(0xCCFDE047)
+                  : const Color(0xCCFFFFFF));
+      final Paint dotPaint = Paint()..color = dotColor;
+      canvas.drawCircle(Offset(size.width * 0.15, size.height * 0.28), 2.2, dotPaint);
+      canvas.drawCircle(Offset(size.width * 0.37, size.height * 0.42), 1.8, dotPaint);
+      canvas.drawCircle(Offset(size.width * 0.55, size.height * 0.22), 2.5, dotPaint);
+      canvas.drawCircle(Offset(size.width * 0.84, size.height * 0.38), 2.0, dotPaint);
+    }
+
+    final double px = size.width * 0.68;
+    const double pw = 24;
+    final ObstacleKind leadObstacle =
+        map.obstacleMix.isNotEmpty ? map.obstacleMix.first : ObstacleKind.emeraldCylinder;
+    if (leadObstacle == ObstacleKind.crystalSpire) {
+      final Paint crystalPaint = Paint()..color = map.primaryPillarGradient[1];
+      canvas.drawPath(
+        Path()
+          ..moveTo(px, 0)
+          ..lineTo(px + pw, 0)
+          ..lineTo(px + pw, size.height * 0.26)
+          ..lineTo(px + pw * 0.5, size.height * 0.40)
+          ..lineTo(px, size.height * 0.26)
+          ..close(),
+        crystalPaint,
+      );
+      canvas.drawPath(
+        Path()
+          ..moveTo(px, size.height * 0.82)
+          ..lineTo(px + pw, size.height * 0.82)
+          ..lineTo(px + pw, size.height * 0.66)
+          ..lineTo(px + pw * 0.5, size.height * 0.54)
+          ..lineTo(px, size.height * 0.66)
+          ..close(),
+        crystalPaint,
+      );
+    } else if (leadObstacle == ObstacleKind.skyDrone) {
+      final Offset dCenter = Offset(px + pw * 0.5, size.height * 0.45);
+      canvas.drawCircle(dCenter, 13.0, Paint()..color = const Color(0xFF4338CA));
+      canvas.drawCircle(dCenter, 5.0, Paint()..color = const Color(0xFFFB7185));
+    } else {
+      final Rect topPipe = Rect.fromLTWH(px, 0, pw, size.height * 0.34);
+      final Rect botPipe = Rect.fromLTWH(
+        px,
+        size.height * 0.62,
+        pw,
+        size.height * 0.22,
+      );
+      final Paint pipePaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: map.primaryPillarGradient,
+        ).createShader(topPipe);
+      canvas.drawRect(topPipe, pipePaint);
+      canvas.drawRect(botPipe, pipePaint);
+    }
+
+    final double groundTop = size.height * 0.82;
+    canvas.drawRect(
+      Rect.fromLTWH(0, groundTop, size.width, 6),
+      Paint()..color = map.grassBright,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, groundTop + 6, size.width, size.height - groundTop - 6),
+      Paint()..color = map.soilMid,
+    );
+  }
+
+  Path _buildBackTerrainPath(Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    switch (map.terrainStyle) {
+      case TerrainStyle.alpinePeaks:
+        return Path()
+          ..moveTo(0, h * 0.82)
+          ..lineTo(w * 0.14, h * 0.36)
+          ..lineTo(w * 0.28, h * 0.68)
+          ..lineTo(w * 0.44, h * 0.26)
+          ..lineTo(w * 0.60, h * 0.66)
+          ..lineTo(w * 0.76, h * 0.32)
+          ..lineTo(w * 0.90, h * 0.66)
+          ..lineTo(w, h * 0.42)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+      case TerrainStyle.canyonMesas:
+        return Path()
+          ..moveTo(0, h * 0.82)
+          ..lineTo(w * 0.08, h * 0.82)
+          ..lineTo(w * 0.12, h * 0.44)
+          ..lineTo(w * 0.30, h * 0.44)
+          ..lineTo(w * 0.34, h * 0.74)
+          ..lineTo(w * 0.48, h * 0.74)
+          ..lineTo(w * 0.52, h * 0.38)
+          ..lineTo(w * 0.74, h * 0.38)
+          ..lineTo(w * 0.78, h * 0.72)
+          ..lineTo(w * 0.90, h * 0.48)
+          ..lineTo(w, h * 0.48)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+      case TerrainStyle.cyberSkyline:
+        return Path()
+          ..moveTo(0, h * 0.82)
+          ..lineTo(0, h * 0.48)
+          ..lineTo(w * 0.12, h * 0.48)
+          ..lineTo(w * 0.12, h * 0.64)
+          ..lineTo(w * 0.18, h * 0.64)
+          ..lineTo(w * 0.18, h * 0.32)
+          ..lineTo(w * 0.32, h * 0.32)
+          ..lineTo(w * 0.32, h * 0.58)
+          ..lineTo(w * 0.44, h * 0.58)
+          ..lineTo(w * 0.44, h * 0.40)
+          ..lineTo(w * 0.58, h * 0.40)
+          ..lineTo(w * 0.58, h * 0.66)
+          ..lineTo(w * 0.66, h * 0.66)
+          ..lineTo(w * 0.66, h * 0.30)
+          ..lineTo(w * 0.82, h * 0.30)
+          ..lineTo(w * 0.82, h * 0.62)
+          ..lineTo(w, h * 0.62)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+      case TerrainStyle.pyramidMonoliths:
+        return Path()
+          ..moveTo(0, h * 0.82)
+          ..lineTo(w * 0.08, h * 0.82)
+          ..lineTo(w * 0.24, h * 0.38)
+          ..lineTo(w * 0.40, h * 0.82)
+          ..lineTo(w * 0.48, h * 0.82)
+          ..lineTo(w * 0.64, h * 0.32)
+          ..lineTo(w * 0.82, h * 0.82)
+          ..lineTo(w, h * 0.58)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+      default:
+        return Path()
+          ..moveTo(0, h * 0.72)
+          ..quadraticBezierTo(w * 0.28, h * 0.50, w * 0.58, h * 0.68)
+          ..quadraticBezierTo(w * 0.82, h * 0.52, w, h * 0.66)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+    }
+  }
+
+  Path _buildFrontTerrainPath(Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    switch (map.terrainStyle) {
+      case TerrainStyle.alpinePeaks:
+        return Path()
+          ..moveTo(0, h * 0.84)
+          ..lineTo(w * 0.18, h * 0.58)
+          ..lineTo(w * 0.36, h * 0.80)
+          ..lineTo(w * 0.54, h * 0.54)
+          ..lineTo(w * 0.72, h * 0.80)
+          ..lineTo(w * 0.88, h * 0.56)
+          ..lineTo(w, h * 0.74)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+      case TerrainStyle.cyberSkyline:
+        return Path()
+          ..moveTo(0, h * 0.84)
+          ..lineTo(w * 0.08, h * 0.84)
+          ..lineTo(w * 0.08, h * 0.60)
+          ..lineTo(w * 0.22, h * 0.60)
+          ..lineTo(w * 0.22, h * 0.76)
+          ..lineTo(w * 0.34, h * 0.76)
+          ..lineTo(w * 0.34, h * 0.54)
+          ..lineTo(w * 0.50, h * 0.54)
+          ..lineTo(w * 0.50, h * 0.76)
+          ..lineTo(w * 0.68, h * 0.76)
+          ..lineTo(w * 0.68, h * 0.58)
+          ..lineTo(w * 0.84, h * 0.58)
+          ..lineTo(w * 0.84, h * 0.78)
+          ..lineTo(w, h * 0.78)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+      default:
+        return Path()
+          ..moveTo(0, h * 0.80)
+          ..quadraticBezierTo(w * 0.35, h * 0.65, w * 0.70, h * 0.78)
+          ..quadraticBezierTo(w * 0.88, h * 0.70, w, h * 0.78)
+          ..lineTo(w, h)
+          ..lineTo(0, h)
+          ..close();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _StoreMapPreviewPainter oldDelegate) =>
+      oldDelegate.map.id != map.id;
+}

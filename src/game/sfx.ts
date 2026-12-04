@@ -10,8 +10,9 @@ export type SoundType =
   | 'milestone'
   | 'mapUnlock'
   | 'birdUnlock'
-  | 'heart'
-  | 'shield'
+  | 'coin'
+  | 'levelUp'
+  | 'rankUp'
   | 'hit'
   | 'die'
   | 'swoosh'
@@ -150,7 +151,6 @@ class WebSoundEngine {
       }
       if (!this.audioUnlocked) {
         try {
-          // 1-sample silent buffer inside user gesture unlocks iOS Safari & Android Chrome WebAudio
           const silent = ctx.createBuffer(1, 1, ctx.sampleRate);
           const src = ctx.createBufferSource();
           const silentGain = ctx.createGain();
@@ -430,14 +430,13 @@ class WebSoundEngine {
       return;
     }
 
-    const stepDur = 0.25; // 120 BPM eighth note
+    const stepDur = 0.25;
     while (this.bgmNextTime < ctx.currentTime + 0.28) {
       const barIdx = Math.floor(this.bgmStep / 8) % BGM_BARS.length;
       const stepInBar = this.bgmStep % 8;
       const bar = BGM_BARS[barIdx];
       const t = this.bgmNextTime;
 
-      // Sunny marimba arpeggio
       const arpFreq = bar.arp[stepInBar];
       this.playMarimbaNote(
         ctx,
@@ -448,7 +447,6 @@ class WebSoundEngine {
         stepInBar % 2 === 0 ? 0.14 : 0.095
       );
 
-      // Warm bass pulse on beats 1, 2-and, 3, 4-and
       if (stepInBar === 0 || stepInBar === 3 || stepInBar === 4 || stepInBar === 7) {
         this.playTone(
           ctx,
@@ -463,7 +461,6 @@ class WebSoundEngine {
         );
       }
 
-      // Soft offbeat shaker shimmer
       if (stepInBar % 2 === 1) {
         this.playFilteredNoise(ctx, bus, t, 0.035, 'bandpass', 5400, 7400, 0.03, 2.0);
       }
@@ -580,7 +577,6 @@ class WebSoundEngine {
         this.playTone(ctx, bus, t, 0.12, f * 2, f * 2.02, f * 2, 0.07, 'sine');
       });
     } else if (type === 'mapUnlock') {
-      // Warm ascending horizon unlock arpeggio (C5 -> E5 -> G5 -> B5 -> D6)
       this.playFilteredNoise(ctx, bus, now, 0.1, 'bandpass', 700, 2200, 0.08, 1.4);
       const mapNotes = [523.25, 659.25, 783.99, 987.77, 1174.66];
       mapNotes.forEach((freq, idx) => {
@@ -590,7 +586,6 @@ class WebSoundEngine {
       });
       this.playTone(ctx, bus, now + 0.24, 0.26, 587.33, 587.33, 587.33, 0.12, 'sine');
     } else if (type === 'birdUnlock') {
-      // Crisp celebratory sparkle triad (G5 -> B5 -> D6 -> G6)
       this.playFilteredNoise(ctx, bus, now, 0.08, 'bandpass', 1400, 3800, 0.09, 1.8);
       const birdNotes = [783.99, 987.77, 1174.66, 1567.98];
       birdNotes.forEach((freq, idx) => {
@@ -599,30 +594,32 @@ class WebSoundEngine {
         this.playMarimbaNote(ctx, bus, t, dur, freq, 0.24 + idx * 0.015);
         this.playTone(ctx, bus, t, dur * 0.6, freq * 1.5, freq * 1.5, freq * 1.5, 0.07, 'triangle');
       });
-    } else if (type === 'heart') {
-      const notes = [1046.5, 1318.51, 1567.98, 2093.0];
-      notes.forEach((freq, idx) => {
-        const t = now + idx * 0.052;
-        const f = freq * pitch;
-        this.playMarimbaNote(ctx, bus, t, 0.14, f, 0.22);
+    } else if (type === 'coin') {
+      // Crisp metallic gold coin ring (B5 -> E6 + bright chime overtone)
+      this.playMarimbaNote(ctx, bus, now, 0.075, 987.77 * pitch, 0.24);
+      this.playMarimbaNote(ctx, bus, now + 0.048, 0.22, 1318.51 * pitch, 0.28);
+      this.playTone(ctx, bus, now + 0.05, 0.16, 2637.02, 2700, 2637.02, 0.08, 'sine');
+    } else if (type === 'levelUp') {
+      // Cinematic 3D Level-Up fanfare with warm sub swell & ascending triumph chord
+      this.playFilteredNoise(ctx, bus, now, 0.18, 'bandpass', 600, 3200, 0.11, 1.3);
+      this.playTone(ctx, bus, now, 0.32, 130.81, 196.0, 261.63, 0.2, 'triangle');
+      const fanfare = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+      fanfare.forEach((freq, idx) => {
+        const t = now + idx * 0.068;
+        const dur = idx === fanfare.length - 1 ? 0.44 : 0.16;
+        this.playMarimbaNote(ctx, bus, t, dur, freq, 0.25 + idx * 0.015);
+        this.playTone(ctx, bus, t, dur * 0.7, freq * 2, freq * 2.01, freq * 2, 0.075, 'sine');
       });
-    } else if (type === 'shield') {
-      this.playFilteredNoise(ctx, bus, now, 0.15, 'bandpass', 2200, 620, 0.18, 1.5);
-      this.playSquawk(ctx, bus, now, 0.14, 783.99 * pitch, 987.77 * pitch, 0.18);
-      this.playMarimbaNote(ctx, bus, now + 0.05, 0.24, 1567.98 * pitch, 0.24);
-      this.playTone(
-        ctx,
-        bus,
-        now + 0.06,
-        0.22,
-        1975.53 * pitch,
-        2349.32 * pitch,
-        1975.53 * pitch,
-        0.09,
-        'sine',
-        24,
-        18
-      );
+    } else if (type === 'rankUp') {
+      // Heroic rank promotion flourish
+      this.playFilteredNoise(ctx, bus, now, 0.2, 'bandpass', 900, 3800, 0.12, 1.4);
+      this.playTone(ctx, bus, now, 0.36, 146.83, 220.0, 293.66, 0.22, 'triangle');
+      const rankNotes = [587.33, 739.99, 880.0, 1174.66, 1479.98];
+      rankNotes.forEach((freq, idx) => {
+        const t = now + idx * 0.065;
+        const dur = idx === rankNotes.length - 1 ? 0.48 : 0.16;
+        this.playMarimbaNote(ctx, bus, t, dur, freq, 0.25 + idx * 0.015);
+      });
     } else if (type === 'hit') {
       this.playFilteredNoise(ctx, bus, now, 0.13, 'lowpass', 1850, 190, 0.34);
       this.playTone(ctx, bus, now, 0.16, 175, 120, 42, 0.42, 'sine');
@@ -643,7 +640,6 @@ class WebSoundEngine {
       this.playFilteredNoise(ctx, bus, now, 0.11, 'bandpass', 520, 2100, 0.12, 1.4);
       this.playMarimbaNote(ctx, bus, now + 0.01, 0.08, 880 * pitch * jitter, 0.16);
     } else if (type === 'startup') {
-      // Subtle cinematic startup chord swell (Cmaj9 shimmer, never loud or jarring)
       this.playFilteredNoise(ctx, bus, now, 0.24, 'bandpass', 420, 1800, 0.045, 1.3);
       this.playTone(ctx, bus, now, 0.62, 261.63, 261.63, 261.63, 0.085, 'sine');
       const startupNotes = [392.0, 523.25, 659.25, 783.99, 1046.5];
@@ -722,13 +718,15 @@ export function saveHighestLevel(level: number): void {
   );
 }
 
-export function loadTotalHearts(): number {
-  return progressStorage.load().totalHearts;
+export function loadGoldenCoins(): number {
+  return progressStorage.load().goldenCoins;
 }
 
-export function saveTotalHearts(hearts: number): void {
+export function saveGoldenCoins(coins: number): void {
   progressStorage.update(
-    (prev) => ({ totalHearts: Math.max(prev.totalHearts, Math.floor(hearts)) }),
+    (prev) => ({
+      goldenCoins: Math.max(prev.goldenCoins, Math.floor(coins)),
+    }),
     { immediate: true }
   );
 }
@@ -784,26 +782,6 @@ export function saveSelectedBird(birdId: string): void {
   progressStorage.update(() => ({ selectedBird: birdId }), { immediate: true });
 }
 
-export function loadSpentHearts(): number {
-  try {
-    const raw = window.localStorage.getItem('flappy_spent_hearts');
-    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export function saveSpentHearts(hearts: number): void {
-  try {
-    window.localStorage.setItem(
-      'flappy_spent_hearts',
-      String(Math.max(0, hearts))
-    );
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
 export function loadPurchasedBirds(): string[] {
   return progressStorage.load().purchasedBirds;
 }
@@ -835,19 +813,6 @@ export function loadBirdUpgrades(): Record<string, number> {
 export function saveBirdUpgrades(upgrades: Record<string, number>): void {
   progressStorage.update(
     () => ({ birdUpgrades: { ...upgrades } }),
-    { immediate: true }
-  );
-}
-
-export function loadGoldenHearts(): number {
-  return progressStorage.load().goldenHearts;
-}
-
-export function saveGoldenHearts(hearts: number): void {
-  progressStorage.update(
-    (prev) => ({
-      goldenHearts: Math.max(prev.goldenHearts, Math.floor(hearts)),
-    }),
     { immediate: true }
   );
 }
@@ -916,17 +881,6 @@ export function saveAchievements(ids: readonly string[]): void {
         new Set([...prev.unlockedAchievements, ...ids])
       ),
     }),
-    { immediate: true }
-  );
-}
-
-export function loadLastHeartsRemaining(): number {
-  return progressStorage.load().lastHeartsRemaining;
-}
-
-export function saveLastHeartsRemaining(hearts: number): void {
-  progressStorage.update(
-    () => ({ lastHeartsRemaining: Math.max(0, Math.floor(hearts)) }),
     { immediate: true }
   );
 }

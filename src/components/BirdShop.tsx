@@ -16,7 +16,6 @@ import { DiamondIcon } from './DiamondIcon';
 
 export interface BirdShopProps {
   diamonds: number;
-  totalHearts: number;
   purchasedBirds: string[];
   selectedPremiumSkin: PremiumBirdSkin | null;
   shopFeedback: string | null;
@@ -63,7 +62,6 @@ function PremiumBirdThumbCanvas({ skin }: { skin: PremiumBirdSkin }) {
 
 export function BirdShop({
   diamonds,
-  totalHearts,
   purchasedBirds,
   selectedPremiumSkin,
   shopFeedback,
@@ -95,7 +93,7 @@ export function BirdShop({
               ELITE BIRD SHOP
             </h3>
             <p className="text-[11px] font-bold text-[#475569] tabular-nums">
-              {ownedCount}/{PREMIUM_BIRD_SKIN_ORDER.length} Elite Skins · Unlock permanently with Diamonds (independent of Maps)
+              {ownedCount}/{PREMIUM_BIRD_SKIN_ORDER.length} Elite Skins · Unlock permanently with Diamonds
             </p>
           </div>
 
@@ -122,7 +120,6 @@ export function BirdShop({
           const resolved = resolveActiveBirdCapabilities(
             'skyCap',
             skinKey,
-            totalHearts,
             upgradeLevel
           );
           const owned = isPremiumSkinUnlocked(skinKey, purchasedBirds);
@@ -151,7 +148,7 @@ export function BirdShop({
               100
           );
           const magnetPct = Math.round(
-            Math.max(0.25, Math.min(1, (resolved.heartMagnetScale - 0.85) / 1.1)) *
+            Math.max(0.25, Math.min(1, (resolved.coinMagnetScale - 0.85) / 1.3)) *
               100
           );
 
@@ -265,7 +262,7 @@ export function BirdShop({
                     <span className="w-10">Magnet</span>
                     <div className="flex-1 h-1.5 rounded bg-[#E2E8F0] overflow-hidden">
                       <div
-                        className="h-full bg-[#E5253A]"
+                        className="h-full bg-[#D97706]"
                         style={{ width: `${magnetPct}%` }}
                       />
                     </div>
@@ -273,9 +270,10 @@ export function BirdShop({
                 </div>
 
                 <p className="mt-2 text-[10.5px] font-bold text-[#64748B] tabular-nums">
-                  Start {resolved.startingHearts}♥ · Max {resolved.maxHearts}♥ ·{' '}
-                  {resolved.invulnDuration.toFixed(2)}s Shield · Bonus ♥/
-                  {resolved.heartChargeBonusEvery}p
+                  {resolved.coinMagnetScale.toFixed(2)}x Coin Magnet ·{' '}
+                  {resolved.gravityScale.toFixed(2)}x Glide ·{' '}
+                  {resolved.speedScale.toFixed(2)}x Speed
+                  {upgradeLevel > 0 ? ` · Up Lv${upgradeLevel}/5` : ''}
                 </p>
               </div>
 

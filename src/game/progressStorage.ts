@@ -1,17 +1,17 @@
 import {
   DifficultyLevel,
   GameMode,
-  HeartProgressionState,
   levelFromTotalPillars,
   MAX_BIRD_UPGRADE_LEVEL,
   normalizePurchasedBirds,
   normalizeUnlockedMaps,
+  PlayerProgressionState,
 } from './types';
 
 export interface DailyAttemptSnapshot {
   id: string;
   score: number;
-  heartsCollected: number;
+  coinsCollected: number;
   skin: string;
   timestamp: number;
 }
@@ -33,9 +33,7 @@ export interface PlayerProgressSnapshot {
   totalPillars: number;
   totalDiamondsCollected: number;
   diamonds: number;
-  totalHearts: number;
-  goldenHearts: number;
-  lastHeartsRemaining: number;
+  goldenCoins: number;
   unlockedMaps: string[];
   purchasedBirds: string[];
   birdUpgrades: Record<string, number>;
@@ -69,7 +67,7 @@ export const LEGACY_KEYS = {
   selectedBird: 'flappy_selected_bird',
   selectedPremiumBird: 'flappy_selected_premium_bird',
   selectedMap: 'flappy_selected_map',
-  totalHearts: 'flappy_total_hearts',
+  goldenCoins: 'flappy_golden_coins',
   goldenHearts: 'flappy_golden_hearts',
   diamonds: 'flappy_diamonds',
   totalDiamondsCollected: 'flappy_total_diamonds_collected',
@@ -81,7 +79,6 @@ export const LEGACY_KEYS = {
   unlockedMaps: 'flappy_unlocked_maps',
   achievements: 'flappy_achievements',
   birdUpgrades: 'flappy_bird_upgrades',
-  lastHeartsRemaining: 'flappy_last_hearts_remaining',
   daily: 'flappy_daily_leaderboard_v1',
 } as const;
 
@@ -89,7 +86,7 @@ const VALID_DIFFICULTIES = new Set<DifficultyLevel>(['easy', 'normal', 'hard']);
 const VALID_MODES = new Set<GameMode>([
   'classic',
   'speedUp',
-  'heartRun',
+  'coinRun',
   'dailyChallenge',
 ]);
 
@@ -124,9 +121,7 @@ export function createDefaultProgressSnapshot(
     totalPillars: 0,
     totalDiamondsCollected: 0,
     diamonds: 0,
-    totalHearts: 0,
-    goldenHearts: 0,
-    lastHeartsRemaining: 1,
+    goldenCoins: 0,
     unlockedMaps: ['skyPastel'],
     purchasedBirds: ['skyCap'],
     birdUpgrades: {},
@@ -135,7 +130,7 @@ export function createDefaultProgressSnapshot(
     selectedPremiumBird: null,
     unlockedAchievements: [],
     difficulty: 'normal',
-    mode: 'heartRun',
+    mode: 'coinRun',
     muted: false,
     sfxEnabled: true,
     dailyStorage: createEmptyDailySnapshot(todayKey),
@@ -195,6 +190,14 @@ function parseUpgrades(raw: unknown): Record<string, number> {
   return out;
 }
 
+export function normalizeModeId(rawMode: unknown): GameMode {
+  if (rawMode === 'heartRun') return 'coinRun';
+  if (typeof rawMode === 'string' && VALID_MODES.has(rawMode as GameMode)) {
+    return rawMode as GameMode;
+  }
+  return 'coinRun';
+}
+
 export function sanitizeDailySnapshot(
   raw: unknown,
   todayKey: string = getUtcDateKey()
@@ -228,7 +231,7 @@ export function sanitizeDailySnapshot(
           ? h.id
           : `${ts}_${i}`,
       score: clampNonNegInt(h.score, 0),
-      heartsCollected: clampNonNegInt(h.heartsCollected, 0),
+      coinsCollected: clampNonNegInt(h.coinsCollected ?? h.heartsCollected, 0),
       skin: typeof h.skin === 'string' && h.skin.length > 0 ? h.skin : 'skyCap',
       timestamp: ts,
     });
@@ -246,7 +249,7 @@ export function sanitizeDailySnapshot(
 }
 
 export function sanitizeProgressSnapshot(
-  raw: Partial<PlayerProgressSnapshot> | null | undefined,
+  raw: (Partial<PlayerProgressSnapshot> & { goldenHearts?: number; mode?: string }) | null | undefined,
   todayKey: string = getUtcDateKey()
 ): PlayerProgressSnapshot {
   const base = createDefaultProgressSnapshot(todayKey);
@@ -292,6 +295,10 @@ export function sanitizeProgressSnapshot(
     diamonds,
     clampNonNegInt(raw.totalDiamondsCollected, diamonds)
   );
+  const goldenCoins = Math.max(
+    clampNonNegInt(raw.goldenCoins, 0),
+    clampNonNegInt(raw.goldenHearts, 0)
+  );
 
   const difficulty: DifficultyLevel = VALID_DIFFICULTIES.has(
     raw.difficulty as DifficultyLevel
@@ -299,9 +306,7 @@ export function sanitizeProgressSnapshot(
     ? (raw.difficulty as DifficultyLevel)
     : base.difficulty;
 
-  const mode: GameMode = VALID_MODES.has(raw.mode as GameMode)
-    ? (raw.mode as GameMode)
-    : base.mode;
+  const mode: GameMode = normalizeModeId(raw.mode);
 
   return {
     version: SAVE_VERSION,
@@ -316,9 +321,7 @@ export function sanitizeProgressSnapshot(
     totalPillars,
     totalDiamondsCollected,
     diamonds,
-    totalHearts: clampNonNegInt(raw.totalHearts, 0),
-    goldenHearts: clampNonNegInt(raw.goldenHearts, 0),
-    lastHeartsRemaining: clampNonNegInt(raw.lastHeartsRemaining, 1),
+    goldenCoins,
     unlockedMaps: Array.from(unlockedMapsSet),
     purchasedBirds: Array.from(purchasedBirdsSet),
     birdUpgrades: parseUpgrades(raw.birdUpgrades),
@@ -352,10 +355,6 @@ function getBrowserStorageAdapter(): KeyValueStorageAdapter | null {
   return null;
 }
 
-/**
- * Merges incoming candidate updates with an already loaded persisted snapshot so
- * partial/default payloads never erase previously earned progress.
- */
 export function mergeProgressSnapshots(
   existing: PlayerProgressSnapshot,
   candidate: PlayerProgressSnapshot
@@ -392,7 +391,6 @@ export function mergeProgressSnapshots(
     currentLevel
   );
 
-  // Merge daily storage for the same UTC date
   let dailyStorage = candidate.dailyStorage;
   if (existing.dailyStorage.dateKey === candidate.dailyStorage.dateKey) {
     dailyStorage = {
@@ -427,9 +425,7 @@ export function mergeProgressSnapshots(
       candidate.diamonds
     ),
     diamonds: candidate.diamonds,
-    totalHearts: Math.max(existing.totalHearts, candidate.totalHearts),
-    goldenHearts: Math.max(existing.goldenHearts, candidate.goldenHearts),
-    lastHeartsRemaining: candidate.lastHeartsRemaining,
+    goldenCoins: Math.max(existing.goldenCoins, candidate.goldenCoins),
     unlockedMaps,
     purchasedBirds,
     birdUpgrades,
@@ -503,24 +499,19 @@ export class ProgressStorageService {
     }
   }
 
-  /**
-   * Loads progress from unified v2 JSON, falling back to backup JSON if corrupted,
-   * and migrating/merging any legacy keys without losing existing progress.
-   */
   public load(todayKey: string = getUtcDateKey()): PlayerProgressSnapshot {
     if (this.cache && this.cache.dailyStorage.dateKey === todayKey) {
       return this.cache;
     }
 
-    const primaryParsed = parseJsonSafe<Partial<PlayerProgressSnapshot>>(
+    const primaryParsed = parseJsonSafe<Partial<PlayerProgressSnapshot> & { goldenHearts?: number; mode?: string }>(
       this.safeRead(UNIFIED_SAVE_KEY)
     );
-    const backupParsed = parseJsonSafe<Partial<PlayerProgressSnapshot>>(
+    const backupParsed = parseJsonSafe<Partial<PlayerProgressSnapshot> & { goldenHearts?: number; mode?: string }>(
       this.safeRead(UNIFIED_BACKUP_KEY)
     );
     const baseParsed = primaryParsed ?? backupParsed;
 
-    // Read legacy individual keys so pre-update players NEVER lose progress
     const legacyBestScore = clampNonNegInt(this.safeRead(LEGACY_KEYS.bestScore), 0);
     const legacyBestDist = clampNonNegInt(this.safeRead(LEGACY_KEYS.bestDistance), 0);
     const legacyTotalPillars = clampNonNegInt(this.safeRead(LEGACY_KEYS.totalPillars), 0);
@@ -531,11 +522,9 @@ export class ProgressStorageService {
       this.safeRead(LEGACY_KEYS.totalDiamondsCollected),
       0
     );
-    const legacyHearts = clampNonNegInt(this.safeRead(LEGACY_KEYS.totalHearts), 0);
-    const legacyGolden = clampNonNegInt(this.safeRead(LEGACY_KEYS.goldenHearts), 0);
-    const legacyLastRem = clampNonNegInt(
-      this.safeRead(LEGACY_KEYS.lastHeartsRemaining),
-      1
+    const legacyGoldenCoins = Math.max(
+      clampNonNegInt(this.safeRead(LEGACY_KEYS.goldenCoins), 0),
+      clampNonNegInt(this.safeRead(LEGACY_KEYS.goldenHearts), 0)
     );
     const legacyMaps = parseStringArray(this.safeRead(LEGACY_KEYS.unlockedMaps));
     const legacyBirds = parseStringArray(this.safeRead(LEGACY_KEYS.purchasedBirds));
@@ -554,8 +543,7 @@ export class ProgressStorageService {
       legacyBestScore > 0 ||
       legacyTotalPillars > 0 ||
       legacyDiamonds > 0 ||
-      legacyHearts > 0 ||
-      legacyGolden > 0 ||
+      legacyGoldenCoins > 0 ||
       legacyMaps.length > 0 ||
       legacyBirds.length > 0 ||
       legacyAchs.length > 0 ||
@@ -568,7 +556,6 @@ export class ProgressStorageService {
     if (baseParsed) {
       const sanitizedPrimary = sanitizeProgressSnapshot(baseParsed, todayKey);
       if (hasLegacyProgress) {
-        // Merge in any legacy fields that might exceed unified snapshot (safe upgrade)
         const legacySanitized = sanitizeProgressSnapshot(
           {
             currentLevel: legacyCurrentLvl,
@@ -578,9 +565,7 @@ export class ProgressStorageService {
             totalPillars: legacyTotalPillars,
             diamonds: legacyDiamonds > 0 ? legacyDiamonds : sanitizedPrimary.diamonds,
             totalDiamondsCollected: Math.max(legacyTotalDiamonds, legacyDiamonds),
-            totalHearts: legacyHearts,
-            goldenHearts: legacyGolden,
-            lastHeartsRemaining: legacyLastRem,
+            goldenCoins: legacyGoldenCoins,
             unlockedMaps: legacyMaps,
             purchasedBirds: legacyBirds,
             birdUpgrades: legacyUpgrades,
@@ -590,7 +575,7 @@ export class ProgressStorageService {
               legacySelectedPrem ?? sanitizedPrimary.selectedPremiumBird,
             unlockedAchievements: legacyAchs,
             difficulty: (legacyDiff as DifficultyLevel) ?? sanitizedPrimary.difficulty,
-            mode: (legacyMode as GameMode) ?? sanitizedPrimary.mode,
+            mode: normalizeModeId(legacyMode ?? sanitizedPrimary.mode),
             muted: legacyMuted !== null ? legacyMuted === 'true' : sanitizedPrimary.muted,
             sfxEnabled:
               baseParsed.sfxEnabled !== undefined
@@ -608,7 +593,6 @@ export class ProgressStorageService {
       } else {
         snapshot = sanitizedPrimary;
       }
-      // Heal primary key if it was recovered from backup
       if (!primaryParsed && backupParsed) {
         this.writeImmediate(snapshot);
       }
@@ -622,9 +606,7 @@ export class ProgressStorageService {
           totalPillars: legacyTotalPillars,
           diamonds: legacyDiamonds,
           totalDiamondsCollected: Math.max(legacyTotalDiamonds, legacyDiamonds),
-          totalHearts: legacyHearts,
-          goldenHearts: legacyGolden,
-          lastHeartsRemaining: legacyLastRem,
+          goldenCoins: legacyGoldenCoins,
           unlockedMaps: legacyMaps,
           purchasedBirds: legacyBirds,
           birdUpgrades: legacyUpgrades,
@@ -633,7 +615,7 @@ export class ProgressStorageService {
           selectedPremiumBird: legacySelectedPrem,
           unlockedAchievements: legacyAchs,
           difficulty: (legacyDiff as DifficultyLevel) ?? undefined,
-          mode: (legacyMode as GameMode) ?? undefined,
+          mode: legacyMode ? normalizeModeId(legacyMode) : undefined,
           muted: legacyMuted === 'true',
           sfxEnabled: legacySfxEnabled !== 'false',
           dailyStorage: legacyDaily
@@ -644,7 +626,6 @@ export class ProgressStorageService {
       );
       this.writeImmediate(snapshot);
     } else {
-      // Genuinely new player — return defaults without unnecessary disk churn
       snapshot = createDefaultProgressSnapshot(todayKey);
     }
 
@@ -683,9 +664,7 @@ export class ProgressStorageService {
       todayKey
     );
 
-    // Ensure sets & monotonic counters can't accidentally drop due to stale state
     const merged = mergeProgressSnapshots(current, rawNext);
-    // Allow intentional diamond spend (diamonds can legitimately decrease when unlocking/upgrading!)
     if (typeof patch.diamonds === 'number') {
       merged.diamonds = Math.max(0, Math.floor(patch.diamonds));
     }
@@ -702,16 +681,13 @@ export class ProgressStorageService {
       merged.difficulty = patch.difficulty;
     }
     if (patch.mode !== undefined) {
-      merged.mode = patch.mode;
+      merged.mode = normalizeModeId(patch.mode);
     }
     if (patch.muted !== undefined) {
       merged.muted = patch.muted;
     }
     if (patch.sfxEnabled !== undefined) {
       merged.sfxEnabled = patch.sfxEnabled;
-    }
-    if (patch.lastHeartsRemaining !== undefined) {
-      merged.lastHeartsRemaining = Math.max(0, Math.floor(patch.lastHeartsRemaining));
     }
 
     this.cache = merged;
@@ -755,7 +731,6 @@ export class ProgressStorageService {
     if (rev !== this.writeRevision) return wrotePrimary;
     this.safeWrite(UNIFIED_BACKUP_KEY, payload);
 
-    // Sync legacy keys so older inspection tools/sessions remain compatible
     this.safeWrite(LEGACY_KEYS.bestScore, String(snapshot.bestScore));
     this.safeWrite(LEGACY_KEYS.bestDistance, String(snapshot.bestDistance));
     this.safeWrite(LEGACY_KEYS.currentLevel, String(snapshot.currentLevel));
@@ -766,12 +741,8 @@ export class ProgressStorageService {
       LEGACY_KEYS.totalDiamondsCollected,
       String(snapshot.totalDiamondsCollected)
     );
-    this.safeWrite(LEGACY_KEYS.totalHearts, String(snapshot.totalHearts));
-    this.safeWrite(LEGACY_KEYS.goldenHearts, String(snapshot.goldenHearts));
-    this.safeWrite(
-      LEGACY_KEYS.lastHeartsRemaining,
-      String(snapshot.lastHeartsRemaining)
-    );
+    this.safeWrite(LEGACY_KEYS.goldenCoins, String(snapshot.goldenCoins));
+    this.safeWrite(LEGACY_KEYS.goldenHearts, String(snapshot.goldenCoins));
     this.safeWrite(
       LEGACY_KEYS.unlockedMaps,
       JSON.stringify(snapshot.unlockedMaps)
@@ -806,14 +777,12 @@ export class ProgressStorageService {
     return wrotePrimary;
   }
 
-  public toHeartProgressionState(): HeartProgressionState {
+  public toProgressionState(): PlayerProgressionState {
     const s = this.getCached();
     return {
       totalPillars: s.totalPillars,
       diamonds: s.diamonds,
-      totalHearts: s.totalHearts,
-      goldenHearts: s.goldenHearts,
-      lastHeartsRemaining: s.lastHeartsRemaining,
+      goldenCoins: s.goldenCoins,
       unlockedMaps: s.unlockedMaps,
       purchasedBirds: s.purchasedBirds,
       unlockedAchievements: s.unlockedAchievements,

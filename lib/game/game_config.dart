@@ -102,8 +102,7 @@ class RankBadge {
     required this.category,
     required this.label,
     required this.shortLabel,
-    required this.romanSubrank,
-    required this.requiredGoldenHearts,
+    required this.requiredGoldenCoins,
     required this.speedScale,
     required this.gapDelta,
     required this.motionScale,
@@ -115,8 +114,7 @@ class RankBadge {
   final RankCategory category;
   final String label;
   final String shortLabel;
-  final String romanSubrank;
-  final int requiredGoldenHearts;
+  final int requiredGoldenCoins;
   final double speedScale;
   final double gapDelta;
   final double motionScale;
@@ -133,12 +131,11 @@ class RankBadge {
   static const List<RankBadge> values = <RankBadge>[
     RankBadge._(
       index: 0,
-      id: 'bronze1',
+      id: 'bronze',
       category: RankCategory.bronze,
-      label: 'Bronze I',
-      shortLabel: 'BRZ I',
-      romanSubrank: 'I',
-      requiredGoldenHearts: 0,
+      label: 'Bronze',
+      shortLabel: 'BRZ',
+      requiredGoldenCoins: 0,
       speedScale: 1.00,
       gapDelta: 0.0,
       motionScale: 1.00,
@@ -146,283 +143,82 @@ class RankBadge {
     ),
     RankBadge._(
       index: 1,
-      id: 'bronze2',
-      category: RankCategory.bronze,
-      label: 'Bronze II',
-      shortLabel: 'BRZ II',
-      romanSubrank: 'II',
-      requiredGoldenHearts: 2,
-      speedScale: 1.01,
-      gapDelta: -1.0,
-      motionScale: 1.02,
-      hazardChance: 0.00,
-    ),
-    RankBadge._(
-      index: 2,
-      id: 'bronze3',
-      category: RankCategory.bronze,
-      label: 'Bronze III',
-      shortLabel: 'BRZ III',
-      romanSubrank: 'III',
-      requiredGoldenHearts: 5,
-      speedScale: 1.02,
-      gapDelta: -3.0,
-      motionScale: 1.05,
-      hazardChance: 0.04,
-    ),
-    RankBadge._(
-      index: 3,
-      id: 'silver1',
+      id: 'silver',
       category: RankCategory.silver,
-      label: 'Silver I',
-      shortLabel: 'SLV I',
-      romanSubrank: 'I',
-      requiredGoldenHearts: 9,
+      label: 'Silver',
+      shortLabel: 'SLV',
+      requiredGoldenCoins: 15,
       speedScale: 1.04,
-      gapDelta: -5.0,
+      gapDelta: -6.0,
       motionScale: 1.08,
       hazardChance: 0.08,
     ),
     RankBadge._(
+      index: 2,
+      id: 'gold',
+      category: RankCategory.gold,
+      label: 'Gold',
+      shortLabel: 'GLD',
+      requiredGoldenCoins: 45,
+      speedScale: 1.09,
+      gapDelta: -12.0,
+      motionScale: 1.16,
+      hazardChance: 0.18,
+    ),
+    RankBadge._(
+      index: 3,
+      id: 'platinum',
+      category: RankCategory.platinum,
+      label: 'Platinum',
+      shortLabel: 'PLT',
+      requiredGoldenCoins: 100,
+      speedScale: 1.15,
+      gapDelta: -18.0,
+      motionScale: 1.24,
+      hazardChance: 0.30,
+    ),
+    RankBadge._(
       index: 4,
-      id: 'silver2',
-      category: RankCategory.silver,
-      label: 'Silver II',
-      shortLabel: 'SLV II',
-      romanSubrank: 'II',
-      requiredGoldenHearts: 14,
-      speedScale: 1.055,
-      gapDelta: -7.0,
-      motionScale: 1.11,
-      hazardChance: 0.12,
+      id: 'diamond',
+      category: RankCategory.diamond,
+      label: 'Diamond',
+      shortLabel: 'DIA',
+      requiredGoldenCoins: 185,
+      speedScale: 1.22,
+      gapDelta: -25.0,
+      motionScale: 1.32,
+      hazardChance: 0.42,
     ),
     RankBadge._(
       index: 5,
-      id: 'silver3',
-      category: RankCategory.silver,
-      label: 'Silver III',
-      shortLabel: 'SLV III',
-      romanSubrank: 'III',
-      requiredGoldenHearts: 20,
-      speedScale: 1.07,
-      gapDelta: -9.0,
-      motionScale: 1.14,
-      hazardChance: 0.16,
-    ),
-    RankBadge._(
-      index: 6,
-      id: 'gold1',
-      category: RankCategory.gold,
-      label: 'Gold I',
-      shortLabel: 'GLD I',
-      romanSubrank: 'I',
-      requiredGoldenHearts: 28,
-      speedScale: 1.09,
-      gapDelta: -11.0,
-      motionScale: 1.17,
-      hazardChance: 0.20,
-    ),
-    RankBadge._(
-      index: 7,
-      id: 'gold2',
-      category: RankCategory.gold,
-      label: 'Gold II',
-      shortLabel: 'GLD II',
-      romanSubrank: 'II',
-      requiredGoldenHearts: 37,
-      speedScale: 1.11,
-      gapDelta: -13.0,
-      motionScale: 1.20,
-      hazardChance: 0.24,
-    ),
-    RankBadge._(
-      index: 8,
-      id: 'gold3',
-      category: RankCategory.gold,
-      label: 'Gold III',
-      shortLabel: 'GLD III',
-      romanSubrank: 'III',
-      requiredGoldenHearts: 47,
-      speedScale: 1.125,
-      gapDelta: -15.0,
-      motionScale: 1.23,
-      hazardChance: 0.28,
-    ),
-    RankBadge._(
-      index: 9,
-      id: 'gold4',
-      category: RankCategory.gold,
-      label: 'Gold IV',
-      shortLabel: 'GLD IV',
-      romanSubrank: 'IV',
-      requiredGoldenHearts: 58,
-      speedScale: 1.14,
-      gapDelta: -17.0,
-      motionScale: 1.26,
-      hazardChance: 0.31,
-    ),
-    RankBadge._(
-      index: 10,
-      id: 'platinum1',
-      category: RankCategory.platinum,
-      label: 'Platinum I',
-      shortLabel: 'PLT I',
-      romanSubrank: 'I',
-      requiredGoldenHearts: 72,
-      speedScale: 1.16,
-      gapDelta: -19.0,
-      motionScale: 1.28,
-      hazardChance: 0.34,
-    ),
-    RankBadge._(
-      index: 11,
-      id: 'platinum2',
-      category: RankCategory.platinum,
-      label: 'Platinum II',
-      shortLabel: 'PLT II',
-      romanSubrank: 'II',
-      requiredGoldenHearts: 88,
-      speedScale: 1.18,
-      gapDelta: -21.0,
-      motionScale: 1.30,
-      hazardChance: 0.37,
-    ),
-    RankBadge._(
-      index: 12,
-      id: 'platinum3',
-      category: RankCategory.platinum,
-      label: 'Platinum III',
-      shortLabel: 'PLT III',
-      romanSubrank: 'III',
-      requiredGoldenHearts: 106,
-      speedScale: 1.20,
-      gapDelta: -23.0,
-      motionScale: 1.32,
-      hazardChance: 0.40,
-    ),
-    RankBadge._(
-      index: 13,
-      id: 'platinum4',
-      category: RankCategory.platinum,
-      label: 'Platinum IV',
-      shortLabel: 'PLT IV',
-      romanSubrank: 'IV',
-      requiredGoldenHearts: 126,
-      speedScale: 1.22,
-      gapDelta: -25.0,
-      motionScale: 1.34,
-      hazardChance: 0.43,
-    ),
-    RankBadge._(
-      index: 14,
-      id: 'platinum5',
-      category: RankCategory.platinum,
-      label: 'Platinum V',
-      shortLabel: 'PLT V',
-      romanSubrank: 'V',
-      requiredGoldenHearts: 148,
-      speedScale: 1.24,
-      gapDelta: -27.0,
-      motionScale: 1.36,
-      hazardChance: 0.46,
-    ),
-    RankBadge._(
-      index: 15,
-      id: 'diamond1',
-      category: RankCategory.diamond,
-      label: 'Diamond I',
-      shortLabel: 'DIA I',
-      romanSubrank: 'I',
-      requiredGoldenHearts: 175,
-      speedScale: 1.26,
-      gapDelta: -29.0,
-      motionScale: 1.38,
-      hazardChance: 0.49,
-    ),
-    RankBadge._(
-      index: 16,
-      id: 'diamond2',
-      category: RankCategory.diamond,
-      label: 'Diamond II',
-      shortLabel: 'DIA II',
-      romanSubrank: 'II',
-      requiredGoldenHearts: 205,
-      speedScale: 1.28,
-      gapDelta: -31.0,
-      motionScale: 1.40,
-      hazardChance: 0.52,
-    ),
-    RankBadge._(
-      index: 17,
-      id: 'diamond3',
-      category: RankCategory.diamond,
-      label: 'Diamond III',
-      shortLabel: 'DIA III',
-      romanSubrank: 'III',
-      requiredGoldenHearts: 238,
-      speedScale: 1.30,
-      gapDelta: -33.0,
-      motionScale: 1.42,
-      hazardChance: 0.55,
-    ),
-    RankBadge._(
-      index: 18,
-      id: 'diamond4',
-      category: RankCategory.diamond,
-      label: 'Diamond IV',
-      shortLabel: 'DIA IV',
-      romanSubrank: 'IV',
-      requiredGoldenHearts: 275,
-      speedScale: 1.32,
-      gapDelta: -35.0,
-      motionScale: 1.44,
-      hazardChance: 0.58,
-    ),
-    RankBadge._(
-      index: 19,
-      id: 'diamond5',
-      category: RankCategory.diamond,
-      label: 'Diamond V',
-      shortLabel: 'DIA V',
-      romanSubrank: 'V',
-      requiredGoldenHearts: 315,
-      speedScale: 1.34,
-      gapDelta: -37.0,
-      motionScale: 1.46,
-      hazardChance: 0.61,
-    ),
-    RankBadge._(
-      index: 20,
       id: 'heroic',
       category: RankCategory.heroic,
       label: 'Heroic',
       shortLabel: 'HERO',
-      romanSubrank: '★',
-      requiredGoldenHearts: 365,
-      speedScale: 1.38,
-      gapDelta: -40.0,
-      motionScale: 1.50,
-      hazardChance: 0.65,
+      requiredGoldenCoins: 300,
+      speedScale: 1.30,
+      gapDelta: -32.0,
+      motionScale: 1.42,
+      hazardChance: 0.55,
     ),
     RankBadge._(
-      index: 21,
+      index: 6,
       id: 'grandmaster',
       category: RankCategory.grandmaster,
       label: 'Grandmaster',
       shortLabel: 'GM',
-      romanSubrank: '♛',
-      requiredGoldenHearts: 425,
-      speedScale: 1.44,
-      gapDelta: -44.0,
-      motionScale: 1.56,
-      hazardChance: 0.72,
+      requiredGoldenCoins: 450,
+      speedScale: 1.38,
+      gapDelta: -40.0,
+      motionScale: 1.52,
+      hazardChance: 0.68,
     ),
   ];
 
-  static RankBadge fromGoldenHearts(int goldenHearts) {
-    final int gh = math.max(0, goldenHearts);
+  static RankBadge fromGoldenCoins(int goldenCoins) {
+    final int gc = math.max(0, goldenCoins);
     for (int i = values.length - 1; i >= 0; i--) {
-      if (gh >= values[i].requiredGoldenHearts) {
+      if (gc >= values[i].requiredGoldenCoins) {
         return values[i];
       }
     }
@@ -434,24 +230,28 @@ class RankBadge {
     return values[current.index + 1];
   }
 
-  static double progressInRank(int goldenHearts) {
-    final RankBadge cur = fromGoldenHearts(goldenHearts);
+  static double progressInRank(int goldenCoins) {
+    final RankBadge cur = fromGoldenCoins(goldenCoins);
     final RankBadge? nxt = nextAfter(cur);
     if (nxt == null) return 1.0;
-    final int span = math.max(1, nxt.requiredGoldenHearts - cur.requiredGoldenHearts);
-    return ((goldenHearts - cur.requiredGoldenHearts) / span).clamp(0.0, 1.0);
+    final int span =
+        math.max(1, nxt.requiredGoldenCoins - cur.requiredGoldenCoins);
+    return ((goldenCoins - cur.requiredGoldenCoins) / span).clamp(0.0, 1.0);
   }
 
-  static RankBadge? promotedBetween(int prevGoldenHearts, int newGoldenHearts) {
-    final RankBadge prev = fromGoldenHearts(prevGoldenHearts);
-    final RankBadge next = fromGoldenHearts(newGoldenHearts);
+  static RankBadge? promotedBetween(
+    int prevGoldenCoins,
+    int newGoldenCoins,
+  ) {
+    final RankBadge prev = fromGoldenCoins(prevGoldenCoins);
+    final RankBadge next = fromGoldenCoins(newGoldenCoins);
     if (next.index > prev.index) return next;
     return null;
   }
 }
 
 enum GameMode {
-  heartRun,
+  coinRun,
   classic,
   speedUp,
   dailyChallenge,
@@ -459,31 +259,31 @@ enum GameMode {
 
 extension GameModeConfig on GameMode {
   String get label => switch (this) {
-        GameMode.heartRun => 'Heart Run',
+        GameMode.coinRun => 'Coin Run',
         GameMode.classic => 'Classic',
         GameMode.speedUp => 'Speed Up',
         GameMode.dailyChallenge => 'Daily Challenge',
       };
 
   String get subtitle => switch (this) {
-        GameMode.heartRun =>
-          '3D moving gates & collectible hearts (Max ♥ every 10 pts)',
-        GameMode.classic => 'Pure 1-life arcade run through 3D sky pillars',
-        GameMode.speedUp =>
-          'Speed ramps up every point + shield hearts (Max ♥ every 10 pts)',
+        GameMode.coinRun =>
+          '3D moving gates & collectible Golden Coins for rank progression',
+        GameMode.classic =>
+          'Pure arcade run through 3D sky pillars with milestone coins',
+        GameMode.speedUp => 'Speed ramps up every point + bonus Golden Coins',
         GameMode.dailyChallenge =>
-          'Fixed 24h seeded layout — compare your daily scores',
+          'Fixed 24h seeded course — beat your daily best',
       };
 
   double get pipeSpeed => switch (this) {
-        GameMode.heartRun => 215.0,
+        GameMode.coinRun => 215.0,
         GameMode.classic => 220.0,
         GameMode.speedUp => 210.0,
         GameMode.dailyChallenge => 220.0,
       };
 
   double get pipeGap => switch (this) {
-        GameMode.heartRun => 156.0,
+        GameMode.coinRun => 156.0,
         GameMode.classic => 148.0,
         GameMode.speedUp => 152.0,
         GameMode.dailyChallenge => 148.0,
@@ -500,21 +300,21 @@ extension GameModeConfig on GameMode {
           : pipeGap + difficulty.gapDelta;
 
   double get pipeSpacing => switch (this) {
-        GameMode.heartRun => 268.0,
+        GameMode.coinRun => 268.0,
         GameMode.classic => 256.0,
         GameMode.speedUp => 262.0,
         GameMode.dailyChallenge => 256.0,
       };
 
-  bool get heartsEnabled => switch (this) {
-        GameMode.heartRun => true,
+  bool get coinsEnabled => switch (this) {
+        GameMode.coinRun => true,
         GameMode.classic => false,
         GameMode.speedUp => true,
         GameMode.dailyChallenge => true,
       };
 
   bool get accelerates => switch (this) {
-        GameMode.heartRun => false,
+        GameMode.coinRun => false,
         GameMode.classic => false,
         GameMode.speedUp => true,
         GameMode.dailyChallenge => false,
@@ -602,12 +402,12 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.skyCap => 'Balanced All-Rounder',
         BirdSkin.solarAce => 'Canyon Thermal Glider',
         BirdSkin.emeraldJet => 'Canopy Turbo Dart',
-        BirdSkin.auroraOwl => 'Polar Magnet Seeker',
-        BirdSkin.emberPhoenix => 'Armored Firebird',
+        BirdSkin.auroraOwl => 'Polar Coin Seeker',
+        BirdSkin.emberPhoenix => 'Solar Firebird',
         BirdSkin.frostGlider => 'Arctic Wind Stabilizer',
         BirdSkin.duneSwift => 'Desert Micro-Sprinter',
         BirdSkin.coralDiver => 'Abyssal Buoyant Flyer',
-        BirdSkin.neonCyber => 'Heart Overdrive Drone',
+        BirdSkin.neonCyber => 'Coin Overdrive Drone',
         BirdSkin.cosmicVoid => 'Apex Starlight Champion',
       };
 
@@ -632,19 +432,19 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.emeraldJet =>
           '+12% cruise speed & 10% slimmer frame for tight gates',
         BirdSkin.auroraOwl =>
-          '1.55x wide Heart Magnet + 2 starting shield hearts',
+          '1.55x wide Coin Magnet & 0.92x smooth polar glide',
         BirdSkin.emberPhoenix =>
-          '4 Max Shields, 2 starting ♥ & 2.0s Flame Shield aura',
+          '+6% flap lift, +4% speed & 0.96x agile blaze frame',
         BirdSkin.frostGlider =>
-          'Heavy wind-cutting stability & 1.85s Frost Barrier',
+          'Heavy wind-cutting stability, +8% lift & 1.20x magnet',
         BirdSkin.duneSwift =>
           'Smallest hitbox (0.84x) & crisp micro-tap agility',
         BirdSkin.coralDiver =>
-          '0.80x ultra-buoyant float, 1.35x magnet & 4 Max Shields',
+          '0.80x ultra-buoyant float, 1.35x magnet & 0.90x hull',
         BirdSkin.neonCyber =>
-          'Fast heart-pillar charge (+33%) & 0.88x precision hull',
+          '+10% overdrive speed, 1.35x magnet & 0.88x precision hull',
         BirdSkin.cosmicVoid =>
-          'Apex stats: 0.86x glide, 0.86x hitbox, 1.5x magnet, 4 Max ♥',
+          'Apex stats: 0.86x glide, 0.86x hitbox & 1.50x Coin Magnet',
       };
 
   int get homeBiomeIndex => index;
@@ -716,7 +516,7 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.cosmicVoid => 0.86,
       };
 
-  double get heartMagnetScale => switch (this) {
+  double get coinMagnetScale => switch (this) {
         BirdSkin.skyCap => 1.0,
         BirdSkin.solarAce => 1.10,
         BirdSkin.emeraldJet => 1.05,
@@ -727,47 +527,6 @@ extension BirdSkinConfig on BirdSkin {
         BirdSkin.coralDiver => 1.35,
         BirdSkin.neonCyber => 1.35,
         BirdSkin.cosmicVoid => 1.50,
-      };
-
-  int get startingHearts => switch (this) {
-        BirdSkin.auroraOwl => 2,
-        BirdSkin.emberPhoenix => 2,
-        BirdSkin.frostGlider => 2,
-        BirdSkin.coralDiver => 2,
-        BirdSkin.neonCyber => 2,
-        BirdSkin.cosmicVoid => 2,
-        _ => 1,
-      };
-
-  int get maxHearts => switch (this) {
-        BirdSkin.emberPhoenix => 4,
-        BirdSkin.coralDiver => 4,
-        BirdSkin.neonCyber => 4,
-        BirdSkin.cosmicVoid => 4,
-        _ => 3,
-      };
-
-  double get invulnDuration => switch (this) {
-        BirdSkin.skyCap => 1.35,
-        BirdSkin.solarAce => 1.45,
-        BirdSkin.emeraldJet => 1.35,
-        BirdSkin.auroraOwl => 1.55,
-        BirdSkin.emberPhoenix => 2.0,
-        BirdSkin.frostGlider => 1.85,
-        BirdSkin.duneSwift => 1.50,
-        BirdSkin.coralDiver => 1.75,
-        BirdSkin.neonCyber => 1.75,
-        BirdSkin.cosmicVoid => 2.0,
-      };
-
-  int get heartChargeBonusEvery => switch (this) {
-        BirdSkin.neonCyber => 3,
-        BirdSkin.cosmicVoid => 3,
-        BirdSkin.duneSwift => 4,
-        BirdSkin.coralDiver => 4,
-        BirdSkin.auroraOwl => 5,
-        BirdSkin.frostGlider => 5,
-        _ => 0,
       };
 
   double get pitchScale => switch (this) {
@@ -886,52 +645,52 @@ extension PremiumBirdSkinConfig on PremiumBirdSkin {
   String get label => switch (this) {
         PremiumBirdSkin.royalSovereign => 'Royal Sovereign',
         PremiumBirdSkin.shadowPhantom => 'Shadow Phantom',
-        PremiumBirdSkin.heartSeraph => 'Heart Seraph',
+        PremiumBirdSkin.heartSeraph => 'Solar Seraph',
         PremiumBirdSkin.prismaticApex => 'Prismatic Apex',
       };
 
   String get role => switch (this) {
-        PremiumBirdSkin.royalSovereign => 'Gilded Shield Guardian',
+        PremiumBirdSkin.royalSovereign => 'Gilded Sky Guardian',
         PremiumBirdSkin.shadowPhantom => 'Stealth Precision Flyer',
-        PremiumBirdSkin.heartSeraph => 'Radiant Heart Harvester',
+        PremiumBirdSkin.heartSeraph => 'Radiant Coin Harvester',
         PremiumBirdSkin.prismaticApex => 'Diamond Prism Champion',
       };
 
   String get capabilitySummary => switch (this) {
         PremiumBirdSkin.royalSovereign =>
-          '+1 Starting ♥, 1.80s Golden Shield, 1.20x Magnet & +4% Lift',
+          '0.96x smooth glide, 1.25x Coin Magnet, -6% hitbox & +4% Lift',
         PremiumBirdSkin.shadowPhantom =>
-          '-14% Precision Hitbox (0.86x), +8% Speed & fast heart charge',
+          '-14% Precision Hitbox (0.86x), +8% Speed & 1.25x Coin Magnet',
         PremiumBirdSkin.heartSeraph =>
-          '1.50x Heart Magnet, 4 Max Shields, 2 Start ♥ & rapid ♥ spawn',
+          '1.60x Coin Magnet, 0.90x glide, +4% lift & -10% precision hitbox',
         PremiumBirdSkin.prismaticApex =>
-          '0.84x Feather Glide, 0.85x Hitbox, 4 Max ♥ & 2.10s Prism Shield',
+          '0.84x Feather Glide, -15% Hitbox, +6% Speed & 1.45x Coin Magnet',
       };
 
   List<String> get modifierBadges => switch (this) {
         PremiumBirdSkin.royalSovereign => const <String>[
-            '+1 Start ♥',
-            '1.80s Shield',
-            '1.20x Magnet',
             '+4% Lift',
+            '0.96x Glide',
+            '1.25x Magnet',
+            '-6% Hitbox',
           ],
         PremiumBirdSkin.shadowPhantom => const <String>[
             '-14% Hitbox',
             '+8% Speed',
             '0.94x Glide',
-            'Bonus ♥/4p',
+            '1.25x Magnet',
           ],
         PremiumBirdSkin.heartSeraph => const <String>[
-            '1.50x Magnet',
-            '4 Max ♥',
-            '2 Start ♥',
-            'Bonus ♥/3p',
+            '1.60x Magnet',
+            '0.90x Glide',
+            '+4% Lift',
+            '-10% Hitbox',
           ],
         PremiumBirdSkin.prismaticApex => const <String>[
             '0.84x Glide',
             '-15% Hitbox',
-            '4 Max ♥',
-            '2.10s Shield',
+            '+6% Speed',
+            '1.45x Magnet',
           ],
       };
 
@@ -977,39 +736,11 @@ extension PremiumBirdSkinConfig on PremiumBirdSkin {
         PremiumBirdSkin.prismaticApex => 0.85,
       };
 
-  double get heartMagnetScale => switch (this) {
-        PremiumBirdSkin.royalSovereign => 1.20,
+  double get coinMagnetScale => switch (this) {
+        PremiumBirdSkin.royalSovereign => 1.25,
         PremiumBirdSkin.shadowPhantom => 1.25,
-        PremiumBirdSkin.heartSeraph => 1.50,
+        PremiumBirdSkin.heartSeraph => 1.60,
         PremiumBirdSkin.prismaticApex => 1.45,
-      };
-
-  int get startingHearts => switch (this) {
-        PremiumBirdSkin.royalSovereign => 2,
-        PremiumBirdSkin.shadowPhantom => 1,
-        PremiumBirdSkin.heartSeraph => 2,
-        PremiumBirdSkin.prismaticApex => 2,
-      };
-
-  int get maxHearts => switch (this) {
-        PremiumBirdSkin.royalSovereign => 3,
-        PremiumBirdSkin.shadowPhantom => 3,
-        PremiumBirdSkin.heartSeraph => 4,
-        PremiumBirdSkin.prismaticApex => 4,
-      };
-
-  double get invulnDuration => switch (this) {
-        PremiumBirdSkin.royalSovereign => 1.80,
-        PremiumBirdSkin.shadowPhantom => 1.65,
-        PremiumBirdSkin.heartSeraph => 1.90,
-        PremiumBirdSkin.prismaticApex => 2.10,
-      };
-
-  int get heartChargeBonusEvery => switch (this) {
-        PremiumBirdSkin.royalSovereign => 5,
-        PremiumBirdSkin.shadowPhantom => 4,
-        PremiumBirdSkin.heartSeraph => 3,
-        PremiumBirdSkin.prismaticApex => 3,
       };
 
   double get pitchScale => switch (this) {
@@ -1078,11 +809,7 @@ class ActiveBirdProfile {
     required this.flapScale,
     required this.speedScale,
     required this.hitRadiusScale,
-    required this.heartMagnetScale,
-    required this.startingHearts,
-    required this.maxHearts,
-    required this.invulnDuration,
-    required this.heartChargeBonusEvery,
+    required this.coinMagnetScale,
     required this.pitchScale,
     required this.headgear,
     required this.primaryLight,
@@ -1092,7 +819,6 @@ class ActiveBirdProfile {
     required this.hatShade,
     required this.accentGlow,
     this.upgradeLevel = 0,
-    this.heartMasteryTier = 0,
   });
 
   factory ActiveBirdProfile.fromBird(BirdSkin bird) => ActiveBirdProfile(
@@ -1103,11 +829,7 @@ class ActiveBirdProfile {
         flapScale: bird.flapScale,
         speedScale: bird.speedScale,
         hitRadiusScale: bird.hitRadiusScale,
-        heartMagnetScale: bird.heartMagnetScale,
-        startingHearts: bird.startingHearts,
-        maxHearts: bird.maxHearts,
-        invulnDuration: bird.invulnDuration,
-        heartChargeBonusEvery: bird.heartChargeBonusEvery,
+        coinMagnetScale: bird.coinMagnetScale,
         pitchScale: bird.pitchScale,
         headgear: bird.headgear,
         primaryLight: bird.primaryLight,
@@ -1127,11 +849,7 @@ class ActiveBirdProfile {
         flapScale: skin.flapScale,
         speedScale: skin.speedScale,
         hitRadiusScale: skin.hitRadiusScale,
-        heartMagnetScale: skin.heartMagnetScale,
-        startingHearts: skin.startingHearts,
-        maxHearts: skin.maxHearts,
-        invulnDuration: skin.invulnDuration,
-        heartChargeBonusEvery: skin.heartChargeBonusEvery,
+        coinMagnetScale: skin.coinMagnetScale,
         pitchScale: skin.pitchScale,
         headgear: skin.headgear,
         primaryLight: skin.primaryLight,
@@ -1142,67 +860,29 @@ class ActiveBirdProfile {
         accentGlow: skin.accentGlow,
       );
 
-  static int masteryTierForHearts(int totalHearts) {
-    if (totalHearts >= 300) return 5;
-    if (totalHearts >= 150) return 4;
-    if (totalHearts >= 75) return 3;
-    if (totalHearts >= 30) return 2;
-    if (totalHearts >= 10) return 1;
-    return 0;
-  }
-
   factory ActiveBirdProfile.resolve(
     BirdSkin baseBird, [
     PremiumBirdSkin? premiumSkin,
-    int totalHearts = 0,
     int upgradeLevel = 0,
   ]) {
     final ActiveBirdProfile base = premiumSkin != null
         ? ActiveBirdProfile.fromPremium(premiumSkin)
         : ActiveBirdProfile.fromBird(baseBird);
     final int clampedUpgrade = upgradeLevel.clamp(0, 5);
-    final int masteryTier = masteryTierForHearts(totalHearts);
-    if (clampedUpgrade == 0 && masteryTier == 0) {
+    if (clampedUpgrade == 0) {
       return base;
     }
 
-    final int bonusMaxHearts =
-        (clampedUpgrade >= 5 ? 2 : (clampedUpgrade >= 2 ? 1 : 0)) +
-            (masteryTier >= 3 ? 1 : 0);
-    final int nextMaxHearts =
-        math.max(GamePhysics.maxHearts, base.maxHearts) + bonusMaxHearts;
-    final int bonusStartHearts =
-        (clampedUpgrade >= 4 ? 1 : 0) + (masteryTier >= 4 ? 1 : 0);
-    final int nextStartingHearts =
-        (base.startingHearts + bonusStartHearts).clamp(1, nextMaxHearts);
-
     final double nextGravityScale =
-        (base.gravityScale - clampedUpgrade * 0.02 - masteryTier * 0.01)
-            .clamp(0.70, 1.25);
+        (base.gravityScale - clampedUpgrade * 0.02).clamp(0.70, 1.25);
     final double nextFlapScale =
-        (base.flapScale + clampedUpgrade * 0.015 + masteryTier * 0.008)
-            .clamp(0.85, 1.30);
+        (base.flapScale + clampedUpgrade * 0.015).clamp(0.85, 1.30);
     final double nextSpeedScale =
-        (base.speedScale + clampedUpgrade * 0.02 + masteryTier * 0.01)
-            .clamp(0.85, 1.30);
+        (base.speedScale + clampedUpgrade * 0.02).clamp(0.85, 1.30);
     final double nextHitRadiusScale =
-        (base.hitRadiusScale - clampedUpgrade * 0.02 - masteryTier * 0.015)
-            .clamp(0.72, 1.10);
+        (base.hitRadiusScale - clampedUpgrade * 0.02).clamp(0.72, 1.10);
     final double nextMagnetScale =
-        (base.heartMagnetScale + clampedUpgrade * 0.08 + masteryTier * 0.05)
-            .clamp(1.0, 2.25);
-    final double nextInvuln =
-        base.invulnDuration + clampedUpgrade * 0.15 + masteryTier * 0.08;
-
-    int nextChargeEvery = base.heartChargeBonusEvery;
-    if (clampedUpgrade >= 5 || masteryTier >= 5) {
-      nextChargeEvery = nextChargeEvery == 0
-          ? 4
-          : math.max(2, nextChargeEvery - 1);
-    } else if ((clampedUpgrade >= 3 || masteryTier >= 2) &&
-        nextChargeEvery == 0) {
-      nextChargeEvery = 5;
-    }
+        (base.coinMagnetScale + clampedUpgrade * 0.10).clamp(1.0, 2.35);
 
     return ActiveBirdProfile(
       label: base.label,
@@ -1212,11 +892,7 @@ class ActiveBirdProfile {
       flapScale: nextFlapScale,
       speedScale: nextSpeedScale,
       hitRadiusScale: nextHitRadiusScale,
-      heartMagnetScale: nextMagnetScale,
-      startingHearts: nextStartingHearts,
-      maxHearts: nextMaxHearts,
-      invulnDuration: nextInvuln,
-      heartChargeBonusEvery: nextChargeEvery,
+      coinMagnetScale: nextMagnetScale,
       pitchScale: base.pitchScale,
       headgear: base.headgear,
       primaryLight: base.primaryLight,
@@ -1226,7 +902,6 @@ class ActiveBirdProfile {
       hatShade: base.hatShade,
       accentGlow: base.accentGlow,
       upgradeLevel: clampedUpgrade,
-      heartMasteryTier: masteryTier,
     );
   }
 
@@ -1237,11 +912,7 @@ class ActiveBirdProfile {
   final double flapScale;
   final double speedScale;
   final double hitRadiusScale;
-  final double heartMagnetScale;
-  final int startingHearts;
-  final int maxHearts;
-  final double invulnDuration;
-  final int heartChargeBonusEvery;
+  final double coinMagnetScale;
   final double pitchScale;
   final BirdHeadgear headgear;
   final Color primaryLight;
@@ -1251,7 +922,6 @@ class ActiveBirdProfile {
   final Color hatShade;
   final Color accentGlow;
   final int upgradeLevel;
-  final int heartMasteryTier;
 }
 
 enum ObstacleKind {
@@ -1261,20 +931,6 @@ enum ObstacleKind {
   crystalSpire,
   teslaCoil,
   skyDrone,
-}
-
-extension ObstacleKindConfig on ObstacleKind {
-  int get damageHearts => switch (this) {
-        ObstacleKind.teslaCoil => 2,
-        ObstacleKind.skyDrone => 2,
-        _ => 1,
-      };
-
-  String get hazardLabel => switch (this) {
-        ObstacleKind.teslaCoil => '⚡ 2♥',
-        ObstacleKind.skyDrone => '● 2♥',
-        _ => '1♥',
-      };
 }
 
 enum CelestialTheme {
@@ -1425,19 +1081,19 @@ enum MapTier {
 
 extension MapTierConfig on MapTier {
   String get label => switch (this) {
-        MapTier.bronze => 'Bronze Map',
-        MapTier.silver => 'Silver Map',
-        MapTier.gold => 'Gold Map',
-        MapTier.diamond => 'Diamond Map',
-        MapTier.platinum => 'Platinum Map',
+        MapTier.bronze => 'Stages 1 – 20',
+        MapTier.silver => 'Stages 21 – 40',
+        MapTier.gold => 'Stages 41 – 60',
+        MapTier.diamond => 'Stages 61 – 80',
+        MapTier.platinum => 'Stages 81 – 100',
       };
 
   String get shortLabel => switch (this) {
-        MapTier.bronze => 'Bronze',
-        MapTier.silver => 'Silver',
-        MapTier.gold => 'Gold',
-        MapTier.diamond => 'Diamond',
-        MapTier.platinum => 'Platinum',
+        MapTier.bronze => 'Stages 1–20',
+        MapTier.silver => 'Stages 21–40',
+        MapTier.gold => 'Stages 41–60',
+        MapTier.diamond => 'Stages 61–80',
+        MapTier.platinum => 'Stages 81–100',
       };
 
   String get stageRange => switch (this) {
@@ -2543,10 +2199,11 @@ class GameColors {
   static const Color birdBeakBottom = Color(0xFFE26800);
   static const Color hatBand = Color(0xFF281B12);
 
-  // Collectible Heart
-  static const Color heartBright = Color(0xFFFF8096);
-  static const Color heartRed = Color(0xFFE5253A);
-  static const Color heartDeep = Color(0xFF9E0F21);
+  // Collectible Golden Coin
+  static const Color coinBright = Color(0xFFFEF08A);
+  static const Color coinGold = Color(0xFFF59E0B);
+  static const Color coinDeep = Color(0xFFB45309);
+  static const Color coinRim = Color(0xFFFDE68A);
 
   // UI & Score Palette
   static const Color scoreRed = Color(0xFFE53E3E);
@@ -2572,18 +2229,6 @@ class GamePhysics {
   static const double pipeCapOverhang = 6.0;
   static const double pipeCapHeight = 28.0;
   static const double obstacle3dDepth = 12.0;
-  static const int maxHearts = 3;
-  static const int maxHeartsMilestoneScore = 10;
-  static const int goldenHeartSpawnInterval = 4;
-  static const int classicGoldenHeartPillars = 40;
-  static const int goldenHeartMilestoneScore = 25;
-
-  static bool isGoldenHeartSpawnIndex(int spawnIndex) =>
-      spawnIndex > 0 && spawnIndex % goldenHeartSpawnInterval == 0;
-
-  static int effectiveMaxHearts(BirdSkin bird) =>
-      math.max(maxHearts, bird.maxHearts);
-
-  static int effectiveMaxHeartsForProfile(ActiveBirdProfile profile) =>
-      math.max(maxHearts, profile.maxHearts);
+  static const int goldenCoinSpawnInterval = 2;
+  static const int classicGoldenCoinPillars = 8;
 }

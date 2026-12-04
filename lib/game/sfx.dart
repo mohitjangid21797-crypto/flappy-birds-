@@ -9,8 +9,9 @@ enum GameSfx {
   milestone,
   mapUnlock,
   birdUnlock,
-  heart,
-  shield,
+  coin,
+  levelUp,
+  rankUp,
   hit,
   die,
   swoosh,
@@ -25,8 +26,9 @@ class SoundController {
     'milestone',
     'mapUnlock',
     'birdUnlock',
-    'heart',
-    'shield',
+    'coin',
+    'levelUp',
+    'rankUp',
     'hit',
     'die',
     'swoosh',
@@ -175,18 +177,19 @@ class SoundController {
     switch (sfx) {
       case GameSfx.flap:
         HapticFeedback.lightImpact();
-      case GameSfx.shield:
       case GameSfx.hit:
         HapticFeedback.heavyImpact();
       case GameSfx.die:
       case GameSfx.mapUnlock:
       case GameSfx.birdUnlock:
+      case GameSfx.levelUp:
+      case GameSfx.rankUp:
         HapticFeedback.mediumImpact();
       case GameSfx.swoosh:
         HapticFeedback.selectionClick();
       case GameSfx.score:
       case GameSfx.milestone:
-      case GameSfx.heart:
+      case GameSfx.coin:
       case GameSfx.startup:
         break;
     }
@@ -204,10 +207,12 @@ class SoundController {
         return 0.95;
       case GameSfx.birdUnlock:
         return 0.95;
-      case GameSfx.heart:
-        return 0.90;
-      case GameSfx.shield:
-        return 0.95;
+      case GameSfx.coin:
+        return 0.88;
+      case GameSfx.levelUp:
+        return 0.96;
+      case GameSfx.rankUp:
+        return 0.98;
       case GameSfx.hit:
         return 1.0;
       case GameSfx.die:
@@ -246,10 +251,6 @@ class SoundController {
 
   void saveHighestLevel(int level) => writeWebHighestLevel(level);
 
-  int loadTotalHearts() => readWebTotalHearts() ?? 0;
-
-  void saveTotalHearts(int hearts) => writeWebTotalHearts(hearts);
-
   String? loadSelectedMap() => readWebSelectedMap();
 
   void saveSelectedMap(String mapId) => writeWebSelectedMap(mapId);
@@ -284,10 +285,6 @@ class SoundController {
 
   void saveSelectedBird(String birdId) => writeWebSelectedBird(birdId);
 
-  int loadSpentHearts() => readWebSpentHearts() ?? 0;
-
-  void saveSpentHearts(int hearts) => writeWebSpentHearts(hearts);
-
   String? loadPurchasedBirdsJson() => readWebPurchasedBirds();
 
   void savePurchasedBirdsJson(String json) => writeWebPurchasedBirds(json);
@@ -301,9 +298,15 @@ class SoundController {
 
   void saveBirdUpgradesJson(String json) => writeWebBirdUpgrades(json);
 
-  int loadGoldenHearts() => readWebGoldenHearts() ?? 0;
+  int loadGoldenCoins() =>
+      readWebGoldenCoins() ?? readWebGoldenHearts() ?? 0;
 
-  void saveGoldenHearts(int hearts) => writeWebGoldenHearts(hearts);
+  void saveGoldenCoins(int coins) {
+    writeWebGoldenCoins(coins);
+    writeWebGoldenHearts(coins);
+  }
+
+  int loadGoldenHeartsLegacy() => readWebGoldenHearts() ?? 0;
 
   int loadDiamonds() => readWebDiamonds() ?? 0;
 
@@ -325,8 +328,4 @@ class SoundController {
   String? loadAchievementsJson() => readWebAchievements();
 
   void saveAchievementsJson(String json) => writeWebAchievements(json);
-
-  int loadLastHeartsRemaining() => readWebLastHeartsRemaining() ?? 1;
-
-  void saveLastHeartsRemaining(int hearts) => writeWebLastHeartsRemaining(hearts);
 }

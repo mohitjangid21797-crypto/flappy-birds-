@@ -241,6 +241,12 @@ String? readWebBirdUpgrades() =>
 void writeWebBirdUpgrades(String json) =>
     _NativeLocalStorage.writeString('flappy_bird_upgrades', json);
 
+int? readWebGoldenCoins() =>
+    _NativeLocalStorage.readInt('flappy_golden_coins');
+
+void writeWebGoldenCoins(int coins) =>
+    _NativeLocalStorage.writeInt('flappy_golden_coins', coins);
+
 int? readWebGoldenHearts() =>
     _NativeLocalStorage.readInt('flappy_golden_hearts');
 

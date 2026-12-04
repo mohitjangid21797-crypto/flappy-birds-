@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'game_config.dart';
-import 'game_state.dart';
 
 class SeededRng {
   SeededRng(int seed) : _state = seed & 0xFFFFFFFF;
@@ -21,21 +20,21 @@ class DailyRunEntry {
   const DailyRunEntry({
     required this.id,
     required this.score,
-    required this.heartsCollected,
+    required this.coinsCollected,
     required this.skin,
     required this.timestampMs,
   });
 
   final String id;
   final int score;
-  final int heartsCollected;
+  final int coinsCollected;
   final BirdSkin skin;
   final int timestampMs;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'score': score,
-        'heartsCollected': heartsCollected,
+        'coinsCollected': coinsCollected,
         'skin': skin.name,
         'timestampMs': timestampMs,
       };
@@ -49,7 +48,7 @@ class DailyRunEntry {
     return DailyRunEntry(
       id: (json['id'] as String?) ?? '',
       score: (json['score'] as num?)?.toInt() ?? 0,
-      heartsCollected: (json['heartsCollected'] as num?)?.toInt() ?? 0,
+      coinsCollected: ((json['coinsCollected'] ?? json['heartsCollected']) as num?)?.toInt() ?? 0,
       skin: skin,
       timestampMs: (json['timestampMs'] as num?)?.toInt() ?? 0,
     );
@@ -127,28 +126,6 @@ class DailyCourseProfile {
   final double pipeSpacing;
 }
 
-class DailyLeaderboardRow {
-  const DailyLeaderboardRow({
-    required this.id,
-    required this.rank,
-    required this.name,
-    required this.score,
-    required this.isPlayer,
-    required this.isPlayerBest,
-    required this.subtitle,
-    this.skin,
-  });
-
-  final String id;
-  final int rank;
-  final String name;
-  final int score;
-  final bool isPlayer;
-  final bool isPlayerBest;
-  final String subtitle;
-  final BirdSkin? skin;
-}
-
 class DailyChallengeService {
   static const List<String> _courseTitles = [
     'Emerald Gauntlet',
@@ -207,7 +184,7 @@ class DailyChallengeService {
   static ({DailyChallengeStorage storage, bool isNewDailyBest}) recordRun({
     required DailyChallengeStorage current,
     required int score,
-    required int heartsCollected,
+    required int coinsCollected,
     required BirdSkin skin,
     String? dateKey,
   }) {
@@ -219,7 +196,7 @@ class DailyChallengeService {
     final DailyRunEntry newRun = DailyRunEntry(
       id: '${nowMs}_${base.attempts + 1}',
       score: score,
-      heartsCollected: heartsCollected,
+      coinsCollected: coinsCollected,
       skin: skin,
       timestampMs: nowMs,
     );
@@ -237,233 +214,5 @@ class DailyChallengeService {
       runs: updatedRuns.take(10).toList(),
     );
     return (storage: updated, isNewDailyBest: isNewDailyBest);
-  }
-
-  static List<DailyLeaderboardRow> buildLeaderboard(
-      DailyChallengeStorage storage) {
-    final SeededRng rng = SeededRng(hashDateKey(storage.dateKey) ^ 0x9E3779B9);
-
-    final List<DailyLeaderboardRow> combined = [
-      DailyLeaderboardRow(
-        id: 'target_champion',
-        rank: 0,
-        name: '2130 Ace Bot',
-        score: 28 + rng.nextInt(10),
-        isPlayer: false,
-        isPlayerBest: false,
-        subtitle: 'Daily Champion Target',
-      ),
-      DailyLeaderboardRow(
-        id: 'target_gold',
-        rank: 0,
-        name: 'Sky Captain Bot',
-        score: 18 + rng.nextInt(7),
-        isPlayer: false,
-        isPlayerBest: false,
-        subtitle: 'Daily Gold Target',
-      ),
-      DailyLeaderboardRow(
-        id: 'target_silver',
-        rank: 0,
-        name: 'Feather Pro Bot',
-        score: 10 + rng.nextInt(6),
-        isPlayer: false,
-        isPlayerBest: false,
-        subtitle: 'Daily Silver Target',
-      ),
-      DailyLeaderboardRow(
-        id: 'target_bronze',
-        rank: 0,
-        name: 'Rookie Wing Bot',
-        score: 4 + rng.nextInt(4),
-        isPlayer: false,
-        isPlayerBest: false,
-        subtitle: 'Daily Starter Target',
-      ),
-    ];
-
-    final List<DailyRunEntry> topRuns = storage.runs.take(5).toList();
-    for (int i = 0; i < topRuns.length; i++) {
-      final DailyRunEntry run = topRuns[i];
-      final bool isBest = i == 0 && run.score == storage.bestScore;
-      final DateTime dt =
-          DateTime.fromMillisecondsSinceEpoch(run.timestampMs);
-      final String timeStr =
-          '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
-      combined.add(
-        DailyLeaderboardRow(
-          id: run.id,
-          rank: 0,
-          name: isBest ? 'You (Daily Best)' : 'You (Run #${i + 1})',
-          score: run.score,
-          isPlayer: true,
-          isPlayerBest: isBest,
-          subtitle: '$timeStr · ${run.skin.label}',
-          skin: run.skin,
-        ),
-      );
-    }
-
-    combined.sort((a, b) {
-      if (b.score != a.score) return b.score.compareTo(a.score);
-      if (a.isPlayer != b.isPlayer) return a.isPlayer ? -1 : 1;
-      return 0;
-    });
-
-    return [
-      for (int i = 0; i < combined.length; i++)
-        DailyLeaderboardRow(
-          id: combined[i].id,
-          rank: i + 1,
-          name: combined[i].name,
-          score: combined[i].score,
-          isPlayer: combined[i].isPlayer,
-          isPlayerBest: combined[i].isPlayerBest,
-          subtitle: combined[i].subtitle,
-          skin: combined[i].skin,
-        ),
-    ];
-  }
-}
-
-class RankedEconomyLeaderboardRow {
-  const RankedEconomyLeaderboardRow({
-    required this.rank,
-    required this.medal,
-    required this.entry,
-  });
-
-  final int rank;
-  final MedalTier medal;
-  final EconomyLeaderboardEntry entry;
-
-  String get medalName => medal.label;
-}
-
-class EconomyLeaderboardService {
-  static const List<EconomyLeaderboardEntry> _rivals = <EconomyLeaderboardEntry>[
-    EconomyLeaderboardEntry(
-      id: 'rival_sky_monarch',
-      name: 'Aether Monarch',
-      level: 7,
-      heartsRemaining: 1,
-      diamonds: 1680,
-      achievementsCount: 8,
-      bestScore: 68,
-      totalPillars: 740,
-      isPlayer: false,
-    ),
-    EconomyLeaderboardEntry(
-      id: 'rival_aurora_wing',
-      name: 'Aurora Wing',
-      level: 5,
-      heartsRemaining: 0,
-      diamonds: 920,
-      achievementsCount: 7,
-      bestScore: 52,
-      totalPillars: 410,
-      isPlayer: false,
-    ),
-    EconomyLeaderboardEntry(
-      id: 'rival_gale_striker',
-      name: 'Gale Striker',
-      level: 4,
-      heartsRemaining: 1,
-      diamonds: 610,
-      achievementsCount: 5,
-      bestScore: 39,
-      totalPillars: 290,
-      isPlayer: false,
-    ),
-    EconomyLeaderboardEntry(
-      id: 'rival_canyon_glider',
-      name: 'Canyon Glider',
-      level: 4,
-      heartsRemaining: 2,
-      diamonds: 610,
-      achievementsCount: 4,
-      bestScore: 34,
-      totalPillars: 260,
-      isPlayer: false,
-    ),
-    EconomyLeaderboardEntry(
-      id: 'rival_cloud_drifter',
-      name: 'Cloud Drifter',
-      level: 3,
-      heartsRemaining: 1,
-      diamonds: 340,
-      achievementsCount: 4,
-      bestScore: 28,
-      totalPillars: 185,
-      isPlayer: false,
-    ),
-    EconomyLeaderboardEntry(
-      id: 'rival_sky_hopper',
-      name: 'Sky Hopper',
-      level: 2,
-      heartsRemaining: 0,
-      diamonds: 145,
-      achievementsCount: 2,
-      bestScore: 19,
-      totalPillars: 82,
-      isPlayer: false,
-    ),
-    EconomyLeaderboardEntry(
-      id: 'rival_rookie_wing',
-      name: 'Rookie Wing',
-      level: 1,
-      heartsRemaining: 1,
-      diamonds: 45,
-      achievementsCount: 1,
-      bestScore: 9,
-      totalPillars: 24,
-      isPlayer: false,
-    ),
-  ];
-
-  static List<RankedEconomyLeaderboardRow> buildLeaderboard({
-    String name = 'You',
-    required int level,
-    required int heartsRemaining,
-    required int diamonds,
-    required int achievementsCount,
-    required int bestScore,
-    required int totalPillars,
-    List<EconomyLeaderboardEntry>? rivalsOverride,
-  }) {
-    final List<EconomyLeaderboardEntry> combined = <EconomyLeaderboardEntry>[
-      ...(rivalsOverride ?? _rivals),
-      EconomyLeaderboardEntry(
-        id: 'player_you',
-        name: name,
-        level: level < 1 ? 1 : level,
-        heartsRemaining: heartsRemaining < 0 ? 0 : heartsRemaining,
-        diamonds: diamonds < 0 ? 0 : diamonds,
-        achievementsCount: achievementsCount < 0 ? 0 : achievementsCount,
-        bestScore: bestScore < 0 ? 0 : bestScore,
-        totalPillars: totalPillars < 0 ? 0 : totalPillars,
-        isPlayer: true,
-      ),
-    ];
-    combined.sort(EconomyLeaderboardEntry.compare);
-    final Set<MedalTier> assignedTopMedals = <MedalTier>{};
-    final List<RankedEconomyLeaderboardRow> rows = <RankedEconomyLeaderboardRow>[];
-    for (int i = 0; i < combined.length; i++) {
-      final int rank = i + 1;
-      MedalTier medal = MedalTierConfig.fromLeaderboardRank(rank);
-      if (medal != MedalTier.none && assignedTopMedals.contains(medal)) {
-        medal = MedalTier.none;
-      } else if (medal != MedalTier.none) {
-        assignedTopMedals.add(medal);
-      }
-      rows.add(
-        RankedEconomyLeaderboardRow(
-          rank: rank,
-          medal: medal,
-          entry: combined[i],
-        ),
-      );
-    }
-    return rows;
   }
 }
