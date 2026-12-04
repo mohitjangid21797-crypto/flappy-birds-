@@ -154,8 +154,14 @@ void main() {
     expect(sovereignProfile.heartMagnetScale, greaterThan(1.0));
   });
 
-  test('New obstacle kinds support breathing gaps and sky drone bounds', () {
+  test('New obstacle kinds support breathing gaps, sky drone bounds, and 2-heart hazard damage', () {
     expect(ObstacleKind.values.length, 6);
+    expect(ObstacleKind.teslaCoil.damageHearts, 2);
+    expect(ObstacleKind.skyDrone.damageHearts, 2);
+    expect(ObstacleKind.emeraldCylinder.damageHearts, 1);
+    expect(ObstacleKind.hoverPropellerGate.damageHearts, 1);
+    expect(ObstacleKind.beaconTower.damageHearts, 1);
+    expect(ObstacleKind.crystalSpire.damageHearts, 1);
 
     final PipePair tesla = PipePair(
       x: 300,
@@ -173,6 +179,36 @@ void main() {
       tesla.bottomPipeTopAt(1.0) - tesla.topPipeBottomAt(1.0),
       closeTo(tesla.currentGapHeight(1.0), 0.001),
     );
+  });
+
+  test('Hearts increase bird capabilities via Heart Mastery and per-bird upgrades', () {
+    expect(HeartProgression.heartMasteryTier(0), 0);
+    expect(HeartProgression.heartMasteryTier(10), 1);
+    expect(HeartProgression.heartMasteryTier(30), 2);
+    expect(HeartProgression.heartMasteryTier(75), 3);
+    expect(HeartProgression.heartMasteryTier(150), 4);
+    expect(HeartProgression.heartMasteryTier(300), 5);
+    expect(HeartProgression.birdUpgradeCost(0), 10);
+    expect(HeartProgression.birdUpgradeCost(4), 80);
+    expect(HeartProgression.birdUpgradeCost(5), isNull);
+
+    final ActiveBirdProfile base = ActiveBirdProfile.resolve(BirdSkin.skyCap);
+    final ActiveBirdProfile boosted = ActiveBirdProfile.resolve(
+      BirdSkin.skyCap,
+      null,
+      150, // mastery tier 4
+      5, // max upgrade level 5
+    );
+    expect(boosted.heartMasteryTier, 4);
+    expect(boosted.upgradeLevel, 5);
+    expect(boosted.maxHearts, greaterThan(base.maxHearts));
+    expect(boosted.startingHearts, greaterThan(base.startingHearts));
+    expect(boosted.invulnDuration, greaterThan(base.invulnDuration));
+    expect(boosted.heartMagnetScale, greaterThan(base.heartMagnetScale));
+    expect(boosted.gravityScale, lessThan(base.gravityScale));
+    expect(boosted.flapScale, greaterThan(base.flapScale));
+    expect(boosted.speedScale, greaterThan(base.speedScale));
+    expect(boosted.hitRadiusScale, lessThan(base.hitRadiusScale));
   });
 
   test('Difficulty levels adjust pipe speed and gap size', () {

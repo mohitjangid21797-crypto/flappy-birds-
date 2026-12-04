@@ -478,6 +478,20 @@
           }
         } catch (e) {}
       };
+
+      window.flappyGetBirdUpgrades = function () {
+        try {
+          return window.localStorage.getItem('flappy_bird_upgrades') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetBirdUpgrades = function (json) {
+        try {
+          window.localStorage.setItem('flappy_bird_upgrades', String(json));
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

@@ -45,3 +45,7 @@ void writeWebPurchasedBirds(String json) {}
 String? readWebSelectedPremiumBird() => null;
 
 void writeWebSelectedPremiumBird(String skinId) {}
+
+String? readWebBirdUpgrades() => null;
+
+void writeWebBirdUpgrades(String json) {}

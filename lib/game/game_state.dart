@@ -344,6 +344,32 @@ class HeartProgression {
     }
     return null;
   }
+
+  static const int maxBirdUpgradeLevel = 5;
+
+  static const List<int> birdUpgradeCosts = <int>[10, 20, 35, 55, 80];
+
+  static int birdUpgradeCost(int currentLevel) {
+    if (currentLevel < 0 || currentLevel >= maxBirdUpgradeLevel) return 0;
+    return birdUpgradeCosts[currentLevel];
+  }
+
+  static int birdUpgradeLevelFor(
+    String birdId,
+    Map<String, int> upgrades,
+  ) =>
+      (upgrades[birdId] ?? 0).clamp(0, maxBirdUpgradeLevel);
+
+  static int heartMasteryTier(int totalHearts) =>
+      ActiveBirdProfile.masteryTierForHearts(totalHearts);
+
+  static int? nextHeartMasteryThreshold(int totalHearts) {
+    const List<int> thresholds = <int>[10, 30, 75, 150, 300];
+    for (final int t in thresholds) {
+      if (totalHearts < t) return t;
+    }
+    return null;
+  }
 }
 
 

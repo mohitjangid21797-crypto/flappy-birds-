@@ -44,9 +44,19 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   PremiumBirdSkin? _selectedPremiumSkin;
   int _spentHearts = 0;
   List<String> _purchasedBirds = <String>[];
+  Map<String, int> _birdUpgrades = <String, int>{};
 
-  ActiveBirdProfile get _activeBirdProfile =>
-      ActiveBirdProfile.resolve(_birdSkin, _selectedPremiumSkin);
+  String get _activeBirdKey => _selectedPremiumSkin?.name ?? _birdSkin.name;
+
+  int get _currentBirdUpgradeLevel =>
+      HeartProgression.birdUpgradeLevelFor(_activeBirdKey, _birdUpgrades);
+
+  ActiveBirdProfile get _activeBirdProfile => ActiveBirdProfile.resolve(
+        _birdSkin,
+        _selectedPremiumSkin,
+        _totalHeartsCollected,
+        _currentBirdUpgradeLevel,
+      );
 
   GameMap? _selectedMapVal;
   GameMap get _selectedMap => _selectedMapVal ?? GameMap.skyPastel;
@@ -165,6 +175,21 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         final dynamic decoded = jsonDecode(purchasedRaw);
         if (decoded is List) {
           _purchasedBirds = decoded.whereType<String>().toList();
+        }
+      } catch (_) {}
+    }
+    final String? upgradesRaw = _sfx.loadBirdUpgradesJson();
+    if (upgradesRaw != null && upgradesRaw.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(upgradesRaw);
+        if (decoded is Map) {
+          _birdUpgrades = <String, int>{
+            for (final MapEntry<dynamic, dynamic> entry in decoded.entries)
+              if (entry.key is String && entry.value is num)
+                entry.key as String: (entry.value as num)
+                    .toInt()
+                    .clamp(0, HeartProgression.maxBirdUpgradeLevel),
+          };
         }
       } catch (_) {}
     }
@@ -532,11 +557,34 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         return;
       }
 
-      if (_invulnTimer <= 0 && _checkPipeCollision()) {
-        if (_mode.heartsEnabled && _heartsRemaining > 0) {
-          _consumeShield(fromGround: false);
-        } else {
-          _triggerCrash(hitGround: false);
+      if (_invulnTimer <= 0) {
+        final PipePair? hitPipe = _checkPipeCollision();
+        if (hitPipe != null) {
+          final int damage = hitPipe.kind.damageHearts;
+          if (_mode.heartsEnabled && _heartsRemaining >= damage) {
+            _consumeShield(
+              fromGround: false,
+              damage: damage,
+              obstacleKind: hitPipe.kind,
+            );
+          } else {
+            if (_mode.heartsEnabled) {
+              _heartsRemaining = 0;
+              if (damage >= 2) {
+                _feedbacks.add(
+                  FloatingFeedback(
+                    x: _birdX,
+                    y: _birdY - 38,
+                    text: '-$damage ♥',
+                    color: GameColors.heartRed,
+                    life: 1.25,
+                    maxLife: 1.25,
+                  ),
+                );
+              }
+            }
+            _triggerCrash(hitGround: false);
+          }
         }
       }
       return;
@@ -777,12 +825,19 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     }
   }
 
-  void _consumeShield({required bool fromGround}) {
-    _heartsRemaining = math.max(0, _heartsRemaining - 1);
+  void _consumeShield({
+    required bool fromGround,
+    int damage = 1,
+    ObstacleKind? obstacleKind,
+  }) {
+    _heartsRemaining = math.max(0, _heartsRemaining - damage);
     _invulnTimer = _activeBirdProfile.invulnDuration;
-    _flashAlpha = 0.45;
-    _shakeTimer = 0.16;
+    _flashAlpha = damage >= 2 ? 0.62 : 0.45;
+    _shakeTimer = damage >= 2 ? 0.22 : 0.16;
     _sfx.play(GameSfx.shield);
+    if (damage >= 2) {
+      _sfx.play(GameSfx.hit);
+    }
 
     if (fromGround) {
       _birdY = _groundTop - _effectiveHitRadius - 12;
@@ -791,30 +846,42 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _birdAngle = -0.35;
     }
 
+    final String feedbackText = damage >= 2 ? '-$damage ♥' : 'SHIELD! -1 ♥';
+    final Color feedbackColor =
+        damage >= 2 ? GameColors.heartRed : GameColors.brandNavy;
+
     _feedbacks.add(
       FloatingFeedback(
         x: _birdX,
-        y: _birdY - 26,
-        text: 'SHIELD!',
-        color: GameColors.brandNavy,
-        life: 0.95,
-        maxLife: 0.95,
+        y: damage >= 2 ? _birdY - 38 : _birdY - 26,
+        text: feedbackText,
+        color: feedbackColor,
+        life: damage >= 2 ? 1.25 : 1.05,
+        maxLife: damage >= 2 ? 1.25 : 1.05,
       ),
     );
 
-    for (int i = 0; i < 12; i++) {
-      final double a = (math.pi * 2 / 12) * i;
+    final int burstCount = damage >= 2 ? 18 : 12;
+    for (int i = 0; i < burstCount; i++) {
+      final double a = (math.pi * 2 / burstCount) * i;
       _particles.add(
         FlapParticle(
           x: _birdX,
           y: _birdY,
-          vx: math.cos(a) * 120,
-          vy: math.sin(a) * 120,
-          size: 5,
-          life: 0.4,
-          maxLife: 0.4,
-          color:
-              i.isEven ? GameColors.heartBright : _activeBirdProfile.primaryLight,
+          vx: math.cos(a) * (damage >= 2 ? 148 : 120),
+          vy: math.sin(a) * (damage >= 2 ? 148 : 120),
+          size: damage >= 2 ? 5.8 : 5.0,
+          life: 0.45,
+          maxLife: 0.45,
+          color: damage >= 2
+              ? (i.isEven
+                  ? (obstacleKind == ObstacleKind.teslaCoil
+                      ? GameColors.teslaArc
+                      : GameColors.droneCoreGlow)
+                  : Colors.white)
+              : (i.isEven
+                  ? GameColors.heartBright
+                  : _activeBirdProfile.primaryLight),
         ),
       );
     }
@@ -935,7 +1002,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     }
   }
 
-  bool _checkPipeCollision() {
+  PipePair? _checkPipeCollision() {
     final double bx = _birdX;
     final double by = _birdY;
     final double r = _effectiveHitRadius;
@@ -948,7 +1015,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         final double dy = by - droneY;
         final double combinedR = r + PipePair.skyDroneHitRadius;
         if (dx * dx + dy * dy < combinedR * combinedR) {
-          return true;
+          return pipe;
         }
         continue;
       }
@@ -979,7 +1046,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           );
           if (_circleIntersectsRect(bx, by, r, topShaft) ||
               _circleIntersectsRect(bx, by, r, topTipCore)) {
-            return true;
+            return pipe;
           }
         }
         if (bottomTop < _groundTop) {
@@ -998,7 +1065,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           );
           if (_circleIntersectsRect(bx, by, r, bottomShaft) ||
               _circleIntersectsRect(bx, by, r, bottomTipCore)) {
-            return true;
+            return pipe;
           }
         }
         continue;
@@ -1019,7 +1086,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         );
         if (_circleIntersectsRect(bx, by, r, topShaft) ||
             _circleIntersectsRect(bx, by, r, topCap)) {
-          return true;
+          return pipe;
         }
       }
 
@@ -1038,12 +1105,12 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         );
         if (_circleIntersectsRect(bx, by, r, bottomShaft) ||
             _circleIntersectsRect(bx, by, r, bottomCap)) {
-          return true;
+          return pipe;
         }
       }
     }
 
-    return false;
+    return null;
   }
 
   bool _circleIntersectsRect(double cx, double cy, double r, Rect rect) {
@@ -1275,6 +1342,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           totalHearts: _totalHeartsCollected,
           spentHearts: _spentHearts,
           purchasedBirds: _purchasedBirds,
+          birdUpgrades: _birdUpgrades,
         ),
       ),
     );
@@ -1282,17 +1350,23 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     if (res != null) {
       _sfx.saveSpentHearts(res.spentHearts);
       _sfx.savePurchasedBirdsJson(jsonEncode(res.purchasedBirds));
+      _sfx.saveBirdUpgradesJson(jsonEncode(res.birdUpgrades));
       _sfx.saveSelectedBird(res.selectedBird.name);
       _sfx.saveSelectedPremiumBird(res.selectedPremiumSkin?.name);
+      final String nextKey =
+          res.selectedPremiumSkin?.name ?? res.selectedBird.name;
       final ActiveBirdProfile nextProfile = ActiveBirdProfile.resolve(
         res.selectedBird,
         res.selectedPremiumSkin,
+        _totalHeartsCollected,
+        HeartProgression.birdUpgradeLevelFor(nextKey, res.birdUpgrades),
       );
       _sfx.setSkinPitch(nextProfile.pitchScale);
       _sfx.play(GameSfx.flap);
       setState(() {
         _spentHearts = res.spentHearts;
         _purchasedBirds = res.purchasedBirds;
+        _birdUpgrades = res.birdUpgrades;
         _birdSkin = res.selectedBird;
         _selectedPremiumSkin = res.selectedPremiumSkin;
       });
@@ -1924,6 +1998,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                   selectedMap: _selectedMap,
                                   totalHearts: _totalHeartsCollected,
                                   purchasedBirds: _purchasedBirds,
+                                  birdUpgrades: _birdUpgrades,
                                   onPressed: _openBirdsScreen,
                                 ),
                               ),
@@ -1941,8 +2016,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           IgnorePointer(
                             child: Text(
                               _isHomeMatch
-                                  ? '★ Home Turf Match · ${_activeBirdProfile.label} in ${_selectedMap.biomeName} (+15% Magnet)'
-                                  : '${_activeBirdProfile.role} · Best for ${_selectedMap.label}: ${_selectedMap.recommendedBird.label}',
+                                  ? '★ Home Match · ${_activeBirdProfile.label} · ${_activeBirdProfile.startingHearts}♥/${_activeBirdProfile.maxHearts}♥ Max${_currentBirdUpgradeLevel > 0 ? ' · Up Lv$_currentBirdUpgradeLevel' : ''}'
+                                  : '${_activeBirdProfile.role} · ${_activeBirdProfile.startingHearts}♥/${_activeBirdProfile.maxHearts}♥ · ⚡/● deal 2♥ dmg',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
@@ -2977,6 +3052,7 @@ class _BirdsScreenButton extends StatelessWidget {
     required this.onPressed,
     this.selectedPremiumSkin,
     this.purchasedBirds = const <String>[],
+    this.birdUpgrades = const <String, int>{},
   });
 
   final BirdSkin selectedBird;
@@ -2984,12 +3060,19 @@ class _BirdsScreenButton extends StatelessWidget {
   final GameMap selectedMap;
   final int totalHearts;
   final List<String> purchasedBirds;
+  final Map<String, int> birdUpgrades;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final ActiveBirdProfile profile =
-        ActiveBirdProfile.resolve(selectedBird, selectedPremiumSkin);
+    final String activeKey = selectedPremiumSkin?.name ?? selectedBird.name;
+    final int upgLv = HeartProgression.birdUpgradeLevelFor(activeKey, birdUpgrades);
+    final ActiveBirdProfile profile = ActiveBirdProfile.resolve(
+      selectedBird,
+      selectedPremiumSkin,
+      totalHearts,
+      upgLv,
+    );
     final int unlockedCount = BirdSkin.values
         .where((BirdSkin b) => HeartProgression.isBirdUnlocked(
               b,
@@ -3039,7 +3122,7 @@ class _BirdsScreenButton extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Birds · ${profile.label}',
+                      'Birds · ${profile.label}${upgLv > 0 ? ' +$upgLv' : ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -3050,8 +3133,8 @@ class _BirdsScreenButton extends StatelessWidget {
                     ),
                     Text(
                       isMatch
-                          ? '★ $unlockedCount/${BirdSkin.values.length} Unlocked'
-                          : '$unlockedCount/${BirdSkin.values.length} Unlocked',
+                          ? '★ $unlockedCount/${BirdSkin.values.length} · ${profile.maxHearts}♥ Max'
+                          : '$unlockedCount/${BirdSkin.values.length} · ${profile.maxHearts}♥ Max',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(

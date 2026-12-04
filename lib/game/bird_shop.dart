@@ -14,6 +14,8 @@ class BirdShop extends StatelessWidget {
     required this.shopFeedback,
     required this.onPurchasePremiumSkin,
     required this.onSelectPremiumSkin,
+    this.birdUpgrades = const <String, int>{},
+    this.onUpgradePremiumSkin,
   });
 
   final int totalHearts;
@@ -23,6 +25,8 @@ class BirdShop extends StatelessWidget {
   final String? shopFeedback;
   final void Function(PremiumBirdSkin skin, int price) onPurchasePremiumSkin;
   final ValueChanged<PremiumBirdSkin> onSelectPremiumSkin;
+  final Map<String, int> birdUpgrades;
+  final void Function(PremiumBirdSkin skin, int cost)? onUpgradePremiumSkin;
 
   @override
   Widget build(BuildContext context) {
@@ -139,7 +143,12 @@ class BirdShop extends StatelessWidget {
             final List<Widget> cards = PremiumBirdSkin.values
                 .map((PremiumBirdSkin skin) => _PremiumSkinCard(
                       skin: skin,
+                      totalHearts: totalHearts,
                       availableHearts: availableHearts,
+                      upgradeLevel: HeartProgression.birdUpgradeLevelFor(
+                        skin.name,
+                        birdUpgrades,
+                      ),
                       owned: HeartProgression.isPremiumSkinUnlocked(
                         skin,
                         purchasedBirds,
@@ -148,6 +157,9 @@ class BirdShop extends StatelessWidget {
                       onPurchase: () =>
                           onPurchasePremiumSkin(skin, skin.shopPrice),
                       onEquip: () => onSelectPremiumSkin(skin),
+                      onUpgrade: onUpgradePremiumSkin == null
+                          ? null
+                          : (int cost) => onUpgradePremiumSkin!(skin, cost),
                     ))
                 .toList();
 
@@ -193,34 +205,51 @@ class BirdShop extends StatelessWidget {
 class _PremiumSkinCard extends StatelessWidget {
   const _PremiumSkinCard({
     required this.skin,
+    required this.totalHearts,
     required this.availableHearts,
+    required this.upgradeLevel,
     required this.owned,
     required this.equipped,
     required this.onPurchase,
     required this.onEquip,
+    this.onUpgrade,
   });
 
   final PremiumBirdSkin skin;
+  final int totalHearts;
   final int availableHearts;
+  final int upgradeLevel;
   final bool owned;
   final bool equipped;
   final VoidCallback onPurchase;
   final VoidCallback onEquip;
+  final ValueChanged<int>? onUpgrade;
 
   @override
   Widget build(BuildContext context) {
+    final ActiveBirdProfile resolved = ActiveBirdProfile.resolve(
+      BirdSkin.skyCap,
+      skin,
+      totalHearts,
+      upgradeLevel,
+    );
     final bool canAfford = availableHearts >= skin.shopPrice;
     final int deficit = (skin.shopPrice - availableHearts).clamp(0, 999999);
     final double progress = (availableHearts / skin.shopPrice).clamp(0.0, 1.0);
+    final int upgradeCost = HeartProgression.birdUpgradeCost(upgradeLevel);
+    final bool isMaxUpgrade =
+        upgradeLevel >= HeartProgression.maxBirdUpgradeLevel;
+    final bool canUpgrade =
+        owned && !isMaxUpgrade && availableHearts >= upgradeCost;
 
     final double glideScore =
-        ((1.15 - skin.gravityScale) / 0.40).clamp(0.25, 1.0);
+        ((1.15 - resolved.gravityScale) / 0.45).clamp(0.25, 1.0);
     final double speedScore =
-        ((skin.speedScale - 0.85) / 0.30).clamp(0.25, 1.0);
+        ((resolved.speedScale - 0.85) / 0.40).clamp(0.25, 1.0);
     final double agilityScore =
-        ((1.05 - skin.hitRadiusScale) / 0.24).clamp(0.25, 1.0);
+        ((1.05 - resolved.hitRadiusScale) / 0.32).clamp(0.25, 1.0);
     final double magnetScore =
-        ((skin.heartMagnetScale - 0.85) / 0.75).clamp(0.25, 1.0);
+        ((resolved.heartMagnetScale - 0.85) / 1.10).clamp(0.25, 1.0);
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -377,7 +406,7 @@ class _PremiumSkinCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Start ${skin.startingHearts}♥ · Max ${skin.maxHearts}♥ · ${skin.invulnDuration.toStringAsFixed(1)}s Shield · Bonus ♥ every ${skin.heartChargeBonusEvery}p',
+            'Start ${resolved.startingHearts}♥ · Max ${resolved.maxHearts}♥ · ${resolved.invulnDuration.toStringAsFixed(2)}s Shield · Bonus ♥/${resolved.heartChargeBonusEvery}p',
             style: const TextStyle(
               color: Color(0xFF64748B),
               fontSize: 10.5,
@@ -437,29 +466,83 @@ class _PremiumSkinCard extends StatelessWidget {
               ),
             ),
           ] else
-            Material(
-              color: equipped ? GameColors.brandNavy : GameColors.accentSky,
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                onTap: onEquip,
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  child: Text(
-                    equipped ? 'Equipped · Fly' : 'Equip Skin',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
+            Row(
+              children: [
+                Expanded(
+                  child: Material(
+                    color: equipped ? GameColors.brandNavy : GameColors.accentSky,
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: onEquip,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 10,
+                        ),
+                        child: Text(
+                          equipped ? 'Equipped · Fly' : 'Equip Skin',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+                if (onUpgrade != null) ...[
+                  const SizedBox(width: 8),
+                  Material(
+                    color: isMaxUpgrade
+                        ? const Color(0xFFECFDF5)
+                        : (canUpgrade
+                            ? GameColors.heartRed
+                            : const Color(0xFFF1F5F9)),
+                    borderRadius: BorderRadius.circular(12),
+                    child: InkWell(
+                      onTap: isMaxUpgrade ? null : () => onUpgrade!(upgradeCost),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 44),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: isMaxUpgrade
+                              ? Border.all(color: const Color(0xFF10B981))
+                              : (canUpgrade
+                                  ? null
+                                  : Border.all(
+                                      color: GameColors.panelBorder
+                                          .withValues(alpha: 0.14),
+                                    )),
+                        ),
+                        child: Text(
+                          isMaxUpgrade
+                              ? 'MAX Lv5'
+                              : 'Up +1 · $upgradeCost ♥',
+                          style: TextStyle(
+                            color: isMaxUpgrade
+                                ? const Color(0xFF15803D)
+                                : (canUpgrade
+                                    ? Colors.white
+                                    : const Color(0xFF64748B)),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
         ],
       ),

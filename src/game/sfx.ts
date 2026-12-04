@@ -708,3 +708,34 @@ export function saveSelectedPremiumBird(skinId: string | null): void {
     // Ignore storage quota errors
   }
 }
+
+export function loadBirdUpgrades(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem('flappy_bird_upgrades');
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const result: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        result[k] = Math.max(0, Math.min(5, Math.floor(v)));
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function saveBirdUpgrades(upgrades: Record<string, number>): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_bird_upgrades',
+      JSON.stringify(upgrades)
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}

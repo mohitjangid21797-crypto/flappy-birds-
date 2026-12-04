@@ -1969,6 +1969,58 @@ class FlappyScenePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
+
+    _drawHazardDamageTag(
+      canvas: canvas,
+      center: Offset(
+        capRect.center.dx,
+        capAtBottom ? capRect.top + 12 : capRect.bottom - 12,
+      ),
+      label: '⚡-2♥',
+      accentColor: GameColors.teslaArc,
+    );
+  }
+
+  void _drawHazardDamageTag({
+    required Canvas canvas,
+    required Offset center,
+    required String label,
+    required Color accentColor,
+  }) {
+    final TextPainter tp = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: const TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w900,
+          color: Colors.white,
+          letterSpacing: 0.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    final Rect pillRect = Rect.fromCenter(
+      center: center,
+      width: tp.width + 10,
+      height: tp.height + 4,
+    );
+    final RRect pill = RRect.fromRectAndRadius(pillRect, const Radius.circular(6));
+    canvas.drawRRect(
+      pill,
+      Paint()..color = const Color(0xD90F172A),
+    );
+    canvas.drawRRect(
+      pill,
+      Paint()
+        ..color = accentColor.withValues(alpha: 0.9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    tp.paint(
+      canvas,
+      Offset(center.dx - tp.width / 2, center.dy - tp.height / 2),
+    );
   }
 
   void _drawSkyDrone3D({
@@ -2076,6 +2128,13 @@ class FlappyScenePainter extends CustomPainter {
             const Color(0xFFBE123C),
           ],
         ).createShader(Rect.fromCircle(center: center, radius: 6.5)),
+    );
+
+    _drawHazardDamageTag(
+      canvas: canvas,
+      center: Offset(center.dx, center.dy - 40),
+      label: '●-2♥',
+      accentColor: GameColors.droneCoreGlow,
     );
   }
 
@@ -2461,11 +2520,13 @@ class FlappyScenePainter extends CustomPainter {
 
   void _drawFloatingFeedbacks(Canvas canvas) {
     for (final FloatingFeedback fb in feedbacks) {
+      final bool isDamagePopup =
+          fb.text.startsWith('-') && fb.text.contains('♥');
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: fb.text,
           style: TextStyle(
-            fontSize: 18,
+            fontSize: isDamagePopup ? 19 : 18,
             fontWeight: FontWeight.w900,
             color: fb.color.withValues(alpha: fb.alpha),
             shadows: [
@@ -2478,6 +2539,32 @@ class FlappyScenePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
+
+      if (isDamagePopup) {
+        final Rect badgeRect = Rect.fromCenter(
+          center: Offset(fb.x, fb.y),
+          width: tp.width + 18,
+          height: tp.height + 8,
+        );
+        final RRect badgeRRect =
+            RRect.fromRectAndRadius(badgeRect, const Radius.circular(12));
+        canvas.drawRRect(
+          badgeRRect.shift(const Offset(0, 2)),
+          Paint()..color = const Color(0xFF0F172A).withValues(alpha: 0.25 * fb.alpha),
+        );
+        canvas.drawRRect(
+          badgeRRect,
+          Paint()..color = const Color(0xFFFFF1F2).withValues(alpha: 0.96 * fb.alpha),
+        );
+        canvas.drawRRect(
+          badgeRRect,
+          Paint()
+            ..color = GameColors.heartRed.withValues(alpha: fb.alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+      }
+
       tp.paint(canvas, Offset(fb.x - tp.width / 2, fb.y - tp.height / 2));
     }
   }

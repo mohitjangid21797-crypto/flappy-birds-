@@ -76,6 +76,10 @@ export type ObstacleKind =
   | 'teslaCoil'
   | 'skyDrone';
 
+export function getObstacleDamageHearts(kind: ObstacleKind): number {
+  return kind === 'teslaCoil' || kind === 'skyDrone' ? 2 : 1;
+}
+
 export type MedalTier = 'NONE' | 'BRONZE' | 'SILVER' | 'GOLD' | 'PLATINUM';
 
 export interface ModeConfig {
@@ -196,6 +200,8 @@ export interface BirdCapabilities {
   hatCrown: string;
   hatShade: string;
   accentGlow: string;
+  upgradeLevel?: number;
+  heartMasteryTier?: number;
 }
 
 export type SkinPalette = BirdCapabilities;
@@ -622,37 +628,142 @@ export const PREMIUM_BIRD_SKIN_ORDER: PremiumBirdSkin[] = [
   'prismaticApex',
 ];
 
+export const MAX_BIRD_UPGRADE_LEVEL = 5;
+export const BIRD_UPGRADE_COSTS = [10, 20, 35, 55, 80] as const;
+
+export function getBirdUpgradeCost(currentLevel: number): number {
+  if (currentLevel < 0 || currentLevel >= MAX_BIRD_UPGRADE_LEVEL) return 0;
+  return BIRD_UPGRADE_COSTS[currentLevel];
+}
+
+export function getBirdUpgradeLevel(
+  birdId: string,
+  upgrades: Record<string, number>
+): number {
+  const raw = upgrades[birdId] ?? 0;
+  return Math.max(0, Math.min(MAX_BIRD_UPGRADE_LEVEL, Math.floor(raw)));
+}
+
+export function getHeartMasteryTier(totalHearts: number): number {
+  if (totalHearts >= 300) return 5;
+  if (totalHearts >= 150) return 4;
+  if (totalHearts >= 75) return 3;
+  if (totalHearts >= 30) return 2;
+  if (totalHearts >= 10) return 1;
+  return 0;
+}
+
+export function getNextHeartMasteryThreshold(totalHearts: number): number | null {
+  for (const t of [10, 30, 75, 150, 300]) {
+    if (totalHearts < t) return t;
+  }
+  return null;
+}
+
 export function resolveActiveBirdCapabilities(
   baseBird: BirdSkin,
-  premiumSkin: PremiumBirdSkin | null
+  premiumSkin: PremiumBirdSkin | null,
+  totalHearts = 0,
+  upgradeLevel = 0
 ): BirdCapabilities {
   const base = BIRD_SKINS[baseBird];
-  if (!premiumSkin) return base;
-  const prem = PREMIUM_BIRD_SKINS[premiumSkin];
-  if (!prem) return base;
+  const prem = premiumSkin ? PREMIUM_BIRD_SKINS[premiumSkin] : null;
+  const raw: BirdCapabilities = prem
+    ? {
+        ...base,
+        label: prem.label,
+        role: prem.role,
+        capabilitySummary: prem.capabilitySummary,
+        shopPrice: prem.shopPrice,
+        gravityScale: prem.gravityScale,
+        flapScale: prem.flapScale,
+        speedScale: prem.speedScale,
+        hitRadiusScale: prem.hitRadiusScale,
+        heartMagnetScale: prem.heartMagnetScale,
+        startingHearts: prem.startingHearts,
+        maxHearts: prem.maxHearts,
+        invulnDuration: prem.invulnDuration,
+        heartChargeBonusEvery: prem.heartChargeBonusEvery,
+        pitchScale: prem.pitchScale,
+        headgear: prem.headgear,
+        primaryLight: prem.primaryLight,
+        primaryMid: prem.primaryMid,
+        primaryDark: prem.primaryDark,
+        hatCrown: prem.hatCrown,
+        hatShade: prem.hatShade,
+        accentGlow: prem.accentGlow,
+      }
+    : base;
+
+  const clampedUpgrade = Math.max(0, Math.min(MAX_BIRD_UPGRADE_LEVEL, Math.floor(upgradeLevel)));
+  const masteryTier = getHeartMasteryTier(totalHearts);
+  if (clampedUpgrade === 0 && masteryTier === 0) {
+    return { ...raw, upgradeLevel: 0, heartMasteryTier: 0 };
+  }
+
+  const bonusMaxHearts =
+    (clampedUpgrade >= 5 ? 2 : clampedUpgrade >= 2 ? 1 : 0) +
+    (masteryTier >= 3 ? 1 : 0);
+  const nextMaxHearts =
+    Math.max(PHYSICS.maxHearts, raw.maxHearts) + bonusMaxHearts;
+  const bonusStartHearts =
+    (clampedUpgrade >= 4 ? 1 : 0) + (masteryTier >= 4 ? 1 : 0);
+  const nextStartingHearts = Math.max(
+    1,
+    Math.min(nextMaxHearts, raw.startingHearts + bonusStartHearts)
+  );
+
+  const clamp = (v: number, lo: number, hi: number) =>
+    Math.max(lo, Math.min(hi, v));
+  const nextGravityScale = clamp(
+    raw.gravityScale - clampedUpgrade * 0.02 - masteryTier * 0.01,
+    0.7,
+    1.25
+  );
+  const nextFlapScale = clamp(
+    raw.flapScale + clampedUpgrade * 0.015 + masteryTier * 0.008,
+    0.85,
+    1.3
+  );
+  const nextSpeedScale = clamp(
+    raw.speedScale + clampedUpgrade * 0.02 + masteryTier * 0.01,
+    0.85,
+    1.3
+  );
+  const nextHitRadiusScale = clamp(
+    raw.hitRadiusScale - clampedUpgrade * 0.02 - masteryTier * 0.015,
+    0.72,
+    1.1
+  );
+  const nextMagnetScale = clamp(
+    raw.heartMagnetScale + clampedUpgrade * 0.08 + masteryTier * 0.05,
+    1.0,
+    2.25
+  );
+  const nextInvuln =
+    raw.invulnDuration + clampedUpgrade * 0.15 + masteryTier * 0.08;
+
+  let nextChargeEvery = raw.heartChargeBonusEvery;
+  if (clampedUpgrade >= 5 || masteryTier >= 5) {
+    nextChargeEvery =
+      nextChargeEvery === 0 ? 4 : Math.max(2, nextChargeEvery - 1);
+  } else if ((clampedUpgrade >= 3 || masteryTier >= 2) && nextChargeEvery === 0) {
+    nextChargeEvery = 5;
+  }
+
   return {
-    ...base,
-    label: prem.label,
-    role: prem.role,
-    capabilitySummary: prem.capabilitySummary,
-    shopPrice: prem.shopPrice,
-    gravityScale: prem.gravityScale,
-    flapScale: prem.flapScale,
-    speedScale: prem.speedScale,
-    hitRadiusScale: prem.hitRadiusScale,
-    heartMagnetScale: prem.heartMagnetScale,
-    startingHearts: prem.startingHearts,
-    maxHearts: prem.maxHearts,
-    invulnDuration: prem.invulnDuration,
-    heartChargeBonusEvery: prem.heartChargeBonusEvery,
-    pitchScale: prem.pitchScale,
-    headgear: prem.headgear,
-    primaryLight: prem.primaryLight,
-    primaryMid: prem.primaryMid,
-    primaryDark: prem.primaryDark,
-    hatCrown: prem.hatCrown,
-    hatShade: prem.hatShade,
-    accentGlow: prem.accentGlow,
+    ...raw,
+    gravityScale: nextGravityScale,
+    flapScale: nextFlapScale,
+    speedScale: nextSpeedScale,
+    hitRadiusScale: nextHitRadiusScale,
+    heartMagnetScale: nextMagnetScale,
+    startingHearts: nextStartingHearts,
+    maxHearts: nextMaxHearts,
+    invulnDuration: nextInvuln,
+    heartChargeBonusEvery: nextChargeEvery,
+    upgradeLevel: clampedUpgrade,
+    heartMasteryTier: masteryTier,
   };
 }
 

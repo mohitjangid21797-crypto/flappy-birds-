@@ -6,11 +6,17 @@ import {
   BirdSkin,
   GameMap,
   getAvailableHearts,
+  getBirdUpgradeCost,
+  getBirdUpgradeLevel,
+  getHeartMasteryTier,
   getMapConfig,
+  getNextHeartMasteryThreshold,
   isBirdUnlocked,
+  MAX_BIRD_UPGRADE_LEVEL,
   PREMIUM_BIRD_SKIN_ORDER,
   PREMIUM_BIRD_SKINS,
   PremiumBirdSkin,
+  resolveActiveBirdCapabilities,
 } from '../game/types';
 import { BirdShop } from './BirdShop';
 
@@ -23,10 +29,12 @@ interface BirdsScreenProps {
   totalHearts: number;
   spentHearts: number;
   purchasedBirds: string[];
+  birdUpgrades: Record<string, number>;
   onSelectBird: (bird: BirdSkin) => void;
   onSelectPremiumSkin: (skin: PremiumBirdSkin) => void;
   onPurchaseBird: (bird: BirdSkin, price: number) => boolean;
   onPurchasePremiumSkin: (skin: PremiumBirdSkin, price: number) => boolean;
+  onUpgradeBird: (birdId: string, label: string, cost: number) => boolean;
   onBack: () => void;
 }
 
@@ -69,10 +77,12 @@ export function BirdsScreen({
   totalHearts,
   spentHearts,
   purchasedBirds,
+  birdUpgrades,
   onSelectBird,
   onSelectPremiumSkin,
   onPurchaseBird,
   onPurchasePremiumSkin,
+  onUpgradeBird,
   onBack,
 }: BirdsScreenProps) {
   const [activeTab, setActiveTab] = useState<BirdsTab>('all');
@@ -86,6 +96,13 @@ export function BirdsScreen({
     isBirdUnlocked(b, totalHearts, purchasedBirds)
   ).length;
 
+  const masteryTier = getHeartMasteryTier(totalHearts);
+  const nextMasteryThreshold = getNextHeartMasteryThreshold(totalHearts);
+  const masteryPct =
+    nextMasteryThreshold === null
+      ? 100
+      : Math.min(100, Math.round((totalHearts / nextMasteryThreshold) * 100));
+
   const handleBuyPremium = (skin: PremiumBirdSkin, price: number) => {
     const cfg = PREMIUM_BIRD_SKINS[skin];
     if (availableHearts < price) {
@@ -98,9 +115,7 @@ export function BirdsScreen({
     const ok = onPurchasePremiumSkin(skin, price);
     if (ok) {
       setLockedHint(null);
-      setShopFeedback(
-        `Unlocked & Equipped ${cfg.label} for ${price} ♥!`
-      );
+      setShopFeedback(`Unlocked & Equipped ${cfg.label} for ${price} ♥!`);
     }
   };
 
@@ -117,6 +132,25 @@ export function BirdsScreen({
     if (ok) {
       setLockedHint(null);
       setShopFeedback(`Bought & Equipped ${cfg.label} for ${price} ♥!`);
+    }
+  };
+
+  const handleUpgrade = (birdId: string, label: string, cost: number) => {
+    const currentLv = getBirdUpgradeLevel(birdId, birdUpgrades);
+    if (currentLv >= MAX_BIRD_UPGRADE_LEVEL) return;
+    if (availableHearts < cost) {
+      const deficit = cost - availableHearts;
+      setLockedHint(
+        `Need ${deficit} more ♥ to upgrade ${label} to Lv ${currentLv + 1} (${availableHearts}/${cost} ♥).`
+      );
+      return;
+    }
+    const ok = onUpgradeBird(birdId, label, cost);
+    if (ok) {
+      setLockedHint(null);
+      setShopFeedback(
+        `Upgraded ${label} to Lv ${currentLv + 1} for ${cost} ♥! Capability boosted.`
+      );
     }
   };
 
@@ -210,6 +244,31 @@ export function BirdsScreen({
       {/* Main Scroll Area */}
       <div className="flex-1 overflow-y-auto p-3.5 sm:p-4">
         <div className="max-w-5xl mx-auto space-y-5">
+          {/* Lifetime Heart Mastery Scaling Banner */}
+          <div className="rounded-[18px] bg-white border border-[#E5253A]/25 shadow-[0_4px_14px_rgba(15,39,68,0.06)] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="px-2 py-0.5 rounded-lg bg-[#E5253A] text-white text-[10.5px] font-black tracking-wide">
+                HEART MASTERY TIER {masteryTier}/5
+              </span>
+              <span className="text-[11px] font-extrabold text-[#475569] tabular-nums">
+                {nextMasteryThreshold !== null
+                  ? `Next Tier at ${nextMasteryThreshold} ♥ (${totalHearts}/${nextMasteryThreshold} ♥)`
+                  : `Max Lifetime Heart Mastery Active (${totalHearts} ♥)`}
+              </span>
+            </div>
+            <p className="mt-1.5 text-[11px] font-bold text-[#15325B]">
+              {masteryTier === 0
+                ? 'Collect 10 ♥ or spend wallet ♥ below to boost Glide, Speed, Agility, Magnet & Max Shields against 2♥ ⚡/● hazards!'
+                : `Active Bonus to ALL Birds: +${(masteryTier * 0.08).toFixed(2)}s Shield · +${masteryTier * 5}% Magnet · -${(masteryTier * 1.5).toFixed(1)}% Hitbox${masteryTier >= 3 ? ' · +1 Max ♥' : ''}${masteryTier >= 4 ? ' · +1 Start ♥' : ''}`}
+            </p>
+            <div className="mt-2 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[#E5253A] transition-all duration-300"
+                style={{ width: `${masteryPct}%` }}
+              />
+            </div>
+          </div>
+
           {(activeTab === 'all' || activeTab === 'shop') && (
             <BirdShop
               totalHearts={totalHearts}
@@ -217,7 +276,11 @@ export function BirdsScreen({
               purchasedBirds={purchasedBirds}
               selectedPremiumSkin={selectedPremiumSkin}
               shopFeedback={shopFeedback}
+              birdUpgrades={birdUpgrades}
               onPurchasePremiumSkin={handleBuyPremium}
+              onUpgradePremiumSkin={(skin, cost) =>
+                handleUpgrade(skin, PREMIUM_BIRD_SKINS[skin].label, cost)
+              }
               onSelectPremiumSkin={(skin) => {
                 setLockedHint(null);
                 onSelectPremiumSkin(skin);
@@ -244,6 +307,22 @@ export function BirdsScreen({
                     totalHearts,
                     purchasedBirds
                   );
+                  const upgradeLevel = getBirdUpgradeLevel(
+                    skinKey,
+                    birdUpgrades
+                  );
+                  const resolved = resolveActiveBirdCapabilities(
+                    skinKey,
+                    null,
+                    totalHearts,
+                    upgradeLevel
+                  );
+                  const upgradeCost = getBirdUpgradeCost(upgradeLevel);
+                  const isMaxUpgrade =
+                    upgradeLevel >= MAX_BIRD_UPGRADE_LEVEL;
+                  const canUpgrade =
+                    unlocked && !isMaxUpgrade && availableHearts >= upgradeCost;
+
                   const active =
                     unlocked &&
                     selectedPremiumSkin === null &&
@@ -263,23 +342,25 @@ export function BirdsScreen({
                   const glidePct = Math.round(
                     Math.max(
                       0.25,
-                      Math.min(1, (1.15 - skin.gravityScale) / 0.4)
+                      Math.min(1, (1.15 - resolved.gravityScale) / 0.45)
                     ) * 100
                   );
                   const speedPct = Math.round(
-                    Math.max(0.25, Math.min(1, (skin.speedScale - 0.85) / 0.3)) *
-                      100
+                    Math.max(
+                      0.25,
+                      Math.min(1, (resolved.speedScale - 0.85) / 0.4)
+                    ) * 100
                   );
                   const agilityPct = Math.round(
                     Math.max(
                       0.25,
-                      Math.min(1, (1.05 - skin.hitRadiusScale) / 0.24)
+                      Math.min(1, (1.05 - resolved.hitRadiusScale) / 0.32)
                     ) * 100
                   );
                   const magnetPct = Math.round(
                     Math.max(
                       0.25,
-                      Math.min(1, (skin.heartMagnetScale - 0.85) / 0.75)
+                      Math.min(1, (resolved.heartMagnetScale - 0.85) / 1.1)
                     ) * 100
                   );
 
@@ -316,9 +397,13 @@ export function BirdsScreen({
                                 }`}
                               >
                                 {req === 0
-                                  ? 'Starter'
+                                  ? upgradeLevel > 0
+                                    ? `Starter · Lv${upgradeLevel}`
+                                    : 'Starter'
                                   : unlocked
-                                    ? 'Unlocked'
+                                    ? upgradeLevel > 0
+                                      ? `Unlocked · Lv${upgradeLevel}`
+                                      : 'Unlocked'
                                     : `${req} ♥`}
                               </span>
                             </div>
@@ -377,8 +462,10 @@ export function BirdsScreen({
                         </div>
 
                         <p className="mt-2 text-[10.5px] font-bold text-[#64748B] tabular-nums">
-                          Start {skin.startingHearts}♥ · Max {skin.maxHearts}♥ ·{' '}
-                          {skin.invulnDuration.toFixed(1)}s Shield
+                          Start {resolved.startingHearts}♥ · Max{' '}
+                          {resolved.maxHearts}♥ ·{' '}
+                          {resolved.invulnDuration.toFixed(2)}s Shield
+                          {upgradeLevel > 0 ? ` · Up Lv${upgradeLevel}/5` : ''}
                         </p>
                       </div>
 
@@ -412,20 +499,40 @@ export function BirdsScreen({
                           </div>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setLockedHint(null);
-                            onSelectBird(skinKey);
-                          }}
-                          className={`mt-2.5 w-full min-h-[44px] flex items-center justify-center rounded-xl text-xs font-black text-white whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer ${
-                            active
-                              ? 'bg-[#15325B]'
-                              : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
-                          }`}
-                        >
-                          {active ? 'Equipped · Fly' : 'Select Bird'}
-                        </button>
+                        <div className="mt-2.5 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLockedHint(null);
+                              onSelectBird(skinKey);
+                            }}
+                            className={`flex-1 min-h-[44px] flex items-center justify-center rounded-xl text-xs font-black text-white whitespace-nowrap active:scale-[0.98] transition-transform cursor-pointer ${
+                              active
+                                ? 'bg-[#15325B]'
+                                : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
+                            }`}
+                          >
+                            {active ? 'Equipped · Fly' : 'Select Bird'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isMaxUpgrade}
+                            onClick={() =>
+                              handleUpgrade(skinKey, skin.label, upgradeCost)
+                            }
+                            className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
+                              isMaxUpgrade
+                                ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
+                                : canUpgrade
+                                  ? 'bg-[#E5253A] hover:bg-[#DC2626] text-white'
+                                  : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
+                            }`}
+                          >
+                            {isMaxUpgrade
+                              ? 'MAX Lv5'
+                              : `Up +1 · ${upgradeCost} ♥`}
+                          </button>
+                        </div>
                       )}
                     </div>
                   );

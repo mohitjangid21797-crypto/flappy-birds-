@@ -217,4 +217,8 @@ class SoundController {
 
   void saveSelectedPremiumBird(String? skinId) =>
       writeWebSelectedPremiumBird(skinId ?? '');
+
+  String? loadBirdUpgradesJson() => readWebBirdUpgrades();
+
+  void saveBirdUpgradesJson(String json) => writeWebBirdUpgrades(json);
 }

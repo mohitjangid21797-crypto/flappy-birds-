@@ -17,6 +17,7 @@ import {
 } from './game/daily';
 import {
   loadBestScore,
+  loadBirdUpgrades,
   loadDifficulty,
   loadPurchasedBirds,
   loadSelectedBird,
@@ -25,6 +26,7 @@ import {
   loadSpentHearts,
   loadTotalHearts,
   saveBestScore,
+  saveBirdUpgrades,
   saveDifficulty,
   savePurchasedBirds,
   saveSelectedBird,
@@ -52,9 +54,11 @@ import {
   GameMode,
   GamePhase,
   getAvailableHearts,
+  getBirdUpgradeLevel,
   getMapConfig,
   getMedalFromScore,
   getModeConfig,
+  getObstacleDamageHearts,
   getPipeBoundsAt,
   heartBobAmplitudeForLevel,
   heartBobSpeedForLevel,
@@ -68,6 +72,7 @@ import {
   isMapUnlocked,
   isPremiumSkinUnlocked,
   levelFromTotalHearts,
+  MAX_BIRD_UPGRADE_LEVEL,
   mapUnlockedBetween,
   nextLockedMap,
   ObstacleKind,
@@ -180,6 +185,7 @@ interface UiSnapshot {
   totalHearts: number;
   spentHearts: number;
   purchasedBirds: string[];
+  birdUpgrades: Record<string, number>;
   playerLevel: number;
   levelBannerTimer: number;
   bannerLevel: number;
@@ -213,6 +219,7 @@ export function App() {
   const initialTotalHearts = useRef<number>(loadTotalHearts());
   const initialSpentHearts = useRef<number>(loadSpentHearts());
   const initialPurchasedBirds = useRef<string[]>(loadPurchasedBirds());
+  const initialBirdUpgrades = useRef<Record<string, number>>(loadBirdUpgrades());
   const initialMap = useRef<GameMap>(
     getInitialSelectedMap(initialTotalHearts.current)
   );
@@ -234,7 +241,12 @@ export function App() {
   useEffect(() => {
     const active = resolveActiveBirdCapabilities(
       initialBird.current,
-      initialPremiumSkin.current
+      initialPremiumSkin.current,
+      initialTotalHearts.current,
+      getBirdUpgradeLevel(
+        initialPremiumSkin.current ?? initialBird.current,
+        initialBirdUpgrades.current
+      )
     );
     soundEngine.setSkin(initialBird.current, active.pitchScale);
   }, []);
@@ -248,12 +260,21 @@ export function App() {
     gameMap: initialMap.current,
     score: 0,
     bestScore: loadBestScore(),
-    heartsRemaining: 1,
+    heartsRemaining: resolveActiveBirdCapabilities(
+      initialBird.current,
+      initialPremiumSkin.current,
+      initialTotalHearts.current,
+      getBirdUpgradeLevel(
+        initialPremiumSkin.current ?? initialBird.current,
+        initialBirdUpgrades.current
+      )
+    ).startingHearts,
     heartsCollected: 0,
     pillarsSinceLastHeart: 0,
     totalHearts: initialTotalHearts.current,
     spentHearts: initialSpentHearts.current,
     purchasedBirds: initialPurchasedBirds.current,
+    birdUpgrades: initialBirdUpgrades.current,
     playerLevel: levelFromTotalHearts(initialTotalHearts.current),
     levelBannerTimer: 0,
     bannerLevel: 1,
@@ -297,6 +318,7 @@ export function App() {
     totalHearts: initialTotalHearts.current,
     spentHearts: initialSpentHearts.current,
     purchasedBirds: initialPurchasedBirds.current,
+    birdUpgrades: initialBirdUpgrades.current,
     levelBannerTimer: 0,
     bannerLevel: 1,
     bannerUnlockedMap: null as GameMap | null,
@@ -334,10 +356,25 @@ export function App() {
     bokehAlpha: 0,
   });
 
+  const getActiveBirdCfg = useCallback(() => {
+    const s = stateRef.current;
+    return resolveActiveBirdCapabilities(
+      s.skin,
+      s.premiumSkin,
+      s.totalHearts,
+      getBirdUpgradeLevel(s.premiumSkin ?? s.skin, s.birdUpgrades)
+    );
+  }, []);
+
   const syncUi = useCallback(() => {
     const s = stateRef.current;
     const cfg = GAME_MODES[s.mode];
-    const birdCfg = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+    const birdCfg = resolveActiveBirdCapabilities(
+      s.skin,
+      s.premiumSkin,
+      s.totalHearts,
+      getBirdUpgradeLevel(s.premiumSkin ?? s.skin, s.birdUpgrades)
+    );
     const mapCfg = getMapConfig(s.gameMap);
     const baseSpeed =
       s.mode === 'dailyChallenge'
@@ -361,6 +398,7 @@ export function App() {
       totalHearts: s.totalHearts,
       spentHearts: s.spentHearts,
       purchasedBirds: s.purchasedBirds,
+      birdUpgrades: s.birdUpgrades,
       playerLevel: levelFromTotalHearts(s.totalHearts),
       levelBannerTimer: s.levelBannerTimer,
       bannerLevel: s.bannerLevel,
@@ -406,7 +444,7 @@ export function App() {
     const rand = isDaily ? s.dailyRng : Math.random;
     const groundTop = getGroundTop(s.height);
 
-    const birdCfg = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+    const birdCfg = getActiveBirdCfg();
     const mapCfg = getMapConfig(s.gameMap);
     s.pipesSpawnedCount += 1;
     let kind: ObstacleKind = mapCfg.obstacleMix[0] ?? 'emeraldCylinder';
@@ -507,7 +545,7 @@ export function App() {
   const startNewRunImmediately = useCallback(() => {
     const s = stateRef.current;
     const cfg = GAME_MODES[s.mode];
-    const birdCfg = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+    const birdCfg = getActiveBirdCfg();
     const groundTop = getGroundTop(s.height);
     const todayKey = getDailyDateKey();
     if (s.dailyDateKey !== todayKey) {
@@ -569,7 +607,7 @@ export function App() {
 
     const birdX = getBirdX(s.width);
     const cfg = GAME_MODES[s.mode];
-    const birdCfg = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+    const birdCfg = getActiveBirdCfg();
     const mapCfg = getMapConfig(s.gameMap);
 
     if (s.phase === 'ready') {
@@ -662,6 +700,7 @@ export function App() {
     soundEngine.play('flap');
     syncUi();
   }, [
+    getActiveBirdCfg,
     showBirdsScreen,
     showDailyBoard,
     showMapsScreen,
@@ -810,7 +849,7 @@ export function App() {
       const newTier = Math.floor(s.score / milestoneStep);
       if (cfg.heartsEnabled && newTier > prevTier && s.score >= milestoneStep) {
         const birdX = getBirdX(s.width);
-        const activeBird = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+        const activeBird = getActiveBirdCfg();
         const maxH = Math.max(PHYSICS.maxHearts, activeBird.maxHearts);
         s.heartsRemaining = maxH;
         s.bannerMilestoneScore = newTier * milestoneStep;
@@ -845,18 +884,25 @@ export function App() {
       }
     };
 
-    const consumeShield = (fromGround: boolean) => {
+    const consumeShield = (
+      fromGround: boolean,
+      damage = 1,
+      obstacleKind?: ObstacleKind
+    ) => {
       const s = stateRef.current;
-      const birdCfg = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+      const birdCfg = getActiveBirdCfg();
       const groundTop = getGroundTop(s.height);
       const birdX = getBirdX(s.width);
       const hitR = PHYSICS.birdHitRadius * birdCfg.hitRadiusScale;
 
-      s.heartsRemaining = Math.max(0, s.heartsRemaining - 1);
+      s.heartsRemaining = Math.max(0, s.heartsRemaining - damage);
       s.invulnTimer = birdCfg.invulnDuration;
-      s.flashAlpha = 0.45;
-      s.shakeTimer = 0.16;
+      s.flashAlpha = damage >= 2 ? 0.62 : 0.45;
+      s.shakeTimer = damage >= 2 ? 0.22 : 0.16;
       soundEngine.play('shield');
+      if (damage >= 2) {
+        soundEngine.play('hit');
+      }
 
       if (fromGround) {
         s.birdY = groundTop - hitR - 12;
@@ -864,27 +910,41 @@ export function App() {
         s.birdAngle = -0.35;
       }
 
+      const feedbackText = damage >= 2 ? `-${damage} ♥` : 'SHIELD! -1 ♥';
+      const feedbackColor = damage >= 2 ? '#E5253A' : '#15325B';
+
       s.feedbacks.push({
         x: birdX,
-        y: s.birdY - 26,
-        text: 'SHIELD!',
-        color: '#15325B',
-        life: 0.95,
-        maxLife: 0.95,
+        y: damage >= 2 ? s.birdY - 38 : s.birdY - 26,
+        text: feedbackText,
+        color: feedbackColor,
+        life: damage >= 2 ? 1.25 : 1.05,
+        maxLife: damage >= 2 ? 1.25 : 1.05,
       });
 
       const skin = birdCfg;
-      for (let i = 0; i < 12; i++) {
-        const a = ((Math.PI * 2) / 12) * i;
+      const burstCount = damage >= 2 ? 18 : 12;
+      for (let i = 0; i < burstCount; i++) {
+        const a = ((Math.PI * 2) / burstCount) * i;
+        const speed = damage >= 2 ? 148 : 120;
         s.particles.push({
           x: birdX,
           y: s.birdY,
-          vx: Math.cos(a) * 120,
-          vy: Math.sin(a) * 120,
-          size: 5,
-          life: 0.4,
-          maxLife: 0.4,
-          color: i % 2 === 0 ? '#FF8096' : skin.primaryLight,
+          vx: Math.cos(a) * speed,
+          vy: Math.sin(a) * speed,
+          size: damage >= 2 ? 5.8 : 5,
+          life: 0.45,
+          maxLife: 0.45,
+          color:
+            damage >= 2
+              ? i % 2 === 0
+                ? obstacleKind === 'teslaCoil'
+                  ? '#38BDF8'
+                  : '#FB7185'
+                : '#FFFFFF'
+              : i % 2 === 0
+                ? '#FF8096'
+                : skin.primaryLight,
         });
       }
       syncUi();
@@ -894,7 +954,7 @@ export function App() {
       const s = stateRef.current;
       const groundTop = getGroundTop(s.height);
       const birdX = getBirdX(s.width);
-      const skin = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+      const skin = getActiveBirdCfg();
       const hitR = PHYSICS.birdHitRadius * skin.hitRadiusScale;
 
       soundEngine.stopBgm();
@@ -935,7 +995,7 @@ export function App() {
 
       const s = stateRef.current;
       const cfg = GAME_MODES[s.mode];
-      const birdCfg = resolveActiveBirdCapabilities(s.skin, s.premiumSkin);
+      const birdCfg = getActiveBirdCfg();
       const mapCfg = getMapConfig(s.gameMap);
       const homeMatch = isHomeTurfMatch(s.skin, s.gameMap);
       const effectiveGravity =
@@ -1295,7 +1355,7 @@ export function App() {
               triggerCrash(true);
             }
           } else if (s.invulnTimer <= 0) {
-            let hitPipe = false;
+            let hitPipe: PipePair | null = null;
             const r = hitR;
             for (const pipe of s.pipes) {
               if (pipe.kind === 'skyDrone') {
@@ -1305,7 +1365,7 @@ export function App() {
                 const dy = s.birdY - gapCenterY;
                 const combinedR = r + PHYSICS.skyDroneHitRadius;
                 if (dx * dx + dy * dy < combinedR * combinedR) {
-                  hitPipe = true;
+                  hitPipe = pipe;
                   break;
                 }
                 continue;
@@ -1345,7 +1405,7 @@ export function App() {
                       tipH
                     )
                   ) {
-                    hitPipe = true;
+                    hitPipe = pipe;
                     break;
                   }
                 }
@@ -1371,7 +1431,7 @@ export function App() {
                       tipH
                     )
                   ) {
-                    hitPipe = true;
+                    hitPipe = pipe;
                     break;
                   }
                 }
@@ -1399,7 +1459,7 @@ export function App() {
                     PHYSICS.pipeCapHeight
                   )
                 ) {
-                  hitPipe = true;
+                  hitPipe = pipe;
                   break;
                 }
               }
@@ -1424,16 +1484,30 @@ export function App() {
                     PHYSICS.pipeCapHeight
                   )
                 ) {
-                  hitPipe = true;
+                  hitPipe = pipe;
                   break;
                 }
               }
             }
 
             if (hitPipe) {
-              if (cfg.heartsEnabled && s.heartsRemaining > 0) {
-                consumeShield(false);
+              const damage = getObstacleDamageHearts(hitPipe.kind);
+              if (cfg.heartsEnabled && s.heartsRemaining >= damage) {
+                consumeShield(false, damage, hitPipe.kind);
               } else {
+                if (cfg.heartsEnabled) {
+                  s.heartsRemaining = 0;
+                  if (damage >= 2) {
+                    s.feedbacks.push({
+                      x: birdX,
+                      y: s.birdY - 38,
+                      text: `-${damage} ♥`,
+                      color: '#E5253A',
+                      life: 1.25,
+                      maxLife: 1.25,
+                    });
+                  }
+                }
                 triggerCrash(false);
               }
             }
@@ -1516,7 +1590,7 @@ export function App() {
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [spawnPipe, syncUi]);
+  }, [getActiveBirdCfg, spawnPipe, syncUi]);
 
   const baseModeCfg = getModeConfig(ui.mode, ui.difficulty);
   const dailyCourse = getDailyCourseProfile(ui.dailyStorage.dateKey);
@@ -1533,7 +1607,12 @@ export function App() {
   const playerBestDailyRow = dailyLeaderboard.find((r) => r.isPlayerBest);
   const activeDifficultyCfg = DIFFICULTIES[ui.difficulty];
   const activeMapCfg = getMapConfig(ui.gameMap);
-  const activeBirdCfg = resolveActiveBirdCapabilities(ui.skin, ui.premiumSkin);
+  const activeBirdCfg = resolveActiveBirdCapabilities(
+    ui.skin,
+    ui.premiumSkin,
+    ui.totalHearts,
+    getBirdUpgradeLevel(ui.premiumSkin ?? ui.skin, ui.birdUpgrades)
+  );
   const isHomeMatch = isHomeTurfMatch(ui.skin, ui.gameMap);
   const effectiveMaxHearts = Math.max(
     PHYSICS.maxHearts,
@@ -1946,8 +2025,8 @@ export function App() {
 
             <p className="pointer-events-none text-[10.5px] sm:text-[11.5px] font-bold text-[#15325B]/90 text-center max-w-[420px] sm:max-w-[520px] truncate px-2">
               {ui.mode === 'dailyChallenge'
-                ? `${dailyCourse.title} (${Math.round(dailyCourse.pipeSpeed)} px/s · ${Math.round(dailyCourse.pipeGap)}px gap) · Reset ${dailyCountdown}`
-                : `${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap · ${activeModeCfg.subtitle}`}
+                ? `${dailyCourse.title} (${Math.round(dailyCourse.pipeSpeed)} px/s · ${Math.round(dailyCourse.pipeGap)}px gap) · ⚡/● 2♥ dmg · Reset ${dailyCountdown}`
+                : `${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap · ⚡/● deal 2♥ dmg · ${activeModeCfg.subtitle}`}
             </p>
 
             <div className="pointer-events-none px-6 py-2.5 rounded-xl bg-[#15325B] text-white text-xs sm:text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
@@ -2319,6 +2398,7 @@ export function App() {
           totalHearts={ui.totalHearts}
           spentHearts={ui.spentHearts}
           purchasedBirds={ui.purchasedBirds}
+          birdUpgrades={ui.birdUpgrades}
           onSelectBird={(birdKey) => {
             saveSelectedBird(birdKey);
             saveSelectedPremiumBird(null);
@@ -2375,6 +2455,23 @@ export function App() {
               s.skin,
               PREMIUM_BIRD_SKINS[premSkin].pitchScale
             );
+            soundEngine.play('milestone');
+            syncUi();
+            return true;
+          }}
+          onUpgradeBird={(birdId, _label, cost) => {
+            const s = stateRef.current;
+            const currentLv = getBirdUpgradeLevel(birdId, s.birdUpgrades);
+            if (currentLv >= MAX_BIRD_UPGRADE_LEVEL) return false;
+            const available = getAvailableHearts(s.totalHearts, s.spentHearts);
+            if (available < cost) return false;
+            s.spentHearts += cost;
+            saveSpentHearts(s.spentHearts);
+            s.birdUpgrades = {
+              ...s.birdUpgrades,
+              [birdId]: currentLv + 1,
+            };
+            saveBirdUpgrades(s.birdUpgrades);
             soundEngine.play('milestone');
             syncUi();
             return true;

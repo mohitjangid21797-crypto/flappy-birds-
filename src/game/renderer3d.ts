@@ -1809,6 +1809,55 @@ function drawTeslaEmitterArcs(
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
+
+  drawHazardDamageTag(
+    ctx,
+    capX + capW / 2,
+    capAtBottom ? capY + 12 : capY + capH - 12,
+    '⚡-2♥',
+    '#38BDF8'
+  );
+}
+
+function drawHazardDamageTag(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  label: string,
+  accentColor: string
+): void {
+  ctx.save();
+  ctx.font = '900 9.5px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(label).width;
+  const pw = tw + 10;
+  const ph = 15;
+  const px = cx - pw / 2;
+  const py = cy - ph / 2;
+  const r = 5;
+
+  ctx.beginPath();
+  ctx.moveTo(px + r, py);
+  ctx.lineTo(px + pw - r, py);
+  ctx.quadraticCurveTo(px + pw, py, px + pw, py + r);
+  ctx.lineTo(px + pw, py + ph - r);
+  ctx.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
+  ctx.lineTo(px + r, py + ph);
+  ctx.quadraticCurveTo(px, py + ph, px, py + ph - r);
+  ctx.lineTo(px, py + r);
+  ctx.quadraticCurveTo(px, py, px + r, py);
+  ctx.closePath();
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fill();
+  ctx.strokeStyle = accentColor;
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(label, cx, cy + 0.5);
+  ctx.restore();
 }
 
 function drawSkyDrone3D(
@@ -1902,6 +1951,8 @@ function drawSkyDrone3D(
   ctx.beginPath();
   ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
   ctx.fill();
+
+  drawHazardDamageTag(ctx, cx, cy - 40, '●-2♥', '#FB7185');
 }
 
 function paintCylinderRect(
@@ -2649,15 +2700,40 @@ function drawFloatingFeedbacks(
 ): void {
   for (const fb of feedbacks) {
     const alpha = Math.max(0, Math.min(1, fb.life / fb.maxLife));
+    const isDamagePopup = fb.text.startsWith('-') && fb.text.includes('♥');
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.font = '900 18px system-ui, -apple-system, sans-serif';
+    ctx.font = isDamagePopup
+      ? '900 19px system-ui, -apple-system, sans-serif'
+      : '900 18px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
-    ctx.shadowBlur = 4;
+
+    if (isDamagePopup) {
+      const tw = ctx.measureText(fb.text).width;
+      const pw = tw + 18;
+      const ph = 30;
+      const px = fb.x - pw / 2;
+      const py = fb.y - ph / 2;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+      drawRoundedRect(ctx, px, py + 2, pw, ph, 12);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 241, 242, 0.96)';
+      drawRoundedRect(ctx, px, py, pw, ph, 12);
+      ctx.fill();
+
+      ctx.strokeStyle = '#E5253A';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+      ctx.shadowBlur = 4;
+    }
+
     ctx.fillStyle = fb.color;
-    ctx.fillText(fb.text, fb.x, fb.y);
+    ctx.fillText(fb.text, fb.x, fb.y + 0.5);
     ctx.restore();
   }
 }

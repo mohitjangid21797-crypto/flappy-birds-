@@ -2,10 +2,14 @@ import { useEffect, useRef } from 'react';
 import { drawCool3DBird } from '../game/renderer3d';
 import {
   getAvailableHearts,
+  getBirdUpgradeCost,
+  getBirdUpgradeLevel,
   isPremiumSkinUnlocked,
+  MAX_BIRD_UPGRADE_LEVEL,
   PREMIUM_BIRD_SKIN_ORDER,
   PREMIUM_BIRD_SKINS,
   PremiumBirdSkin,
+  resolveActiveBirdCapabilities,
 } from '../game/types';
 
 export interface BirdShopProps {
@@ -14,8 +18,10 @@ export interface BirdShopProps {
   purchasedBirds: string[];
   selectedPremiumSkin: PremiumBirdSkin | null;
   shopFeedback: string | null;
+  birdUpgrades?: Record<string, number>;
   onPurchasePremiumSkin: (skin: PremiumBirdSkin, price: number) => void;
   onSelectPremiumSkin: (skin: PremiumBirdSkin) => void;
+  onUpgradePremiumSkin?: (skin: PremiumBirdSkin, cost: number) => void;
 }
 
 function PremiumBirdThumbCanvas({ skin }: { skin: PremiumBirdSkin }) {
@@ -57,8 +63,10 @@ export function BirdShop({
   purchasedBirds,
   selectedPremiumSkin,
   shopFeedback,
+  birdUpgrades = {},
   onPurchasePremiumSkin,
   onSelectPremiumSkin,
+  onUpgradePremiumSkin,
 }: BirdShopProps) {
   const availableHearts = getAvailableHearts(totalHearts, spentHearts);
   const ownedCount = PREMIUM_BIRD_SKIN_ORDER.filter((id) =>
@@ -101,6 +109,13 @@ export function BirdShop({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
         {PREMIUM_BIRD_SKIN_ORDER.map((skinKey) => {
           const skin = PREMIUM_BIRD_SKINS[skinKey];
+          const upgradeLevel = getBirdUpgradeLevel(skinKey, birdUpgrades);
+          const resolved = resolveActiveBirdCapabilities(
+            'skyCap',
+            skinKey,
+            totalHearts,
+            upgradeLevel
+          );
           const owned = isPremiumSkinUnlocked(skinKey, purchasedBirds);
           const equipped = owned && selectedPremiumSkin === skinKey;
           const canAfford = availableHearts >= skin.shopPrice;
@@ -109,19 +124,25 @@ export function BirdShop({
             100,
             Math.round((availableHearts / skin.shopPrice) * 100)
           );
+          const upgradeCost = getBirdUpgradeCost(upgradeLevel);
+          const isMaxUpgrade = upgradeLevel >= MAX_BIRD_UPGRADE_LEVEL;
+          const canUpgrade =
+            owned && !isMaxUpgrade && availableHearts >= upgradeCost;
 
           const glidePct = Math.round(
-            Math.max(0.25, Math.min(1, (1.15 - skin.gravityScale) / 0.4)) * 100
+            Math.max(0.25, Math.min(1, (1.15 - resolved.gravityScale) / 0.45)) *
+              100
           );
           const speedPct = Math.round(
-            Math.max(0.25, Math.min(1, (skin.speedScale - 0.85) / 0.3)) * 100
+            Math.max(0.25, Math.min(1, (resolved.speedScale - 0.85) / 0.4)) *
+              100
           );
           const agilityPct = Math.round(
-            Math.max(0.25, Math.min(1, (1.05 - skin.hitRadiusScale) / 0.24)) *
+            Math.max(0.25, Math.min(1, (1.05 - resolved.hitRadiusScale) / 0.32)) *
               100
           );
           const magnetPct = Math.round(
-            Math.max(0.25, Math.min(1, (skin.heartMagnetScale - 0.85) / 0.75)) *
+            Math.max(0.25, Math.min(1, (resolved.heartMagnetScale - 0.85) / 1.1)) *
               100
           );
 
@@ -162,7 +183,11 @@ export function BirdShop({
                               : 'text-[#64748B]'
                         }`}
                       >
-                        {owned ? 'Owned' : `${skin.shopPrice} ♥`}
+                        {owned
+                          ? upgradeLevel > 0
+                            ? `Owned · Lv${upgradeLevel}`
+                            : 'Owned'
+                          : `${skin.shopPrice} ♥`}
                       </span>
                     </div>
                     <p className="text-[11px] font-bold text-[#475569] truncate">
@@ -218,9 +243,9 @@ export function BirdShop({
                 </div>
 
                 <p className="mt-2 text-[10.5px] font-bold text-[#64748B] tabular-nums">
-                  Start {skin.startingHearts}♥ · Max {skin.maxHearts}♥ ·{' '}
-                  {skin.invulnDuration.toFixed(1)}s Shield · Bonus ♥ every{' '}
-                  {skin.heartChargeBonusEvery}p
+                  Start {resolved.startingHearts}♥ · Max {resolved.maxHearts}♥ ·{' '}
+                  {resolved.invulnDuration.toFixed(2)}s Shield · Bonus ♥/
+                  {resolved.heartChargeBonusEvery}p
                 </p>
               </div>
 
@@ -249,15 +274,35 @@ export function BirdShop({
                   </button>
                 </div>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => onSelectPremiumSkin(skinKey)}
-                  className={`mt-2.5 w-full min-h-[44px] rounded-xl text-xs font-black text-white whitespace-nowrap transition-transform active:scale-[0.98] cursor-pointer ${
-                    equipped ? 'bg-[#15325B]' : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
-                  }`}
-                >
-                  {equipped ? 'Equipped · Fly' : 'Equip Skin'}
-                </button>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelectPremiumSkin(skinKey)}
+                    className={`flex-1 min-h-[44px] rounded-xl text-xs font-black text-white whitespace-nowrap transition-transform active:scale-[0.98] cursor-pointer ${
+                      equipped
+                        ? 'bg-[#15325B]'
+                        : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
+                    }`}
+                  >
+                    {equipped ? 'Equipped · Fly' : 'Equip Skin'}
+                  </button>
+                  {onUpgradePremiumSkin && (
+                    <button
+                      type="button"
+                      disabled={isMaxUpgrade}
+                      onClick={() => onUpgradePremiumSkin(skinKey, upgradeCost)}
+                      className={`px-3 min-h-[44px] rounded-xl text-[11.5px] font-black whitespace-nowrap cursor-pointer shrink-0 ${
+                        isMaxUpgrade
+                          ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
+                          : canUpgrade
+                            ? 'bg-[#E5253A] hover:bg-[#DC2626] text-white'
+                            : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
+                      }`}
+                    >
+                      {isMaxUpgrade ? 'MAX Lv5' : `Up +1 · ${upgradeCost} ♥`}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           );

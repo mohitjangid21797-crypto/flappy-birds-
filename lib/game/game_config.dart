@@ -630,6 +630,8 @@ class ActiveBirdProfile {
     required this.hatCrown,
     required this.hatShade,
     required this.accentGlow,
+    this.upgradeLevel = 0,
+    this.heartMasteryTier = 0,
   });
 
   factory ActiveBirdProfile.fromBird(BirdSkin bird) => ActiveBirdProfile(
@@ -679,13 +681,93 @@ class ActiveBirdProfile {
         accentGlow: skin.accentGlow,
       );
 
+  static int masteryTierForHearts(int totalHearts) {
+    if (totalHearts >= 300) return 5;
+    if (totalHearts >= 150) return 4;
+    if (totalHearts >= 75) return 3;
+    if (totalHearts >= 30) return 2;
+    if (totalHearts >= 10) return 1;
+    return 0;
+  }
+
   factory ActiveBirdProfile.resolve(
     BirdSkin baseBird, [
     PremiumBirdSkin? premiumSkin,
-  ]) =>
-      premiumSkin != null
-          ? ActiveBirdProfile.fromPremium(premiumSkin)
-          : ActiveBirdProfile.fromBird(baseBird);
+    int totalHearts = 0,
+    int upgradeLevel = 0,
+  ]) {
+    final ActiveBirdProfile base = premiumSkin != null
+        ? ActiveBirdProfile.fromPremium(premiumSkin)
+        : ActiveBirdProfile.fromBird(baseBird);
+    final int clampedUpgrade = upgradeLevel.clamp(0, 5);
+    final int masteryTier = masteryTierForHearts(totalHearts);
+    if (clampedUpgrade == 0 && masteryTier == 0) {
+      return base;
+    }
+
+    final int bonusMaxHearts =
+        (clampedUpgrade >= 5 ? 2 : (clampedUpgrade >= 2 ? 1 : 0)) +
+            (masteryTier >= 3 ? 1 : 0);
+    final int nextMaxHearts =
+        math.max(GamePhysics.maxHearts, base.maxHearts) + bonusMaxHearts;
+    final int bonusStartHearts =
+        (clampedUpgrade >= 4 ? 1 : 0) + (masteryTier >= 4 ? 1 : 0);
+    final int nextStartingHearts =
+        (base.startingHearts + bonusStartHearts).clamp(1, nextMaxHearts);
+
+    final double nextGravityScale =
+        (base.gravityScale - clampedUpgrade * 0.02 - masteryTier * 0.01)
+            .clamp(0.70, 1.25);
+    final double nextFlapScale =
+        (base.flapScale + clampedUpgrade * 0.015 + masteryTier * 0.008)
+            .clamp(0.85, 1.30);
+    final double nextSpeedScale =
+        (base.speedScale + clampedUpgrade * 0.02 + masteryTier * 0.01)
+            .clamp(0.85, 1.30);
+    final double nextHitRadiusScale =
+        (base.hitRadiusScale - clampedUpgrade * 0.02 - masteryTier * 0.015)
+            .clamp(0.72, 1.10);
+    final double nextMagnetScale =
+        (base.heartMagnetScale + clampedUpgrade * 0.08 + masteryTier * 0.05)
+            .clamp(1.0, 2.25);
+    final double nextInvuln =
+        base.invulnDuration + clampedUpgrade * 0.15 + masteryTier * 0.08;
+
+    int nextChargeEvery = base.heartChargeBonusEvery;
+    if (clampedUpgrade >= 5 || masteryTier >= 5) {
+      nextChargeEvery = nextChargeEvery == 0
+          ? 4
+          : math.max(2, nextChargeEvery - 1);
+    } else if ((clampedUpgrade >= 3 || masteryTier >= 2) &&
+        nextChargeEvery == 0) {
+      nextChargeEvery = 5;
+    }
+
+    return ActiveBirdProfile(
+      label: base.label,
+      role: base.role,
+      capabilitySummary: base.capabilitySummary,
+      gravityScale: nextGravityScale,
+      flapScale: nextFlapScale,
+      speedScale: nextSpeedScale,
+      hitRadiusScale: nextHitRadiusScale,
+      heartMagnetScale: nextMagnetScale,
+      startingHearts: nextStartingHearts,
+      maxHearts: nextMaxHearts,
+      invulnDuration: nextInvuln,
+      heartChargeBonusEvery: nextChargeEvery,
+      pitchScale: base.pitchScale,
+      headgear: base.headgear,
+      primaryLight: base.primaryLight,
+      primaryMid: base.primaryMid,
+      primaryDark: base.primaryDark,
+      hatCrown: base.hatCrown,
+      hatShade: base.hatShade,
+      accentGlow: base.accentGlow,
+      upgradeLevel: clampedUpgrade,
+      heartMasteryTier: masteryTier,
+    );
+  }
 
   final String label;
   final String role;
@@ -707,6 +789,8 @@ class ActiveBirdProfile {
   final Color hatCrown;
   final Color hatShade;
   final Color accentGlow;
+  final int upgradeLevel;
+  final int heartMasteryTier;
 }
 
 enum ObstacleKind {
@@ -716,6 +800,20 @@ enum ObstacleKind {
   crystalSpire,
   teslaCoil,
   skyDrone,
+}
+
+extension ObstacleKindConfig on ObstacleKind {
+  int get damageHearts => switch (this) {
+        ObstacleKind.teslaCoil => 2,
+        ObstacleKind.skyDrone => 2,
+        _ => 1,
+      };
+
+  String get hazardLabel => switch (this) {
+        ObstacleKind.teslaCoil => '⚡ 2♥',
+        ObstacleKind.skyDrone => '● 2♥',
+        _ => '1♥',
+      };
 }
 
 enum CelestialTheme {

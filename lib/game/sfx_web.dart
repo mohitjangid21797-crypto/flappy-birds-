@@ -69,6 +69,12 @@ external String? _jsGetSelectedPremiumBird();
 @JS('flappySetSelectedPremiumBird')
 external void _jsSetSelectedPremiumBird(String skinId);
 
+@JS('flappyGetBirdUpgrades')
+external String? _jsGetBirdUpgrades();
+
+@JS('flappySetBirdUpgrades')
+external void _jsSetBirdUpgrades(String json);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -234,5 +240,21 @@ String? readWebSelectedPremiumBird() {
 void writeWebSelectedPremiumBird(String skinId) {
   try {
     _jsSetSelectedPremiumBird(skinId);
+  } catch (_) {}
+}
+
+String? readWebBirdUpgrades() {
+  try {
+    final String? val = _jsGetBirdUpgrades();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebBirdUpgrades(String json) {
+  try {
+    _jsSetBirdUpgrades(json);
   } catch (_) {}
 }
