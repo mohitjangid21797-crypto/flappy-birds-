@@ -2239,7 +2239,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                             badge: _currentRankBadge,
                             goldenHearts: _goldenHearts,
                             onPressed: () {
-                              _sfx.playSwoosh();
+                              _sfx.play(GameSfx.swoosh);
                               setState(() {
                                 _showRankLadder = true;
                               });
