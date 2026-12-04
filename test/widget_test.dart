@@ -321,7 +321,7 @@ void main() {
   });
 
   testWidgets(
-      'Tap Flying Bird shows 3D Splash Screen, transitions to Home Screen, opens Bird & 100 Maps screens, and starts game',
+      'Tap Flying Bird shows 3D Splash Screen, transitions to clean Main Screen, opens Maps & Player Home dashboard, and starts game',
       (WidgetTester tester) async {
     await tester.pumpWidget(const FlappyBirdApp());
     await tester.pump();
@@ -332,7 +332,7 @@ void main() {
     expect(find.byType(CustomPaint), findsWidgets);
     expect(find.text('PLAY'), findsNothing);
 
-    // 2. Advance clock smoothly through background initialization & transition to Home Screen
+    // 2. Advance clock smoothly through background initialization & transition to Main Screen
     for (int i = 0; i < 24; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -343,26 +343,74 @@ void main() {
     expect(find.text('Classic'), findsOneWidget);
     expect(find.text('Speed Up'), findsOneWidget);
     expect(find.text('Daily Challenge'), findsOneWidget);
+    expect(find.text('PLAY'), findsOneWidget);
+    expect(find.text('Maps'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+
+    // Crowded cards & secondary shortcuts are moved out of the Main Screen into Home
+    expect(find.text('Easy'), findsNothing);
+    expect(find.text('Normal'), findsNothing);
+    expect(find.text('Hard'), findsNothing);
+    expect(find.text('Birds · Sky Cap'), findsNothing);
+    expect(find.text('Leaderboard'), findsNothing);
+    expect(find.text('Settings'), findsNothing);
+    expect(find.text('Daily Board'), findsNothing);
+
+    // 3. Open Maps screen from below Play
+    await tester.tap(find.text('Maps'));
+    await tester.pumpAndSettle();
+    expect(find.text('STAGE MAPS (100)'), findsOneWidget);
+    expect(find.text('Breeze Meadow'), findsOneWidget);
+    expect(find.byType(DiamondIcon), findsWidgets);
+
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('STAGE MAPS (100)'), findsNothing);
+
+    // 4. Open Home dashboard containing Profile, Resources, Birds, Leaderboard, and Settings
+    await tester.tap(find.text('Home'));
+    await tester.pumpAndSettle();
+    expect(find.text('PLAYER HOME'), findsOneWidget);
+    expect(find.text('PLAYER PROFILE'), findsOneWidget);
+    expect(find.text('GAME RESOURCES'), findsOneWidget);
+    expect(find.text('BIRD COLLECTION'), findsOneWidget);
+    expect(find.text('LEADERBOARD & RANK MEDALS'), findsOneWidget);
+    expect(find.text('SETTINGS'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.text('LV 1'), findsOneWidget);
+    expect(find.text('Sound Effects'), findsOneWidget);
+    expect(find.text('Master Audio & Music'), findsOneWidget);
     expect(find.text('Easy'), findsOneWidget);
     expect(find.text('Normal'), findsOneWidget);
     expect(find.text('Hard'), findsOneWidget);
-    expect(find.text('Birds · Sky Cap'), findsOneWidget);
-    expect(find.text('Maps · Sunny Sky'), findsOneWidget);
-    expect(find.text('Leaderboard'), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('PLAY'), findsOneWidget);
-    expect(find.text('Daily Board'), findsNothing);
 
-    await tester.tap(find.text('Settings'));
+    // Open Rank Ladder from Profile inside Home
+    final Finder rankTrigger = find.textContaining('Bronze I');
+    expect(rankTrigger, findsOneWidget);
+    await tester.ensureVisible(rankTrigger);
+    await tester.tap(rankTrigger);
     await tester.pump();
-    expect(find.text('Game Settings'), findsOneWidget);
-    expect(find.text('Sound Effects'), findsOneWidget);
-    expect(find.text('Master Audio & Music'), findsOneWidget);
-    await tester.tap(find.text('Done'));
+    expect(find.text('COMPETITIVE RANK LADDER'), findsOneWidget);
+    expect(find.text('Grandmaster'), findsOneWidget);
+    await tester.tap(find.text('Close'));
     await tester.pump();
-    expect(find.text('Game Settings'), findsNothing);
+    expect(find.text('COMPETITIVE RANK LADDER'), findsNothing);
 
-    await tester.tap(find.text('Birds · Sky Cap'));
+    // Open Leaderboard & Achievements from Home
+    final Finder leaderboardBtn =
+        find.text('Open Leaderboard & Achievements →');
+    await tester.ensureVisible(leaderboardBtn);
+    await tester.tap(leaderboardBtn);
+    await tester.pump();
+    expect(find.text('Leaderboard & Milestones'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    expect(find.text('Leaderboard & Milestones'), findsNothing);
+
+    // Open Bird Collection & Shop from Home
+    final Finder birdsBtn = find.text('Open Bird Collection →');
+    await tester.ensureVisible(birdsBtn);
+    await tester.tap(birdsBtn);
     await tester.pumpAndSettle();
     expect(find.text('BIRD UNLOCKING & GARAGE'), findsOneWidget);
     expect(find.text('ELITE BIRD SHOP'), findsOneWidget);
@@ -374,30 +422,22 @@ void main() {
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
     expect(find.text('BIRD UNLOCKING & GARAGE'), findsNothing);
+    expect(find.text('PLAYER HOME'), findsOneWidget);
 
-    await tester.tap(find.text('Maps · Sunny Sky'));
-    await tester.pumpAndSettle();
-    expect(find.text('STAGE MAPS (100)'), findsOneWidget);
-    expect(find.text('Breeze Meadow'), findsOneWidget);
-    expect(find.byType(DiamondIcon), findsWidgets);
+    // Change difficulty inside Home Settings and return to Main Screen
+    final Finder easyBtn = find.text('Easy');
+    await tester.ensureVisible(easyBtn);
+    await tester.tap(easyBtn);
+    await tester.pump();
 
     await tester.tap(find.text('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('STAGE MAPS (100)'), findsNothing);
+    expect(find.text('PLAYER HOME'), findsNothing);
 
+    // 5. Select Daily Challenge mode & start gameplay
     await tester.tap(find.text('Daily Challenge'));
     await tester.pump();
     expect(find.text('Daily Board'), findsOneWidget);
-
-    expect(find.text('Bronze I'), findsOneWidget);
-    expect(find.text('Ranks'), findsOneWidget);
-    await tester.tap(find.text('Ranks'));
-    await tester.pump();
-    expect(find.text('COMPETITIVE RANK LADDER'), findsOneWidget);
-    expect(find.text('Grandmaster'), findsOneWidget);
-    await tester.tap(find.text('Close'));
-    await tester.pump();
-    expect(find.text('COMPETITIVE RANK LADDER'), findsNothing);
 
     await tester.tapAt(const Offset(120, 200));
     await tester.pump(const Duration(milliseconds: 50));

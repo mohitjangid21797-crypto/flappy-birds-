@@ -10,9 +10,11 @@ import 'daily_challenge.dart';
 import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
+import 'home_dashboard_screen.dart';
 import 'maps_screen.dart';
 import 'pixel_sprites.dart';
 import 'progress_storage.dart';
+import 'rank_medal_badge.dart';
 import 'sfx.dart';
 import 'splash_screen.dart';
 
@@ -156,6 +158,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   bool _isNewBest = false;
   bool _isNewDailyBest = false;
+  bool _showHomeScreen = false;
   bool _showDailyBoard = false;
   bool _showRankLadder = false;
   bool _showLeaderboardModal = false;
@@ -1547,7 +1550,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   }
 
   void _flap() {
-    if (_showDailyBoard ||
+    if (_showHomeScreen ||
+        _showDailyBoard ||
         _showRankLadder ||
         _showLeaderboardModal ||
         _showSettingsModal) {
@@ -1678,6 +1682,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       if (_dailyStorage.dateKey != todayKey) {
         _dailyStorage = DailyChallengeStorage.empty(todayKey);
       }
+      _showHomeScreen = false;
       _showDailyBoard = false;
       _showRankLadder = false;
       _showLeaderboardModal = false;
@@ -1739,8 +1744,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _sfx.play(GameSfx.swoosh);
     final MapsScreenResult? res =
         await Navigator.of(context).push<MapsScreenResult>(
-      MaterialPageRoute<MapsScreenResult>(
-        builder: (_) => MapsScreen(
+      PageRouteBuilder<MapsScreenResult>(
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 190),
+        pageBuilder: (_, __, ___) => MapsScreen(
           selectedMap: _selectedMap,
           selectedBird: _birdSkin,
           diamonds: _diamonds,
@@ -1748,6 +1755,22 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           unlockedMaps: _unlockedMaps,
           sfx: _sfx,
         ),
+        transitionsBuilder: (_, Animation<double> anim, __, Widget child) {
+          final Animation<double> curved = CurvedAnimation(
+            parent: anim,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
       ),
     );
     if (!mounted) return;
@@ -1770,8 +1793,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _sfx.play(GameSfx.swoosh);
     final BirdsScreenResult? res =
         await Navigator.of(context).push<BirdsScreenResult>(
-      MaterialPageRoute<BirdsScreenResult>(
-        builder: (_) => BirdsScreen(
+      PageRouteBuilder<BirdsScreenResult>(
+        transitionDuration: const Duration(milliseconds: 220),
+        reverseTransitionDuration: const Duration(milliseconds: 190),
+        pageBuilder: (_, __, ___) => BirdsScreen(
           selectedBird: _birdSkin,
           selectedPremiumSkin: _selectedPremiumSkin,
           selectedMap: _selectedMap,
@@ -1781,6 +1806,22 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           birdUpgrades: _birdUpgrades,
           sfx: _sfx,
         ),
+        transitionsBuilder: (_, Animation<double> anim, __, Widget child) {
+          final Animation<double> curved = CurvedAnimation(
+            parent: anim,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.03),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
       ),
     );
     if (!mounted) return;
@@ -1950,264 +1991,497 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
                 if (_phase == GamePhase.playing ||
                     _phase == GamePhase.dying ||
-                    _phase == GamePhase.paused) ...[
+                    _phase == GamePhase.paused)
                   Positioned(
-                    top: 12,
-                    left: 12,
+                    top: 0,
+                    left: 0,
+                    right: 0,
                     child: SafeArea(
-                      child: IgnorePointer(
-                        child: Builder(
-                          builder: (BuildContext context) {
-                            final bool compact = _viewport.width < 600;
-                            return ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: (_viewport.width * 0.5 - 42)
-                                    .clamp(120.0, 420.0),
-                              ),
-                              child: Container(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: compact ? 10 : 14,
-                                  vertical: compact ? 6 : 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.93),
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: GameColors.panelBorder
-                                        .withValues(alpha: 0.15),
-                                    width: 1.2,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x1E0F2744),
-                                      blurRadius: 12,
-                                      offset: Offset(0, 4),
+                      bottom: false,
+                      child: LayoutBuilder(
+                        builder:
+                            (BuildContext context, BoxConstraints constraints) {
+                          final double w = constraints.maxWidth;
+                          final bool veryNarrow = w < 380;
+                          final bool compact = w < 720;
+                          final double hPad = veryNarrow ? 8.0 : 12.0;
+                          final double vPad = veryNarrow ? 8.0 : 12.0;
+                          final int nextHeartPillars =
+                              HeartProgression.pillarsPerHeartForLevel(
+                            _playerLevel,
+                          );
+
+                          return Padding(
+                            padding: EdgeInsets.fromLTRB(hPad, vPad, hPad, 0),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Top-Left: Level Indicator (+ Rank/Stage on wider screens)
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.topLeft,
+                                        child: IgnorePointer(
+                                          child: Container(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: veryNarrow ? 7 : 10,
+                                              vertical: veryNarrow ? 5 : 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.94),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: GameColors.panelBorder
+                                                    .withValues(alpha: 0.16),
+                                                width: 1.2,
+                                              ),
+                                              boxShadow: const [
+                                                BoxShadow(
+                                                  color: Color(0x1E0F2744),
+                                                  blurRadius: 10,
+                                                  offset: Offset(0, 3),
+                                                ),
+                                              ],
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 7,
+                                                    vertical: 2.5,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: GameColors.brandNavy,
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6),
+                                                  ),
+                                                  child: Text(
+                                                    'LV $_playerLevel',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize:
+                                                          veryNarrow ? 10 : 11,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (!veryNarrow) ...[
+                                                  const SizedBox(width: 5),
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 5,
+                                                      vertical: 2,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: _currentRankBadge
+                                                          .category
+                                                          .badgeBgColor,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              6),
+                                                      border: Border.all(
+                                                        color: _currentRankBadge
+                                                            .category
+                                                            .primaryColor
+                                                            .withValues(
+                                                                alpha: 0.7),
+                                                      ),
+                                                    ),
+                                                    child: Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        SizedBox(
+                                                          width: 13,
+                                                          height: 13,
+                                                          child: CustomPaint(
+                                                            painter:
+                                                                RankBadgePainter(
+                                                              badge:
+                                                                  _currentRankBadge,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 3),
+                                                        Text(
+                                                          _currentRankBadge
+                                                              .shortLabel,
+                                                          style: TextStyle(
+                                                            color:
+                                                                _currentRankBadge
+                                                                    .category
+                                                                    .darkColor,
+                                                            fontSize: 9.5,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (!compact) ...[
+                                                  const SizedBox(width: 8),
+                                                  Flexible(
+                                                    child: Text(
+                                                      _mode ==
+                                                              GameMode
+                                                                  .dailyChallenge
+                                                          ? '${_mode.label} · ${_dailyCourse.title} · ${_selectedMap.label}'
+                                                          : '${_mode.label} · ${_difficulty.label} · #${_selectedMap.stageNumber} ${_selectedMap.label}',
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color: GameColors
+                                                            .brandNavy,
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (_mode.accelerates) ...[
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      '${_speedMultiplier.toStringAsFixed(1)}x',
+                                                      style: const TextStyle(
+                                                        color: GameColors
+                                                            .accentSky,
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Top-Center: Current Score (always unobstructed)
+                                    Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: veryNarrow ? 6 : 12,
+                                      ),
+                                      child: IgnorePointer(
+                                        child: Transform.scale(
+                                          scale: 1.0 + _scorePop * 0.24,
+                                          child: _OutlinedText(
+                                            text: '$_score',
+                                            fontSize: veryNarrow
+                                                ? 38
+                                                : (compact ? 44 : 52),
+                                            strokeWidth: veryNarrow ? 5 : 6,
+                                            fillColor: GameColors.scoreRed,
+                                            strokeColor: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Top-Right: Three Heart/Lifeline Indicators (+ desktop controls)
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.topRight,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            IgnorePointer(
+                                              child: _mode.heartsEnabled
+                                                  ? Container(
+                                                      padding:
+                                                          EdgeInsets.symmetric(
+                                                        horizontal:
+                                                            veryNarrow ? 7 : 9,
+                                                        vertical:
+                                                            veryNarrow ? 5 : 6,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                                alpha: 0.95),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12),
+                                                        border: Border.all(
+                                                          color: GameColors
+                                                              .heartRed
+                                                              .withValues(
+                                                                  alpha: 0.28),
+                                                          width: 1.3,
+                                                        ),
+                                                        boxShadow: const [
+                                                          BoxShadow(
+                                                            color: Color(
+                                                                0x220F2744),
+                                                            blurRadius: 10,
+                                                            offset:
+                                                                Offset(0, 3),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          ...List.generate(
+                                                            _effectiveMaxHearts,
+                                                            (int index) {
+                                                              final bool
+                                                                  filled =
+                                                                  index <
+                                                                      _heartsRemaining;
+                                                              return Padding(
+                                                                padding: EdgeInsets
+                                                                    .symmetric(
+                                                                  horizontal:
+                                                                      veryNarrow
+                                                                          ? 1.5
+                                                                          : 2.5,
+                                                                ),
+                                                                child: Icon(
+                                                                  filled
+                                                                      ? Icons
+                                                                          .favorite_rounded
+                                                                      : Icons
+                                                                          .favorite_border_rounded,
+                                                                  size: veryNarrow
+                                                                      ? 15
+                                                                      : (compact
+                                                                          ? 17
+                                                                          : 19),
+                                                                  color: filled
+                                                                      ? GameColors
+                                                                          .heartRed
+                                                                      : const Color(
+                                                                          0xFF94A3B8),
+                                                                ),
+                                                              );
+                                                            },
+                                                          ),
+                                                          if (w >= 500) ...[
+                                                            const SizedBox(
+                                                                width: 5),
+                                                            Text(
+                                                              '$_pillarsSinceLastHeart/${nextHeartPillars}p',
+                                                              style:
+                                                                  const TextStyle(
+                                                                color: GameColors
+                                                                    .heartRed,
+                                                                fontSize: 10.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w900,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                    )
+                                                  : Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                        horizontal: 8,
+                                                        vertical: 5,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                                alpha: 0.94),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(10),
+                                                        border: Border.all(
+                                                          color: GameColors
+                                                              .panelBorder
+                                                              .withValues(
+                                                                  alpha: 0.16),
+                                                        ),
+                                                      ),
+                                                      child: const Text(
+                                                        '1-LIFE',
+                                                        style: TextStyle(
+                                                          color: GameColors
+                                                              .brandNavy,
+                                                          fontSize: 10,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                        ),
+                                                      ),
+                                                    ),
+                                            ),
+                                            if (!compact) ...[
+                                              const SizedBox(width: 8),
+                                              _HudIconButton(
+                                                tooltip: _sfx.muted
+                                                    ? 'Unmute Sound'
+                                                    : 'Mute Sound',
+                                                icon: _sfx.muted
+                                                    ? Icons.volume_off_rounded
+                                                    : Icons.volume_up_rounded,
+                                                onPressed: _toggleMute,
+                                              ),
+                                              if (_phase == GamePhase.playing ||
+                                                  _phase ==
+                                                      GamePhase.paused) ...[
+                                                const SizedBox(width: 6),
+                                                _HudIconButton(
+                                                  tooltip:
+                                                      _phase == GamePhase.paused
+                                                          ? 'Resume'
+                                                          : 'Pause',
+                                                  icon:
+                                                      _phase == GamePhase.paused
+                                                          ? Icons
+                                                              .play_arrow_rounded
+                                                          : Icons.pause_rounded,
+                                                  onPressed: _togglePause,
+                                                ),
+                                              ],
+                                            ],
+                                          ],
+                                        ),
+                                      ),
                                     ),
                                   ],
                                 ),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                const SizedBox(height: 6),
+                                // Row 2 (Below HUD): Diamond balance + stage info (left) & compact controls (right)
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 5,
-                                            vertical: 1.5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: _currentRankBadge
-                                                .category
-                                                .badgeBgColor,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                            border: Border.all(
-                                              color: _currentRankBadge
-                                                  .category
-                                                  .primaryColor
-                                                  .withValues(alpha: 0.7),
+                                    Expanded(
+                                      child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: IgnorePointer(
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
                                             ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              SizedBox(
-                                                width: compact ? 13 : 15,
-                                                height: compact ? 13 : 15,
-                                                child: CustomPaint(
-                                                  painter: RankBadgePainter(
-                                                    badge: _currentRankBadge,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white
+                                                  .withValues(alpha: 0.90),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: GameColors.panelBorder
+                                                    .withValues(alpha: 0.14),
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                const DiamondIcon(size: 12),
+                                                const SizedBox(width: 4),
+                                                Text(
+                                                  '$_diamonds',
+                                                  style: const TextStyle(
+                                                    color: Color(0xFF0369A1),
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w900,
                                                   ),
                                                 ),
-                                              ),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                _currentRankBadge.shortLabel,
-                                                style: TextStyle(
-                                                  color: _currentRankBadge
-                                                      .category
-                                                      .darkColor,
-                                                  fontSize: compact ? 9.5 : 10,
-                                                  fontWeight: FontWeight.w900,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 5),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: GameColors.brandNavy,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            'LV $_playerLevel',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: compact ? 10 : 11,
-                                              fontWeight: FontWeight.w900,
+                                                if (veryNarrow) ...[
+                                                  const SizedBox(width: 6),
+                                                  Text(
+                                                    _currentRankBadge
+                                                        .shortLabel,
+                                                    style: TextStyle(
+                                                      color: _currentRankBadge
+                                                          .category.darkColor,
+                                                      fontSize: 10,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (compact) ...[
+                                                  const SizedBox(width: 6),
+                                                  Flexible(
+                                                    child: Text(
+                                                      '#${_selectedMap.stageNumber} ${_selectedMap.label}${_mode.heartsEnabled && w < 500 ? ' · $_pillarsSinceLastHeart/${nextHeartPillars}p' : ''}${_mode.accelerates ? ' · ${_speedMultiplier.toStringAsFixed(1)}x' : ''}',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        color:
+                                                            Color(0xFF475569),
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 5),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
+                                      ),
+                                    ),
+                                    if (compact) ...[
+                                      const SizedBox(width: 8),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          _HudIconButton(
+                                            tooltip: _sfx.muted
+                                                ? 'Unmute Sound'
+                                                : 'Mute Sound',
+                                            icon: _sfx.muted
+                                                ? Icons.volume_off_rounded
+                                                : Icons.volume_up_rounded,
+                                            onPressed: _toggleMute,
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFE0F2FE),
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                            border: Border.all(
-                                              color: const Color(0xFF38BDF8),
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              DiamondIcon(
-                                                size: compact ? 11 : 12,
-                                              ),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                '$_diamonds',
-                                                style: TextStyle(
-                                                  color:
-                                                      const Color(0xFF0369A1),
-                                                  fontSize: compact ? 10 : 11,
-                                                  fontWeight: FontWeight.w900,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        if (!compact) ...[
-                                          const SizedBox(width: 8),
-                                          Flexible(
-                                            child: Text(
-                                              _mode == GameMode.dailyChallenge
-                                                  ? '${_mode.label} · ${_dailyCourse.title} · ${_selectedMap.label}'
-                                                  : '${_mode.label} · ${_difficulty.label} · #${_selectedMap.stageNumber} ${_selectedMap.label}',
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: GameColors.brandNavy,
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                          if (_isHomeMatch) ...[
+                                          if (_phase == GamePhase.playing ||
+                                              _phase == GamePhase.paused) ...[
                                             const SizedBox(width: 6),
-                                            const Text(
-                                              '★ Match',
-                                              style: TextStyle(
-                                                color: Color(0xFF15803D),
-                                                fontSize: 10.5,
-                                                fontWeight: FontWeight.w900,
-                                              ),
+                                            _HudIconButton(
+                                              tooltip:
+                                                  _phase == GamePhase.paused
+                                                      ? 'Resume'
+                                                      : 'Pause',
+                                              icon: _phase == GamePhase.paused
+                                                  ? Icons.play_arrow_rounded
+                                                  : Icons.pause_rounded,
+                                              onPressed: _togglePause,
                                             ),
                                           ],
                                         ],
-                                        if (_mode.accelerates) ...[
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            '${_speedMultiplier.toStringAsFixed(1)}x',
-                                            style: TextStyle(
-                                              color: GameColors.accentSky,
-                                              fontSize: compact ? 11 : 12,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ],
-                                        if (_mode.heartsEnabled) ...[
-                                          if (!compact) ...[
-                                            const SizedBox(width: 10),
-                                            Container(
-                                              width: 1,
-                                              height: 16,
-                                              color: GameColors.brandNavy
-                                                  .withValues(alpha: 0.18),
-                                            ),
-                                            const SizedBox(width: 8),
-                                          ] else
-                                            const SizedBox(width: 6),
-                                          Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: List.generate(
-                                              _effectiveMaxHearts,
-                                              (int index) {
-                                                final bool filled =
-                                                    index < _heartsRemaining;
-                                                return Padding(
-                                                  padding: const EdgeInsets
-                                                      .symmetric(
-                                                      horizontal: 1),
-                                                  child: Icon(
-                                                    filled
-                                                        ? Icons.favorite_rounded
-                                                        : Icons
-                                                            .favorite_border_rounded,
-                                                    size: compact ? 14 : 17,
-                                                    color: filled
-                                                        ? GameColors.heartRed
-                                                        : GameColors.brandNavy
-                                                            .withValues(
-                                                                alpha: 0.24),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '$_pillarsSinceLastHeart/${HeartProgression.pillarsPerHeartForLevel(_playerLevel)}p',
-                                            style: TextStyle(
-                                              color: GameColors.heartRed,
-                                              fontSize: compact ? 10 : 11,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    if (compact) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_mode == GameMode.dailyChallenge ? 'Daily' : _difficulty.label}${_isHomeMatch ? ' · ★' : ''}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Color(0xFF475569),
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                        ),
                                       ),
                                     ],
                                   ],
                                 ),
-                              ),
-                            );
-                          },
-                        ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ),
-                ],
 
                 if ((_phase == GamePhase.playing ||
                         _phase == GamePhase.dying ||
                         _phase == GamePhase.paused) &&
                     (_levelBannerTimer > 0 || _maxHeartsBannerTimer > 0))
                   Positioned(
-                    top: 72,
+                    top: _viewport.width < 720 ? 104 : 92,
                     left: 12,
                     right: 12,
                     child: SafeArea(
@@ -2326,7 +2600,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     _rankBannerTimer > 0 &&
                     _bannerRank != null)
                   Positioned(
-                    top: 86,
+                    top: _viewport.width < 720 ? 112 : 96,
                     left: 0,
                     right: 0,
                     child: SafeArea(
@@ -2344,90 +2618,47 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     ),
                   ),
 
-                if (_phase == GamePhase.playing ||
-                    _phase == GamePhase.dying ||
-                    _phase == GamePhase.paused)
+                if (_phase != GamePhase.playing &&
+                    _phase != GamePhase.dying &&
+                    _phase != GamePhase.paused)
                   Positioned(
                     top: 12,
-                    left: 0,
-                    right: 0,
+                    right: 12,
                     child: SafeArea(
-                      child: IgnorePointer(
-                        child: Center(
-                          child: Transform.scale(
-                            scale: 1.0 + _scorePop * 0.26,
-                            child: _OutlinedText(
-                              text: '$_score',
-                              fontSize: _viewport.width < 600 ? 44 : 54,
-                              strokeWidth: 6,
-                              fillColor: GameColors.scoreRed,
-                              strokeColor: Colors.white,
-                            ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _HudIconButton(
+                            tooltip: _sfx.muted ? 'Unmute Sound' : 'Mute Sound',
+                            icon: _sfx.muted
+                                ? Icons.volume_off_rounded
+                                : Icons.volume_up_rounded,
+                            onPressed: _toggleMute,
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
 
-                Positioned(
-                  top: 12,
-                  right: 12,
-                  child: SafeArea(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_phase == GamePhase.ready) ...[
-                          _HudIconButton(
-                            tooltip: 'Leaderboard & Achievements',
-                            icon: Icons.emoji_events_rounded,
-                            onPressed: () {
-                              _sfx.play(GameSfx.swoosh);
-                              setState(() {
-                                _leaderboardTab = 0;
-                                _showLeaderboardModal = true;
-                              });
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                          _HudIconButton(
-                            tooltip: 'Settings',
-                            icon: Icons.settings_rounded,
-                            onPressed: () {
-                              _sfx.play(GameSfx.swoosh);
-                              setState(() {
-                                _showSettingsModal = true;
-                              });
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        _HudIconButton(
-                          tooltip: _sfx.muted ? 'Unmute Sound' : 'Mute Sound',
-                          icon: _sfx.muted
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_up_rounded,
-                          onPressed: _toggleMute,
-                        ),
-                        if (_phase == GamePhase.playing ||
-                            _phase == GamePhase.paused) ...[
-                          const SizedBox(width: 6),
-                          _HudIconButton(
-                            tooltip:
-                                _phase == GamePhase.paused ? 'Resume' : 'Pause',
-                            icon: _phase == GamePhase.paused
-                                ? Icons.play_arrow_rounded
-                                : Icons.pause_rounded,
-                            onPressed: _togglePause,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-
                 if (_phase == GamePhase.ready) _buildReadyOverlay(),
                 if (_phase == GamePhase.paused) _buildPausedOverlay(),
                 if (_phase == GamePhase.gameOver) _buildGameOverOverlay(),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    ignoring: !_showHomeScreen,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      child: _showHomeScreen
+                          ? KeyedSubtree(
+                              key: const ValueKey<String>('home-dashboard'),
+                              child: _buildHomeDashboardOverlay(),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
                 if (_showDailyBoard) _buildDailyBoardOverlay(),
                 if (_showRankLadder) _buildRankLadderOverlay(),
                 if (_showLeaderboardModal) _buildLeaderboardOverlay(),
@@ -2440,8 +2671,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     );
   }
 
-  Widget _buildReadyOverlay() {
-    final bool compact = _viewport.width < 600;
+  Widget _buildHomeDashboardOverlay() {
     final List<RankedEconomyLeaderboardRow> leaderboardRows =
         EconomyLeaderboardService.buildLeaderboard(
       level: _playerLevel,
@@ -2459,307 +2689,159 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       }
     }
 
+    return HomeDashboardView(
+      playerLevel: _playerLevel,
+      highestLevel: _highestLevel,
+      bestScore: _bestScore,
+      bestDistance: _bestDistance,
+      totalPillars: _totalPillars,
+      diamonds: _diamonds,
+      totalDiamondsCollected: _totalDiamondsCollected,
+      totalHearts: _totalHeartsCollected,
+      lastHeartsRemaining: _lastHeartsRemaining,
+      goldenHearts: _goldenHearts,
+      unlockedMaps: _unlockedMaps,
+      purchasedBirds: _purchasedBirds,
+      birdUpgrades: _birdUpgrades,
+      selectedMap: _selectedMap,
+      selectedBird: _birdSkin,
+      selectedPremiumSkin: _selectedPremiumSkin,
+      leaderboardRank: playerRow?.rank ?? 1,
+      medal: playerRow?.medal ?? MedalTier.none,
+      sfxEnabled: _sfx.sfxEnabled,
+      muted: _sfx.muted,
+      difficulty: _difficulty,
+      onBack: () {
+        _sfx.play(GameSfx.swoosh);
+        setState(() => _showHomeScreen = false);
+        _focusNode.requestFocus();
+      },
+      onOpenBirds: _openBirdsScreen,
+      onOpenLeaderboard: () {
+        _sfx.play(GameSfx.swoosh);
+        setState(() {
+          _leaderboardTab = 0;
+          _showLeaderboardModal = true;
+        });
+      },
+      onOpenRankLadder: () {
+        _sfx.play(GameSfx.swoosh);
+        setState(() => _showRankLadder = true);
+      },
+      onToggleSfx: _toggleSfxEnabled,
+      onToggleMuted: _toggleMute,
+      onSelectDifficulty: (DifficultyLevel difficulty) {
+        _sfx.play(GameSfx.swoosh);
+        setState(() => _difficulty = difficulty);
+        _persistProgress(immediate: true);
+      },
+    );
+  }
+
+  Widget _buildReadyOverlay() {
+    final bool compact = _viewport.width < 600;
+    final int unlockedMapsCount = GameMap.values
+        .where((GameMap m) => HeartProgression.isMapUnlocked(m, _unlockedMaps))
+        .length;
+
     return SafeArea(
       child: Stack(
         children: [
+          // 1. Game Logo / Branding at the top
           Positioned(
-            top: 12,
-            left: 12,
-            child: IgnorePointer(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE0F2FE).withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: const Color(0xFF38BDF8),
-                        width: 1.2,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x140F2744),
-                          blurRadius: 8,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const DiamondIcon(size: 13),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$_diamonds',
-                          style: const TextStyle(
-                            color: Color(0xFF0369A1),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.92),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: GameColors.panelBorder.withValues(alpha: 0.14),
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x140F2744),
-                          blurRadius: 8,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.favorite_rounded,
-                          size: 13,
-                          color: GameColors.heartRed,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$_totalHeartsCollected',
-                          style: const TextStyle(
-                            color: GameColors.brandNavy,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!compact && (_bestScore > 0 || _bestDistance > 0)) ...[
-                    const SizedBox(width: 6),
-                    Container(
-                      height: 44,
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.92),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: GameColors.panelBorder.withValues(alpha: 0.14),
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x140F2744),
-                            blurRadius: 8,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        _bestDistance > 0
-                            ? 'Best $_bestScore · ${_bestDistance}m'
-                            : 'Best $_bestScore',
-                        style: const TextStyle(
-                          color: GameColors.brandNavy,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-
-          Positioned(
-            top: compact ? 62 : math.max(20.0, _groundTop * 0.05),
+            top: compact ? 56 : math.max(24.0, _groundTop * 0.07),
             left: 12,
             right: 12,
             child: IgnorePointer(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: compact ? 38 : 46,
-                          height: compact ? 38 : 46,
-                          decoration: BoxDecoration(
-                            borderRadius:
-                                BorderRadius.circular(compact ? 11 : 13),
-                            border: Border.all(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: compact ? 44 : 54,
+                      height: compact ? 44 : 54,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(compact ? 12 : 14),
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x380E2544),
+                            blurRadius: 12,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(compact ? 10 : 12),
+                        child: Image.asset(
+                          'assets/images/app_logo.png',
+                          width: compact ? 40 : 50,
+                          height: compact ? 40 : 50,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const ColoredBox(
+                            color: GameColors.skyTop,
+                            child: Icon(
+                              Icons.flutter_dash,
                               color: Colors.white,
-                              width: 2,
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x380E2544),
-                                blurRadius: 10,
-                                offset: Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius:
-                                BorderRadius.circular(compact ? 9 : 11),
-                            child: Image.asset(
-                              'assets/images/app_logo.png',
-                              width: compact ? 34 : 42,
-                              height: compact ? 34 : 42,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  const ColoredBox(
-                                color: GameColors.skyTop,
-                                child: Icon(
-                                  Icons.flutter_dash,
-                                  color: Colors.white,
-                                  size: 24,
-                                ),
-                              ),
+                              size: 26,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        _OutlinedText(
-                          text: 'TAP FLYING BIRD',
-                          fontSize: compact ? 25 : 36,
-                          strokeWidth: compact ? 6 : 7,
-                          fillColor: GameColors.scoreRed,
-                          strokeColor: Colors.white,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  _LevelProgressBadge(
-                    level: _playerLevel,
-                    totalPillars: _totalPillars,
-                    diamonds: _diamonds,
-                    bestScore: _bestScore,
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    _OutlinedText(
+                      text: 'TAP FLYING BIRD',
+                      fontSize: compact ? 27 : 40,
+                      strokeWidth: compact ? 6 : 7,
+                      fillColor: GameColors.scoreRed,
+                      strokeColor: Colors.white,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
 
+          // 2-4. Clean Bottom Action Dock: Mode Selector + PLAY + Maps & Home
           Positioned(
-            bottom: GamePhysics.groundHeight + 8,
+            bottom: GamePhysics.groundHeight + 10,
             left: 12,
             right: 12,
             child: Center(
               child: ConstrainedBox(
                 constraints: BoxConstraints(
-                  maxWidth: compact ? 420 : 520,
+                  maxWidth: compact ? 420 : 500,
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Container(
-                      padding: EdgeInsets.all(compact ? 10 : 12),
+                      padding: EdgeInsets.all(compact ? 12 : 14),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(18),
+                        color: Colors.white.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(22),
                         border: Border.all(
                           color: GameColors.panelBorder.withValues(alpha: 0.14),
                           width: 1.2,
                         ),
                         boxShadow: const [
                           BoxShadow(
-                            color: Color(0x260F2744),
-                            blurRadius: 24,
-                            offset: Offset(0, 8),
+                            color: Color(0x280F2744),
+                            blurRadius: 28,
+                            offset: Offset(0, 10),
                           ),
                         ],
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _RankProgressButton(
-                            badge: _currentRankBadge,
-                            goldenHearts: _goldenHearts,
-                            onPressed: () {
-                              _sfx.play(GameSfx.swoosh);
-                              setState(() {
-                                _showRankLadder = true;
-                              });
-                            },
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _BirdsScreenButton(
-                                  selectedBird: _birdSkin,
-                                  selectedPremiumSkin: _selectedPremiumSkin,
-                                  selectedMap: _selectedMap,
-                                  diamonds: _diamonds,
-                                  totalHearts: _totalHeartsCollected,
-                                  purchasedBirds: _purchasedBirds,
-                                  birdUpgrades: _birdUpgrades,
-                                  onPressed: _openBirdsScreen,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _MapsScreenButton(
-                                  selectedMap: _selectedMap,
-                                  unlockedMaps: _unlockedMaps,
-                                  diamonds: _diamonds,
-                                  onPressed: _openMapsScreen,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _HomeQuickNavButton(
-                                  icon: Icons.emoji_events_rounded,
-                                  iconColor: GameColors.accentGold,
-                                  label: 'Leaderboard',
-                                  trailing: playerRow != null
-                                      ? '#${playerRow.rank} · ${playerRow.medalName}'
-                                      : '',
-                                  onPressed: () {
-                                    _sfx.play(GameSfx.swoosh);
-                                    setState(() {
-                                      _leaderboardTab = 0;
-                                      _showLeaderboardModal = true;
-                                    });
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _HomeQuickNavButton(
-                                  icon: Icons.settings_rounded,
-                                  iconColor: const Color(0xFF0284C7),
-                                  label: 'Settings',
-                                  trailing: _difficulty.label,
-                                  onPressed: () {
-                                    _sfx.play(GameSfx.swoosh);
-                                    setState(() {
-                                      _showSettingsModal = true;
-                                    });
-                                  },
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
+                          // 2. Game Mode Selection
                           _ModeSelector(
                             selected: _mode,
                             compact: compact,
@@ -2772,8 +2854,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                               _focusNode.requestFocus();
                             },
                           ),
-                          const SizedBox(height: 6),
-                          if (_mode == GameMode.dailyChallenge)
+                          if (_mode == GameMode.dailyChallenge) ...[
+                            const SizedBox(height: 8),
                             Material(
                               color: const Color(0xFFFFFBEB),
                               borderRadius: BorderRadius.circular(12),
@@ -2837,35 +2919,34 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                   ),
                                 ),
                               ),
-                            )
-                          else
-                            _DifficultySelector(
-                              selected: _difficulty,
-                              onSelected: (DifficultyLevel difficulty) {
-                                _sfx.play(GameSfx.swoosh);
-                                setState(() {
-                                  _difficulty = difficulty;
-                                });
-                                _persistProgress(immediate: true);
-                                _focusNode.requestFocus();
-                              },
                             ),
-                          const SizedBox(height: 8),
+                          ],
+                          const SizedBox(height: 10),
+
+                          // 3. Prominent PLAY Button
                           Material(
                             color: GameColors.accentSky,
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(16),
                             child: InkWell(
                               onTap: _flap,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(16),
                               child: Container(
-                                height: 48,
+                                height: 56,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Color(0xFF38BDF8),
+                                      Color(0xFF0284C7),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(16),
                                   boxShadow: const [
                                     BoxShadow(
                                       color: Color(0xFF0369A1),
-                                      offset: Offset(0, 4),
+                                      offset: Offset(0, 5),
                                     ),
                                   ],
                                 ),
@@ -2875,22 +2956,148 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                     Icon(
                                       Icons.play_arrow_rounded,
                                       color: Colors.white,
-                                      size: 24,
+                                      size: 28,
                                     ),
                                     SizedBox(width: 4),
                                     Text(
                                       'PLAY',
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 16,
+                                        fontSize: 18,
                                         fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.2,
+                                        letterSpacing: 1.5,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
                             ),
+                          ),
+                          const SizedBox(height: 10),
+
+                          // 4. Two Equal Navigation Buttons: Maps & Home
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Material(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(13),
+                                  child: InkWell(
+                                    onTap: _openMapsScreen,
+                                    borderRadius: BorderRadius.circular(13),
+                                    child: Container(
+                                      constraints:
+                                          const BoxConstraints(minHeight: 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(13),
+                                        border: Border.all(
+                                          color: GameColors.panelBorder
+                                              .withValues(alpha: 0.15),
+                                          width: 1.2,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0xFFCBD5E1),
+                                            offset: Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          const Icon(
+                                            Icons.map_rounded,
+                                            size: 19,
+                                            color: Color(0xFF0284C7),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          const Text(
+                                            'Maps',
+                                            style: TextStyle(
+                                              color: GameColors.brandNavy,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            '($unlockedMapsCount/${GameMap.values.length})',
+                                            style: const TextStyle(
+                                              color: Color(0xFF64748B),
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Material(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(13),
+                                  child: InkWell(
+                                    onTap: () {
+                                      _sfx.play(GameSfx.swoosh);
+                                      setState(() {
+                                        _showHomeScreen = true;
+                                      });
+                                    },
+                                    borderRadius: BorderRadius.circular(13),
+                                    child: Container(
+                                      constraints:
+                                          const BoxConstraints(minHeight: 48),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(13),
+                                        border: Border.all(
+                                          color: GameColors.panelBorder
+                                              .withValues(alpha: 0.15),
+                                          width: 1.2,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0xFFCBD5E1),
+                                            offset: Offset(0, 2),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.home_rounded,
+                                            size: 20,
+                                            color: Color(0xFF0284C7),
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Home',
+                                            style: TextStyle(
+                                              color: GameColors.brandNavy,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -2900,7 +3107,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       child: Text(
                         _mode == GameMode.dailyChallenge
                             ? '${_dailyCourse.title} (${_dailyCourse.pipeSpeed.round()} px/s · ${_dailyCourse.pipeGap.round()}px gap) · Tap Play, Sky, or Space'
-                            : '${_difficulty.label} · ${_currentRankBadge.label} · ${_isHomeMatch ? '★ Home Match · ' : ''}Tap Play, Sky, or Space',
+                            : '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_activeBirdProfile.label} · Tap Play, Sky, or Space',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
@@ -3149,7 +3356,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           ),
                         ),
                         const SizedBox(height: 8),
-                        _MedalBadge(tier: medal),
+                        RankMedalBadge(tier: medal),
                         const SizedBox(height: 6),
                         Text(
                           medal.label,
@@ -4288,7 +4495,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                 ),
                               ),
                               const SizedBox(width: 7),
-                              _MedalBadge(tier: medal, size: 32),
+                              RankMedalBadge(tier: medal, size: 32),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Column(
@@ -4826,143 +5033,6 @@ class _HudIconButtonState extends State<_HudIconButton>
   }
 }
 
-class _BirdsScreenButton extends StatelessWidget {
-  const _BirdsScreenButton({
-    required this.selectedBird,
-    required this.selectedMap,
-    required this.diamonds,
-    required this.totalHearts,
-    required this.onPressed,
-    this.selectedPremiumSkin,
-    this.purchasedBirds = const <String>[],
-    this.birdUpgrades = const <String, int>{},
-  });
-
-  final BirdSkin selectedBird;
-  final PremiumBirdSkin? selectedPremiumSkin;
-  final GameMap selectedMap;
-  final int diamonds;
-  final int totalHearts;
-  final List<String> purchasedBirds;
-  final Map<String, int> birdUpgrades;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final String activeKey = selectedPremiumSkin?.name ?? selectedBird.name;
-    final int upgLv = HeartProgression.birdUpgradeLevelFor(activeKey, birdUpgrades);
-    final ActiveBirdProfile profile = ActiveBirdProfile.resolve(
-      selectedBird,
-      selectedPremiumSkin,
-      totalHearts,
-      upgLv,
-    );
-    final int unlockedCount = BirdSkin.values
-        .where((BirdSkin b) => HeartProgression.isBirdUnlocked(
-              b,
-              purchasedIds: purchasedBirds,
-            ))
-        .length;
-    final bool isMatch =
-        HeartProgression.isHomeTurfMatch(selectedBird, selectedMap);
-
-    return Material(
-      color: isMatch
-          ? const Color(0xFFF0FDF4)
-          : const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isMatch
-                  ? const Color(0xFF22C55E).withValues(alpha: 0.65)
-                  : GameColors.panelBorder.withValues(alpha: 0.14),
-              width: 1.2,
-            ),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 30,
-                height: 24,
-                child: CustomPaint(
-                  painter: BirdPreviewPainter(
-                    skin: selectedBird,
-                    premiumSkin: selectedPremiumSkin,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Birds · ${profile.label}${upgLv > 0 ? ' +$upgLv' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: GameColors.brandNavy,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            isMatch
-                                ? '★ $unlockedCount/${BirdSkin.values.length} · ${profile.maxHearts}♥ · '
-                                : '$unlockedCount/${BirdSkin.values.length} · ${profile.maxHearts}♥ · ',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: isMatch
-                                  ? const Color(0xFF15803D)
-                                  : const Color(0xFF64748B),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const DiamondIcon(size: 10),
-                        const SizedBox(width: 2),
-                        Text(
-                          '$diamonds',
-                          style: TextStyle(
-                            color: isMatch
-                                ? const Color(0xFF15803D)
-                                : const Color(0xFF64748B),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: Color(0xFF64748B),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _ModeSelector extends StatelessWidget {
   const _ModeSelector({
     required this.selected,
@@ -5199,376 +5269,6 @@ class _TactileButton extends StatelessWidget {
   }
 }
 
-class _MedalBadge extends StatelessWidget {
-  const _MedalBadge({
-    required this.tier,
-    this.size = 58.0,
-  });
-
-  final MedalTier tier;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size,
-      child: CustomPaint(
-        painter: _RankMedalPainter(tier: tier),
-      ),
-    );
-  }
-}
-
-class _RankMedalPainter extends CustomPainter {
-  const _RankMedalPainter({required this.tier});
-
-  final MedalTier tier;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double sx = size.width / 36.0;
-    final double sy = size.height / 36.0;
-    Offset p(double x, double y) => Offset(x * sx, y * sy);
-
-    if (tier == MedalTier.none) {
-      final Paint fill = Paint()..color = const Color(0xFFF1F5F9);
-      final Paint rim = Paint()
-        ..color = const Color(0xFFCBD5E1)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (1.6 * sx).clamp(1.0, 2.6);
-      canvas.drawCircle(p(18, 19), 11.5 * sx, fill);
-      canvas.drawCircle(p(18, 19), 11.5 * sx, rim);
-      canvas.drawLine(
-        p(13.5, 19),
-        p(22.5, 19),
-        Paint()
-          ..color = const Color(0xFF94A3B8)
-          ..strokeWidth = (2.2 * sx).clamp(1.2, 3.0)
-          ..strokeCap = StrokeCap.round,
-      );
-      return;
-    }
-
-    final Color ribbonL;
-    final Color ribbonR;
-    final Color ribbonStripe;
-    final Color rimHi;
-    final Color rimMid;
-    final Color rimLo;
-    final Color faceHi;
-    final Color faceMid;
-    final Color faceLo;
-    final Color strokeCol;
-
-    switch (tier) {
-      case MedalTier.platinum:
-        ribbonL = const Color(0xFF0F172A);
-        ribbonR = const Color(0xFF1E293B);
-        ribbonStripe = const Color(0xFF38BDF8);
-        rimHi = Colors.white;
-        rimMid = const Color(0xFFCBD5E1);
-        rimLo = const Color(0xFF64748B);
-        faceHi = Colors.white;
-        faceMid = const Color(0xFFE2E8F0);
-        faceLo = const Color(0xFF94A3B8);
-        strokeCol = const Color(0xFF334155);
-      case MedalTier.diamond:
-        ribbonL = const Color(0xFF1E3A8A);
-        ribbonR = const Color(0xFF1D4ED8);
-        ribbonStripe = const Color(0xFF7DD3FC);
-        rimHi = const Color(0xFFE0F2FE);
-        rimMid = const Color(0xFF38BDF8);
-        rimLo = const Color(0xFF0369A1);
-        faceHi = const Color(0xFFE0F2FE);
-        faceMid = const Color(0xFF0EA5E9);
-        faceLo = const Color(0xFF075985);
-        strokeCol = const Color(0xFF0C4A6E);
-      case MedalTier.gold:
-        ribbonL = const Color(0xFFB91C1C);
-        ribbonR = const Color(0xFF991B1B);
-        ribbonStripe = const Color(0xFFFDE68A);
-        rimHi = const Color(0xFFFEF3C7);
-        rimMid = const Color(0xFFF59E0B);
-        rimLo = const Color(0xFFB45309);
-        faceHi = const Color(0xFFFEF9C3);
-        faceMid = const Color(0xFFFBBF24);
-        faceLo = const Color(0xFFD97706);
-        strokeCol = const Color(0xFF78350F);
-      case MedalTier.silver:
-        ribbonL = const Color(0xFF334155);
-        ribbonR = const Color(0xFF1E293B);
-        ribbonStripe = const Color(0xFFE2E8F0);
-        rimHi = Colors.white;
-        rimMid = const Color(0xFFCBD5E1);
-        rimLo = const Color(0xFF64748B);
-        faceHi = const Color(0xFFF8FAFC);
-        faceMid = const Color(0xFFCBD5E1);
-        faceLo = const Color(0xFF94A3B8);
-        strokeCol = const Color(0xFF475569);
-      case MedalTier.bronze:
-        ribbonL = const Color(0xFF7C2D12);
-        ribbonR = const Color(0xFF9A3412);
-        ribbonStripe = const Color(0xFFFED7AA);
-        rimHi = const Color(0xFFFFEDD5);
-        rimMid = const Color(0xFFEA9B56);
-        rimLo = const Color(0xFF9A3412);
-        faceHi = const Color(0xFFFED7AA);
-        faceMid = const Color(0xFFCD7F32);
-        faceLo = const Color(0xFF9A3412);
-        strokeCol = const Color(0xFF7C2D12);
-      case MedalTier.none:
-        return;
-    }
-
-    // Ribbon
-    final Path leftRibbon = Path()
-      ..moveTo(10 * sx, 2 * sy)
-      ..lineTo(16 * sx, 2 * sy)
-      ..lineTo(18 * sx, 10 * sy)
-      ..lineTo(13 * sx, 10 * sy)
-      ..close();
-    canvas.drawPath(leftRibbon, Paint()..color = ribbonL);
-
-    final Path rightRibbon = Path()
-      ..moveTo(20 * sx, 2 * sy)
-      ..lineTo(26 * sx, 2 * sy)
-      ..lineTo(23 * sx, 10 * sy)
-      ..lineTo(18 * sx, 10 * sy)
-      ..close();
-    canvas.drawPath(rightRibbon, Paint()..color = ribbonR);
-
-    final Paint stripePaint = Paint()
-      ..color = ribbonStripe.withValues(alpha: 0.85);
-    canvas.drawPath(
-      Path()
-        ..moveTo(12.5 * sx, 2 * sy)
-        ..lineTo(14.3 * sx, 2 * sy)
-        ..lineTo(16.3 * sx, 10 * sy)
-        ..lineTo(14.8 * sx, 10 * sy)
-        ..close(),
-      stripePaint,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(21.7 * sx, 2 * sy)
-        ..lineTo(23.5 * sx, 2 * sy)
-        ..lineTo(21.2 * sx, 10 * sy)
-        ..lineTo(19.7 * sx, 10 * sy)
-        ..close(),
-      stripePaint,
-    );
-
-    // Outer metallic rim
-    final Rect medalRect = Rect.fromCircle(center: p(18, 21), radius: 12 * sx);
-    canvas.drawCircle(
-      p(18, 22),
-      12 * sx,
-      Paint()..color = const Color(0x330F2744),
-    );
-    canvas.drawCircle(
-      p(18, 21),
-      12 * sx,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[rimHi, rimMid, rimLo],
-        ).createShader(medalRect),
-    );
-    canvas.drawCircle(
-      p(18, 21),
-      12 * sx,
-      Paint()
-        ..color = strokeCol
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = (1.4 * sx).clamp(0.9, 2.2),
-    );
-
-    // Inner medallion face
-    final Rect faceRect = Rect.fromCircle(center: p(18, 21), radius: 9.2 * sx);
-    canvas.drawCircle(
-      p(18, 21),
-      9.2 * sx,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[faceHi, faceMid, faceLo],
-        ).createShader(faceRect),
-    );
-
-    // Tier emblem centerpiece
-    if (tier == MedalTier.diamond) {
-      final Path gem = Path()
-        ..moveTo(14 * sx, 16 * sy)
-        ..lineTo(22 * sx, 16 * sy)
-        ..lineTo(25 * sx, 19.8 * sy)
-        ..lineTo(18 * sx, 27.2 * sy)
-        ..lineTo(11 * sx, 19.8 * sy)
-        ..close();
-      canvas.drawPath(gem, Paint()..color = const Color(0xFFE0F2FE));
-      canvas.drawPath(
-        Path()
-          ..moveTo(14 * sx, 16 * sy)
-          ..lineTo(22 * sx, 16 * sy)
-          ..lineTo(20.2 * sx, 19.8 * sy)
-          ..lineTo(15.8 * sx, 19.8 * sy)
-          ..close(),
-        Paint()..color = Colors.white,
-      );
-      canvas.drawPath(
-        Path()
-          ..moveTo(15.8 * sx, 19.8 * sy)
-          ..lineTo(20.2 * sx, 19.8 * sy)
-          ..lineTo(18 * sx, 27.2 * sy)
-          ..close(),
-        Paint()..color = const Color(0xFF0284C7),
-      );
-      canvas.drawPath(
-        gem,
-        Paint()
-          ..color = const Color(0xFF0C4A6E)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = (1.0 * sx).clamp(0.7, 1.6),
-      );
-    } else if (tier == MedalTier.silver) {
-      final Path shield = Path()
-        ..moveTo(18 * sx, 15.1 * sy)
-        ..lineTo(22.2 * sx, 17 * sy)
-        ..lineTo(21.4 * sx, 22.3 * sy)
-        ..lineTo(18 * sx, 25.7 * sy)
-        ..lineTo(14.6 * sx, 22.3 * sy)
-        ..lineTo(13.8 * sx, 17 * sy)
-        ..close();
-      canvas.drawPath(shield, Paint()..color = Colors.white);
-      canvas.drawPath(
-        shield,
-        Paint()
-          ..color = const Color(0xFF475569)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = (1.1 * sx).clamp(0.7, 1.8),
-      );
-    } else {
-      if (tier == MedalTier.platinum) {
-        final Path crown = Path()
-          ..moveTo(14 * sx, 14.3 * sy)
-          ..lineTo(15.2 * sx, 12 * sy)
-          ..lineTo(18 * sx, 13.7 * sy)
-          ..lineTo(20.8 * sx, 12 * sy)
-          ..lineTo(22 * sx, 14.3 * sy)
-          ..close();
-        canvas.drawPath(crown, Paint()..color = const Color(0xFF0284C7));
-      }
-      final Path star = Path()
-        ..moveTo(18 * sx, 15.0 * sy)
-        ..lineTo(19.6 * sx, 18.5 * sy)
-        ..lineTo(23.5 * sx, 18.9 * sy)
-        ..lineTo(20.6 * sx, 21.5 * sy)
-        ..lineTo(21.4 * sx, 25.3 * sy)
-        ..lineTo(18 * sx, 23.3 * sy)
-        ..lineTo(14.6 * sx, 25.3 * sy)
-        ..lineTo(15.4 * sx, 21.5 * sy)
-        ..lineTo(12.5 * sx, 18.9 * sy)
-        ..lineTo(16.4 * sx, 18.5 * sy)
-        ..close();
-      final Color starFill = switch (tier) {
-        MedalTier.platinum => Colors.white,
-        MedalTier.gold => const Color(0xFFFFFBEB),
-        MedalTier.bronze => const Color(0xFFFFEDD5),
-        _ => Colors.white,
-      };
-      final Color starBorder = switch (tier) {
-        MedalTier.platinum => const Color(0xFF0284C7),
-        MedalTier.gold => const Color(0xFF92400E),
-        MedalTier.bronze => const Color(0xFF7C2D12),
-        _ => strokeCol,
-      };
-      canvas.drawPath(star, Paint()..color = starFill);
-      canvas.drawPath(
-        star,
-        Paint()
-          ..color = starBorder
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = (1.0 * sx).clamp(0.7, 1.6),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RankMedalPainter oldDelegate) {
-    return oldDelegate.tier != tier;
-  }
-}
-
-class _HomeQuickNavButton extends StatelessWidget {
-  const _HomeQuickNavButton({
-    required this.icon,
-    required this.iconColor,
-    required this.label,
-    required this.trailing,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final Color iconColor;
-  final String label;
-  final String trailing;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: GameColors.panelBorder.withValues(alpha: 0.14),
-              width: 1.2,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 17, color: iconColor),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: GameColors.brandNavy,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              if (trailing.isNotEmpty) ...[
-                const SizedBox(width: 4),
-                Text(
-                  trailing,
-                  style: const TextStyle(
-                    color: Color(0xFF0284C7),
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _LevelProgressBadge extends StatelessWidget {
   const _LevelProgressBadge({
     required this.level,
@@ -5695,121 +5395,6 @@ class _LevelProgressBadge extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MapsScreenButton extends StatelessWidget {
-  const _MapsScreenButton({
-    required this.selectedMap,
-    required this.unlockedMaps,
-    required this.diamonds,
-    required this.onPressed,
-  });
-
-  final GameMap selectedMap;
-  final List<String> unlockedMaps;
-  final int diamonds;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final int unlockedCount = GameMap.values
-        .where((GameMap m) => HeartProgression.isMapUnlocked(m, unlockedMaps))
-        .length;
-
-    return Material(
-      color: const Color(0xFFF8FAFC),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: GameColors.panelBorder.withValues(alpha: 0.14),
-              width: 1.2,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 20,
-                height: 20,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      selectedMap.swatchPrimary,
-                      selectedMap.swatchSecondary,
-                    ],
-                  ),
-                  border: Border.all(
-                    color: GameColors.brandNavy.withValues(alpha: 0.2),
-                    width: 1.2,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Maps · ${selectedMap.label}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: GameColors.brandNavy,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            '#${selectedMap.stageNumber} · $unlockedCount/${GameMap.values.length} · ',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF64748B),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const DiamondIcon(size: 10),
-                        const SizedBox(width: 2),
-                        Text(
-                          '$diamonds',
-                          style: const TextStyle(
-                            color: Color(0xFF64748B),
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                size: 16,
-                color: Color(0xFF64748B),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BirdsScreen } from './components/BirdsScreen';
 import { DiamondIcon } from './components/DiamondIcon';
+import { HomeDashboard } from './components/HomeDashboard';
 import { MapsScreen } from './components/MapsScreen';
 import {
   OfflineIndicator,
@@ -53,7 +54,7 @@ import {
   saveUnlockedMaps,
   soundEngine,
 } from './game/sfx';
-import { drawCool3DBird, renderFlappyScene } from './game/renderer3d';
+import { renderFlappyScene } from './game/renderer3d';
 import {
   ACHIEVEMENTS,
   AchievementDef,
@@ -98,7 +99,6 @@ import {
   isMapUnlocked,
   isPremiumSkinUnlocked,
   levelFromTotalPillars,
-  nextAffordableOrLockedMap,
   ObstacleKind,
   PHYSICS,
   pillarsIntoCurrentLevel,
@@ -120,49 +120,6 @@ import {
   unlockMapWithDiamonds,
   upgradeBirdWithDiamonds,
 } from './game/types';
-
-function BirdThumbnail({
-  skin,
-  premiumSkin,
-}: {
-  skin: BirdSkin;
-  premiumSkin?: PremiumBirdSkin | null;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    const w = 34;
-    const h = 28;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    drawCool3DBird(ctx, {
-      x: w * 0.47,
-      y: h * 0.56,
-      angle: -0.08,
-      wingPhase: 0.6,
-      flapSquash: 0,
-      hatBounce: 0,
-      elapsedTime: 1,
-      skin: premiumSkin ? PREMIUM_BIRD_SKINS[premiumSkin] : BIRD_SKINS[skin],
-      scale: 0.64,
-    });
-  }, [skin, premiumSkin]);
-
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{ width: 34, height: 28 }}
-      aria-hidden="true"
-    />
-  );
-}
 
 function resolveSelectedMap(saved: string, unlockedMaps: readonly string[]): GameMap {
   if (saved && GAME_MAP_ORDER.includes(saved as GameMap)) {
@@ -264,6 +221,7 @@ export function App() {
   const [mutePopping, setMutePopping] = useState(false);
   const [showDailyBoard, setShowDailyBoard] = useState(false);
   const [showMapsScreen, setShowMapsScreen] = useState(false);
+  const [showHomeScreen, setShowHomeScreen] = useState(false);
   const [showBirdsScreen, setShowBirdsScreen] = useState(false);
   const [showRankLadder, setShowRankLadder] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
@@ -841,6 +799,7 @@ export function App() {
     s.shakeTimer = 0;
     setShowDailyBoard(false);
     setShowMapsScreen(false);
+    setShowHomeScreen(false);
     setShowBirdsScreen(false);
     setShowRankLadder(false);
     setShowLeaderboardModal(false);
@@ -854,6 +813,7 @@ export function App() {
       !splashDone ||
       showDailyBoard ||
       showMapsScreen ||
+      showHomeScreen ||
       showBirdsScreen ||
       showRankLadder ||
       showLeaderboardModal ||
@@ -980,6 +940,7 @@ export function App() {
     getActiveBirdCfg,
     showBirdsScreen,
     showDailyBoard,
+    showHomeScreen,
     showLeaderboardModal,
     showMapsScreen,
     showRankLadder,
@@ -1117,6 +1078,18 @@ export function App() {
         } else if (e.code === 'Escape' && showRankLadder) {
           e.preventDefault();
           setShowRankLadder(false);
+        } else if (e.code === 'Escape' && showLeaderboardModal) {
+          e.preventDefault();
+          setShowLeaderboardModal(false);
+        } else if (e.code === 'Escape' && showBirdsScreen) {
+          e.preventDefault();
+          setShowBirdsScreen(false);
+        } else if (e.code === 'Escape' && showMapsScreen) {
+          e.preventDefault();
+          setShowMapsScreen(false);
+        } else if (e.code === 'Escape' && showHomeScreen) {
+          e.preventDefault();
+          setShowHomeScreen(false);
         } else if (s.phase === 'playing' || s.phase === 'paused') {
           e.preventDefault();
           togglePause();
@@ -1130,7 +1103,18 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flap, showRankLadder, showSettingsModal, splashDone, startNewRunImmediately, togglePause]);
+  }, [
+    flap,
+    showBirdsScreen,
+    showHomeScreen,
+    showLeaderboardModal,
+    showMapsScreen,
+    showRankLadder,
+    showSettingsModal,
+    splashDone,
+    startNewRunImmediately,
+    togglePause,
+  ]);
 
   useEffect(() => {
     const resize = () => {
@@ -2247,14 +2231,10 @@ export function App() {
     100,
     Math.round((pillarsIntoLvl / pillarsSpanLvl) * 100)
   );
-  const upcomingMap = nextAffordableOrLockedMap(ui.unlockedMaps);
   const pillarsPerHeart = pillarsPerHeartForLevel(ui.playerLevel);
   const rankTitle = rankTitleForLevel(ui.playerLevel);
   const unlockedMapsCount = GAME_MAP_ORDER.filter((m) =>
     isMapUnlocked(m, ui.unlockedMaps)
-  ).length;
-  const unlockedBirdsCount = BIRD_SKIN_ORDER.filter((b) =>
-    isBirdUnlocked(b, ui.purchasedBirds)
   ).length;
 
   return (
@@ -2271,98 +2251,214 @@ export function App() {
 
       <OfflineIndicator />
 
-      {/* Live Playing HUD (Top-Left, Top-Center Score, Top-Right Controls) */}
+      {/* Live Playing HUD (Responsive 3-Zone Top Bar + Below-HUD Economy Strip) */}
       {(ui.phase === 'playing' ||
         ui.phase === 'dying' ||
         ui.phase === 'paused') && (
-        <>
-          <div className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] sm:top-4 sm:left-4 z-10 max-w-[calc(50%-42px)] sm:max-w-[calc(50%-56px)]">
-            <div className="inline-flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_4px_14px_rgba(15,39,68,0.12)]">
-              <div className="flex items-center gap-1.5 min-w-0">
+        <div
+          className="pointer-events-none absolute top-[max(0.5rem,env(safe-area-inset-top))] sm:top-4 z-20 flex flex-col gap-1.5"
+          style={{
+            left: 'max(0.5rem, env(safe-area-inset-left))',
+            right: 'max(0.5rem, env(safe-area-inset-right))',
+          }}
+        >
+          {/* Row 1: Top-Left Level · Top-Center Score · Top-Right 3 Hearts */}
+          <div className="grid grid-cols-[1fr_auto_1fr] items-start gap-1.5 sm:gap-3">
+            {/* Top-Left: Level Indicator (+ Rank & Stage on wider screens) */}
+            <div className="flex justify-start min-w-0">
+              <div className="inline-flex items-center gap-1.5 px-2 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-white/94 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] max-w-full min-w-0">
+                <span className="px-1.5 py-0.5 rounded-md bg-[#15325B] text-white text-[10px] sm:text-[11px] font-black shrink-0 tabular-nums">
+                  LV {ui.playerLevel}
+                </span>
                 <span
                   style={{
                     backgroundColor: currentRankCategory.badgeBgColor,
                     borderColor: `${currentRankCategory.primaryColor}B3`,
                     color: currentRankCategory.darkColor,
                   }}
-                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9.5px] sm:text-[10px] font-black shrink-0 whitespace-nowrap"
+                  className="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-black shrink-0 whitespace-nowrap"
                 >
-                  <RankBadgeIcon badge={currentRankBadge} size={14} />
+                  <RankBadgeIcon badge={currentRankBadge} size={13} />
                   <span>{currentRankBadge.shortLabel}</span>
                 </span>
-                <span className="px-1.5 py-0.5 rounded-md bg-[#15325B] text-white text-[10px] sm:text-[11px] font-black shrink-0 tabular-nums">
-                  LV {ui.playerLevel}
-                </span>
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-[#E0F2FE] border border-[#38BDF8]/60 text-[#0284C7] text-[10px] sm:text-[11px] font-black shrink-0 tabular-nums">
-                  <DiamondIcon size={12} />
-                  <span>{ui.diamonds.toLocaleString()}</span>
-                </span>
-                <span className="hidden sm:inline text-[12.5px] font-extrabold text-[#15325B] truncate">
+                <span className="hidden md:inline text-[12px] font-extrabold text-[#15325B] truncate">
                   {ui.mode === 'dailyChallenge'
                     ? `${activeModeCfg.label} · ${dailyCourse.title} · #${activeMapCfg.stageNumber} ${activeMapCfg.label}`
                     : `${activeModeCfg.label} · ${activeDifficultyCfg.label} · #${activeMapCfg.stageNumber} ${activeMapCfg.label}`}
                 </span>
                 {activeModeCfg.accelerates && (
-                  <span className="text-[11px] sm:text-xs font-black text-[#0EA5E9] tabular-nums shrink-0">
+                  <span className="hidden md:inline text-xs font-black text-[#0EA5E9] tabular-nums shrink-0">
                     {ui.speedMultiplier.toFixed(1)}x
                   </span>
                 )}
-                {activeModeCfg.heartsEnabled && (
-                  <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                    <span className="hidden sm:inline-block w-px h-4 bg-[#15325B]/20" />
-                    <div className="flex items-center gap-0.5" aria-label="Lives">
-                      {Array.from({ length: effectiveMaxHearts }).map(
-                        (_, idx) => {
-                          const filled = idx < ui.heartsRemaining;
-                          return (
-                            <svg
-                              key={idx}
-                              viewBox="0 0 24 24"
-                              className={`w-3.5 h-3.5 sm:w-[17px] sm:h-[17px] ${
-                                filled
-                                  ? 'text-[#E5253A]'
-                                  : 'text-[#15325B]/20'
-                              }`}
-                              fill={filled ? 'currentColor' : 'none'}
-                              stroke="currentColor"
-                              strokeWidth="2.2"
-                            >
-                              <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
-                            </svg>
-                          );
-                        }
-                      )}
-                    </div>
-                    <span className="text-[10px] sm:text-[11px] font-black text-[#E5253A] tabular-nums">
-                      {ui.pillarsSinceLastHeart}/{pillarsPerHeart}p
-                    </span>
-                  </div>
-                )}
               </div>
+            </div>
 
-              {/* Compact stage subline visible on mobile only */}
-              <div className="sm:hidden text-[10px] font-bold text-[#475569] truncate leading-tight">
-                #{activeMapCfg.stageNumber} {activeMapCfg.label} ·{' '}
-                {ui.mode === 'dailyChallenge'
-                  ? 'Daily'
-                  : activeDifficultyCfg.label}
-                {isHomeMatch ? ' · ★' : ''}
+            {/* Top-Center: Current Score (always centered & unobstructed) */}
+            <div className="flex justify-center px-1 sm:px-2 shrink-0">
+              <span
+                style={{
+                  transform: `scale(${1 + ui.scorePop * 0.24})`,
+                }}
+                className="font-display arcade-stroke text-[38px] sm:text-[50px] font-black leading-none tracking-wider text-[#E53E3E] tabular-nums"
+              >
+                {ui.score}
+              </span>
+            </div>
+
+            {/* Top-Right: Three Heart/Lifeline Indicators (+ Desktop Controls) */}
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0">
+              {activeModeCfg.heartsEnabled ? (
+                <div
+                  className="inline-flex items-center gap-1 sm:gap-1.5 px-2 py-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-white/95 backdrop-blur-sm border border-[#E5253A]/30 shadow-[0_3px_10px_rgba(15,39,68,0.14)] shrink-0"
+                  aria-label={`Lives: ${ui.heartsRemaining} of ${effectiveMaxHearts}`}
+                >
+                  <div className="flex items-center gap-1 sm:gap-1.5">
+                    {Array.from({ length: effectiveMaxHearts }).map(
+                      (_, idx) => {
+                        const filled = idx < ui.heartsRemaining;
+                        return (
+                          <svg
+                            key={idx}
+                            viewBox="0 0 24 24"
+                            aria-hidden="true"
+                            className={`w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0 ${
+                              filled ? 'text-[#E5253A]' : 'text-[#94A3B8]'
+                            }`}
+                            fill={filled ? 'currentColor' : 'none'}
+                            stroke="currentColor"
+                            strokeWidth="2.2"
+                          >
+                            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                          </svg>
+                        );
+                      }
+                    )}
+                  </div>
+                  <span className="hidden sm:inline text-[10.5px] font-black text-[#E5253A] tabular-nums">
+                    {ui.pillarsSinceLastHeart}/{pillarsPerHeart}p
+                  </span>
+                </div>
+              ) : (
+                <div className="inline-flex items-center px-2 py-1 rounded-xl bg-white/94 border border-[#1E3A5F]/15 text-[10px] font-black text-[#15325B] shrink-0">
+                  1-LIFE
+                </div>
+              )}
+
+              {/* Desktop inline Mute & Pause */}
+              <div className="pointer-events-auto hidden md:flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+                  aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+                  className={`w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
+                    mutePopping ? 'scale-[1.12]' : 'scale-100'
+                  }`}
+                >
+                  {ui.muted ? (
+                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                      <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                      <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+                    </svg>
+                  )}
+                </button>
+                {(ui.phase === 'playing' || ui.phase === 'paused') && (
+                  <button
+                    type="button"
+                    onClick={togglePause}
+                    title={ui.phase === 'paused' ? 'Resume' : 'Pause'}
+                    aria-label={ui.phase === 'paused' ? 'Resume' : 'Pause'}
+                    className="w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white active:scale-90 cursor-pointer shrink-0"
+                  >
+                    {ui.phase === 'paused' ? (
+                      <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
+                        <path d="M8 5v14l11-7z" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                      </svg>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Center Score */}
-          <div className="pointer-events-none absolute top-[max(0.625rem,env(safe-area-inset-top))] sm:top-4 inset-x-0 flex justify-center z-10">
-            <span
-              style={{
-                transform: `scale(${1 + ui.scorePop * 0.25})`,
-              }}
-              className="font-display arcade-stroke text-[44px] sm:text-[54px] font-black leading-none tracking-wider text-[#E53E3E] tabular-nums"
-            >
-              {ui.score}
-            </span>
+          {/* Row 2 (Below HUD): Diamond Balance + Stage Info & Mobile Mute/Pause */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_2px_8px_rgba(15,39,68,0.1)] min-w-0 max-w-full">
+              <span className="inline-flex items-center gap-1 text-[#0284C7] text-[11px] font-black shrink-0 tabular-nums">
+                <DiamondIcon size={12} />
+                <span>{ui.diamonds.toLocaleString()}</span>
+              </span>
+              <span
+                style={{ color: currentRankCategory.darkColor }}
+                className="sm:hidden text-[10px] font-black shrink-0"
+              >
+                · {currentRankBadge.shortLabel}
+              </span>
+              <span className="md:hidden text-[10px] font-bold text-[#475569] truncate">
+                · #{activeMapCfg.stageNumber} {activeMapCfg.label}
+                {activeModeCfg.heartsEnabled ? (
+                  <span className="sm:hidden">
+                    {' '}
+                    · {ui.pillarsSinceLastHeart}/{pillarsPerHeart}p
+                  </span>
+                ) : null}
+                {activeModeCfg.accelerates
+                  ? ` · ${ui.speedMultiplier.toFixed(1)}x`
+                  : ''}
+                {isHomeMatch ? ' · ★' : ''}
+              </span>
+            </div>
+
+            <div className="pointer-events-auto flex md:hidden items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleMute}
+                title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+                aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+                className={`w-10 h-10 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
+                  mutePopping ? 'scale-[1.12]' : 'scale-100'
+                }`}
+              >
+                {ui.muted ? (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                    <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                    <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+                  </svg>
+                )}
+              </button>
+              {(ui.phase === 'playing' || ui.phase === 'paused') && (
+                <button
+                  type="button"
+                  onClick={togglePause}
+                  title={ui.phase === 'paused' ? 'Resume' : 'Pause'}
+                  aria-label={ui.phase === 'paused' ? 'Resume' : 'Pause'}
+                  className="w-10 h-10 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white active:scale-90 cursor-pointer shrink-0"
+                >
+                  {ui.phase === 'paused' ? (
+                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                      <path d="M8 5v14l11-7z" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                      <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    </svg>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
-        </>
+        </div>
       )}
 
       {/* Live Level-Up / Max Hearts Toast Banner */}
@@ -2370,7 +2466,7 @@ export function App() {
         ui.phase === 'dying' ||
         ui.phase === 'paused') &&
         (ui.levelBannerTimer > 0 || ui.maxHeartsBannerTimer > 0) && (
-          <div className="pointer-events-none absolute top-[72px] sm:top-[84px] inset-x-3 flex flex-col items-center gap-1.5 z-10">
+          <div className="pointer-events-none absolute top-[104px] md:top-[92px] inset-x-3 flex flex-col items-center gap-1.5 z-10">
             {ui.levelBannerTimer > 0 && (
               <div className="px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-2xl bg-[#15325B]/95 border-2 border-[#38BDF8] shadow-[0_6px_16px_rgba(15,39,68,0.28)] flex items-center gap-2 text-white text-[11.5px] sm:text-[13px] font-black tracking-wide max-w-full">
                 <span className="text-[#38BDF8] shrink-0">★</span>
@@ -2402,7 +2498,7 @@ export function App() {
         ui.phase === 'gameOver') &&
         ui.rankBannerTimer > 0 &&
         ui.bannerRank && (
-          <div className="pointer-events-none absolute top-[82px] sm:top-[92px] inset-x-3 flex justify-center z-40">
+          <div className="pointer-events-none absolute top-[112px] md:top-[96px] inset-x-3 flex justify-center z-40">
             <RankUp3DShowcase
               key={ui.rankShowcaseKey}
               badge={ui.bannerRank}
@@ -2411,258 +2507,57 @@ export function App() {
           </div>
         )}
 
-      {/* Top-Right Tactile HUD Controls */}
-      <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
-        {ui.phase === 'ready' && <PWAInstallButton />}
+      {/* Top-Right Tactile HUD Controls (Ready & Game Over screens) */}
+      {ui.phase !== 'playing' &&
+        ui.phase !== 'dying' &&
+        ui.phase !== 'paused' && (
+          <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
+            {ui.phase === 'ready' && <PWAInstallButton />}
 
-        {ui.phase === 'ready' && (
-          <button
-            type="button"
-            onClick={() => {
-              soundEngine.play('swoosh');
-              setShowSettingsModal(true);
-            }}
-            title="Settings"
-            aria-label="Settings"
-            className="w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white active:scale-90 cursor-pointer shrink-0"
-          >
-            <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-          </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+              aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+              className={`w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
+                mutePopping ? 'scale-[1.12]' : 'scale-100'
+              }`}
+            >
+              {ui.muted ? (
+                <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
+                  <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
+                  <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+                </svg>
+              )}
+            </button>
+          </div>
         )}
 
-        <button
-          type="button"
-          onClick={toggleMute}
-          title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
-          aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
-          className={`w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
-            mutePopping ? 'scale-[1.12]' : 'scale-100'
-          }`}
-        >
-          {ui.muted ? (
-            <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
-              <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
-              <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-            </svg>
-          )}
-        </button>
-
-        {(ui.phase === 'playing' || ui.phase === 'paused') && (
-          <button
-            type="button"
-            onClick={togglePause}
-            title={ui.phase === 'paused' ? 'Resume' : 'Pause'}
-            aria-label={ui.phase === 'paused' ? 'Resume' : 'Pause'}
-            className="w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white active:scale-90 cursor-pointer shrink-0"
-          >
-            {ui.phase === 'paused' ? (
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
-                <path d="M8 5v14l11-7z" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
-                <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
-              </svg>
-            )}
-          </button>
-        )}
-      </div>
-
-      {/* Ready / Home Screen */}
+      {/* Clean Main Home Screen: Logo + Mode Selector + Prominent PLAY + Maps & Home */}
       {ui.phase === 'ready' && (
         <>
-          {/* Top-Left Organized Player Economy HUD */}
-          <div className="pointer-events-none absolute top-[max(0.75rem,env(safe-area-inset-top))] left-[max(0.75rem,env(safe-area-inset-left))] sm:top-4 sm:left-4 z-10 h-11 flex items-center gap-1.5">
-            <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#E0F2FE]/95 border border-[#38BDF8]/70 text-[11.5px] font-black text-[#0284C7] tabular-nums shadow-[0_2px_8px_rgba(15,39,68,0.08)]">
-              <DiamondIcon size={14} />
-              <span>{ui.diamonds.toLocaleString()}</span>
-            </div>
-            <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/92 border border-[#1E3A5F]/15 text-[11.5px] font-extrabold text-[#15325B] tabular-nums shadow-[0_2px_8px_rgba(15,39,68,0.08)]">
-              <span className="text-[#E5253A]">♥</span>
-              <span>{ui.totalHearts.toLocaleString()}</span>
-            </div>
-            {(ui.bestScore > 0 || ui.bestDistance > 0) && (
-              <div className="hidden xs:inline-flex sm:inline-flex items-center px-2.5 py-1.5 rounded-xl bg-white/92 border border-[#1E3A5F]/15 text-[11.5px] font-extrabold text-[#15325B] tabular-nums shadow-[0_2px_8px_rgba(15,39,68,0.08)]">
-                Best {ui.bestScore}
-                {ui.bestDistance > 0 ? ` · ${ui.bestDistance}m` : ''}
-              </div>
-            )}
-          </div>
-
-          {/* Header Block below top HUD bar */}
-          <div className="pointer-events-none absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.35rem))] sm:top-[56px] inset-x-3 flex flex-col items-center text-center z-10">
-            <div className="flex items-center justify-center gap-2 sm:gap-2.5">
+          {/* 1. Game Logo / Branding at the top */}
+          <div className="pointer-events-none absolute top-[max(3.6rem,calc(env(safe-area-inset-top)+2.8rem))] sm:top-[64px] inset-x-3 flex flex-col items-center text-center z-10">
+            <div className="flex items-center justify-center gap-2.5 sm:gap-3">
               <img
                 src="/app-logo.png"
                 alt="Tap Flying Bird logo"
                 referrerPolicy="no-referrer"
-                className="w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl border-2 border-white shadow-[0_3px_10px_rgba(14,37,68,0.22)] object-cover shrink-0"
+                className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl border-2 border-white shadow-[0_6px_16px_rgba(14,37,68,0.24)] object-cover shrink-0"
               />
-              <h1 className="font-display arcade-stroke text-[24px] sm:text-[38px] font-black leading-none tracking-wide text-[#E53E3E] whitespace-nowrap">
+              <h1 className="font-display arcade-stroke text-[26px] sm:text-[42px] font-black leading-none tracking-wide text-[#E53E3E] whitespace-nowrap">
                 TAP FLYING BIRD
               </h1>
             </div>
-
-            <div className="mt-2 px-3 py-2 rounded-2xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_4px_14px_rgba(15,39,68,0.1)] w-full max-w-[400px]">
-              <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold text-[#15325B]">
-                <span className="flex items-center gap-1.5 min-w-0 truncate">
-                  <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white text-[10px] font-black shrink-0 tabular-nums">
-                    LV {ui.playerLevel}
-                  </span>
-                  <span className="truncate">{rankTitle}</span>
-                  {ui.bestScore > 0 && (
-                    <span className="text-[#64748B] font-bold sm:hidden tabular-nums shrink-0">
-                      · Best {ui.bestScore}
-                    </span>
-                  )}
-                </span>
-                <span className="text-[#475569] tabular-nums truncate text-right">
-                  {pillarsIntoLvl}/{pillarsSpanLvl}p ({pillarsRemainingLvl}p left)
-                </span>
-              </div>
-              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#E2E8F0] overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-[#0284C7] transition-all duration-300"
-                  style={{ width: `${levelProgressPct}%` }}
-                />
-              </div>
-              {upcomingMap && (
-                <div className="mt-1 flex items-center justify-between text-[10px] font-bold text-[#64748B]">
-                  <span className="inline-flex items-center gap-1 truncate">
-                    <span className="truncate">
-                      Next Map: {upcomingMap.label} ({upcomingMap.diamondPrice.toLocaleString()}
-                    </span>
-                    <DiamondIcon size={11} />
-                    <span>)</span>
-                  </span>
-                  <span className="text-[#0284C7] font-black shrink-0 tabular-nums">
-                    #{activeMapCfg.stageNumber} {activeMapCfg.label}
-                  </span>
-                </div>
-              )}
-            </div>
           </div>
 
-          {/* Unified Clean Bottom Dock with Focal PLAY CTA & 4 Navigation Buttons */}
-          <div className="absolute bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.5rem))] sm:bottom-[88px] inset-x-3 sm:inset-x-4 flex flex-col items-center gap-2 z-10">
-            <div className="w-full max-w-[420px] sm:max-w-[520px] rounded-2xl bg-white/94 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_10px_28px_rgba(15,39,68,0.16)] p-2.5 sm:p-3 flex flex-col gap-2">
-              <RankProgressCardButton
-                badge={currentRankBadge}
-                goldenHearts={ui.goldenHearts}
-                onClick={() => {
-                  soundEngine.play('swoosh');
-                  setShowRankLadder(true);
-                }}
-              />
-
-              {/* Primary Navigation Grid: Maps, Birds, Leaderboard, Settings */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setShowMapsScreen(true);
-                  }}
-                  className="flex items-center justify-between gap-1.5 px-2.5 py-1.5 min-h-[46px] rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/15 text-left hover:bg-[#F1F5F9] active:scale-[0.98] transition-transform cursor-pointer min-w-0"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-5 h-5 rounded-full border border-[#15325B]/20 shrink-0"
-                      style={{
-                        background: `linear-gradient(135deg, ${activeMapCfg.swatchPrimary}, ${activeMapCfg.swatchSecondary})`,
-                      }}
-                    />
-                    <div className="min-w-0">
-                      <div className="text-[11.5px] sm:text-xs font-extrabold text-[#15325B] truncate leading-tight">
-                        Maps ({unlockedMapsCount}/{GAME_MAP_ORDER.length})
-                      </div>
-                      <div className="text-[10px] font-bold text-[#64748B] truncate leading-tight">
-                        #{activeMapCfg.stageNumber} {activeMapCfg.label}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[#64748B] text-xs shrink-0">▸</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setShowBirdsScreen(true);
-                  }}
-                  className={`flex items-center justify-between gap-1.5 px-2.5 py-1.5 min-h-[46px] rounded-xl bg-[#F8FAFC] border text-left hover:bg-[#F1F5F9] active:scale-[0.98] transition-transform cursor-pointer min-w-0 ${
-                    isHomeMatch
-                      ? 'border-[#22C55E]/70 bg-[#F0FDF4]/70'
-                      : 'border-[#1E3A5F]/15'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <div className="shrink-0 -ml-1">
-                      <BirdThumbnail
-                        skin={ui.skin}
-                        premiumSkin={ui.premiumSkin}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-[11.5px] sm:text-xs font-extrabold text-[#15325B] truncate leading-tight">
-                        Birds ({unlockedBirdsCount}/{BIRD_SKIN_ORDER.length})
-                      </div>
-                      <div className="text-[10px] font-bold text-[#64748B] truncate leading-tight">
-                        {activeBirdCfg.label}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[#64748B] text-xs shrink-0">▸</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setLeaderboardTab('ranking');
-                    setShowLeaderboardModal(true);
-                  }}
-                  className="min-h-[44px] px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 flex items-center justify-between text-xs font-extrabold text-[#15325B] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
-                >
-                  <span className="inline-flex items-center gap-1.5 min-w-0">
-                    <RankMedalIcon tier={medal} size={20} />
-                    <span className="truncate">Leaderboard</span>
-                  </span>
-                  <span className="text-[10.5px] font-black text-[#0284C7] tabular-nums shrink-0">
-                    #{playerEconomyRow?.rank ?? '-'} · {medalName}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setShowSettingsModal(true);
-                  }}
-                  className="min-h-[44px] px-3 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 flex items-center justify-between text-xs font-extrabold text-[#15325B] active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
-                >
-                  <span className="inline-flex items-center gap-1.5">
-                    <svg viewBox="0 0 24 24" className="w-4 h-4 text-[#0284C7]" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                      <circle cx="12" cy="12" r="3" />
-                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-                    </svg>
-                    <span>Settings</span>
-                  </span>
-                  <span className="text-[10.5px] font-bold text-[#64748B]">
-                    {activeDifficultyCfg.label}
-                  </span>
-                </button>
-              </div>
-
-              {/* Mode Selector */}
+          {/* 2-4. Clean Bottom Dock: Mode Selection + Prominent PLAY + Maps & Home */}
+          <div className="absolute bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.5rem))] sm:bottom-[88px] inset-x-3 sm:inset-x-4 flex flex-col items-center gap-2.5 z-10">
+            <div className="w-full max-w-[420px] sm:max-w-[500px] rounded-[22px] bg-white/95 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_12px_32px_rgba(15,39,68,0.18)] p-3 sm:p-3.5 flex flex-col gap-2.5">
+              {/* 2. Game Mode Selection */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#1E3A5F]/10">
                 {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
                   const active = ui.mode === modeKey;
@@ -2676,7 +2571,7 @@ export function App() {
                         saveMode(modeKey);
                         syncUi();
                       }}
-                      className={`px-2 py-2 min-h-[38px] rounded-lg text-[11.5px] sm:text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`px-2 py-2 min-h-[40px] rounded-lg text-[11.5px] sm:text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
                         active
                           ? modeKey === 'dailyChallenge'
                             ? 'bg-[#F59E0B] text-white shadow-sm'
@@ -2709,23 +2604,76 @@ export function App() {
                 </button>
               )}
 
-              {/* Primary Focal PLAY CTA */}
+              {/* 3. Prominent PLAY Button */}
               <button
                 type="button"
                 onClick={flap}
-                className="w-full min-h-[50px] rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white font-display text-base sm:text-lg font-black tracking-wider shadow-[0_4px_0_#0369A1] active:translate-y-0.5 transition-all cursor-pointer flex items-center justify-center gap-2"
+                className="w-full min-h-[56px] rounded-2xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:from-[#0EA5E9] hover:to-[#0369A1] text-white font-display text-lg sm:text-xl font-black tracking-widest shadow-[0_5px_0_#0369A1,0_10px_20px_rgba(2,132,199,0.28)] active:translate-y-0.5 transition-all cursor-pointer flex items-center justify-center gap-2"
               >
-                <svg viewBox="0 0 24 24" className="w-5 h-5" fill="currentColor">
+                <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
                   <path d="M8 5v14l11-7z" />
                 </svg>
                 <span>PLAY</span>
               </button>
+
+              {/* 4. Two Dedicated Navigation Buttons below PLAY: Maps & Home */}
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('swoosh');
+                    setShowMapsScreen(true);
+                  }}
+                  className="min-h-[48px] px-3.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 shadow-[0_2px_0_#CBD5E1] flex items-center justify-center gap-2 text-sm font-black text-[#15325B] active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-5 h-5 text-[#0284C7] shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+                    <line x1="9" y1="3" x2="9" y2="18" />
+                    <line x1="15" y1="6" x2="15" y2="21" />
+                  </svg>
+                  <span>Maps</span>
+                  <span className="text-[11px] font-bold text-[#64748B] tabular-nums">
+                    ({unlockedMapsCount}/{GAME_MAP_ORDER.length})
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('swoosh');
+                    setShowHomeScreen(true);
+                  }}
+                  className="min-h-[48px] px-3.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 shadow-[0_2px_0_#CBD5E1] flex items-center justify-center gap-2 text-sm font-black text-[#15325B] active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="w-5 h-5 text-[#0284C7] shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 10.5L12 3l9 7.5" />
+                    <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+                  </svg>
+                  <span>Home</span>
+                </button>
+              </div>
             </div>
 
-            <p className="pointer-events-none text-[10.5px] sm:text-[11px] font-bold text-[#15325B]/85 text-center max-w-[420px] sm:max-w-[520px] truncate px-2">
+            <p className="pointer-events-none text-[10.5px] sm:text-[11px] font-bold text-[#15325B]/85 text-center max-w-[420px] sm:max-w-[500px] truncate px-2">
               {isHomeMatch
                 ? `★ Home Turf Match · ${activeBirdCfg.label} · Tap Play, Sky, or Space`
-                : `${currentRankBadge.label} · ${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · Tap Play, Sky, or Space`}
+                : `#${activeMapCfg.stageNumber} ${activeMapCfg.label} · ${activeBirdCfg.label} · Tap Play, Sky, or Space`}
             </p>
           </div>
         </>
@@ -3174,6 +3122,58 @@ export function App() {
           onBack={() => {
             soundEngine.play('swoosh');
             setShowMapsScreen(false);
+          }}
+        />
+      )}
+
+      {showHomeScreen && (
+        <HomeDashboard
+          playerLevel={ui.playerLevel}
+          highestLevel={ui.highestLevel}
+          bestScore={ui.bestScore}
+          bestDistance={ui.bestDistance}
+          totalPillars={ui.totalPillars}
+          diamonds={ui.diamonds}
+          totalDiamondsCollected={ui.totalDiamondsCollected}
+          totalHearts={ui.totalHearts}
+          lastHeartsRemaining={ui.lastHeartsRemaining}
+          goldenHearts={ui.goldenHearts}
+          unlockedMaps={ui.unlockedMaps}
+          purchasedBirds={ui.purchasedBirds}
+          birdUpgrades={ui.birdUpgrades}
+          selectedMap={ui.gameMap}
+          selectedBird={ui.skin}
+          selectedPremiumSkin={ui.premiumSkin}
+          leaderboardRank={playerEconomyRow?.rank ?? 1}
+          medal={medal}
+          sfxEnabled={ui.sfxEnabled}
+          muted={ui.muted}
+          difficulty={ui.difficulty}
+          onBack={() => {
+            soundEngine.play('swoosh');
+            setShowHomeScreen(false);
+          }}
+          onOpenBirds={() => {
+            soundEngine.play('swoosh');
+            setShowBirdsScreen(true);
+          }}
+          onOpenLeaderboard={() => {
+            soundEngine.play('swoosh');
+            setLeaderboardTab('ranking');
+            setShowLeaderboardModal(true);
+          }}
+          onOpenRankLadder={() => {
+            soundEngine.play('swoosh');
+            setShowRankLadder(true);
+          }}
+          onToggleSfx={toggleSfx}
+          onToggleMuted={toggleMute}
+          onSelectDifficulty={(diffKey) => {
+            soundEngine.play('swoosh');
+            saveDifficulty(diffKey);
+            applyDifficultyToGameModes(diffKey);
+            stateRef.current.difficulty = diffKey;
+            syncUi();
           }}
         />
       )}
