@@ -311,11 +311,69 @@ void main() {
     await tester.pump();
     expect(find.text('Daily Board'), findsOneWidget);
 
+    expect(find.text('Bronze I'), findsOneWidget);
+    expect(find.text('Ranks'), findsOneWidget);
+    await tester.tap(find.text('Ranks'));
+    await tester.pump();
+    expect(find.text('COMPETITIVE RANK LADDER'), findsOneWidget);
+    expect(find.text('Grandmaster'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    expect(find.text('COMPETITIVE RANK LADDER'), findsNothing);
+
     await tester.tapAt(const Offset(120, 200));
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text('TAP FLYING BIRD'), findsNothing);
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+  });
+
+  test('22 Free Fire ranks progress via Golden Hearts with monotonically harder difficulty', () {
+    expect(RankBadge.values.length, 22);
+    expect(RankBadge.values.first.label, 'Bronze I');
+    expect(RankBadge.values[2].label, 'Bronze III');
+    expect(RankBadge.values[3].label, 'Silver I');
+    expect(RankBadge.values[5].label, 'Silver III');
+    expect(RankBadge.values[6].label, 'Gold I');
+    expect(RankBadge.values[9].label, 'Gold IV');
+    expect(RankBadge.values[10].label, 'Platinum I');
+    expect(RankBadge.values[14].label, 'Platinum V');
+    expect(RankBadge.values[15].label, 'Diamond I');
+    expect(RankBadge.values[19].label, 'Diamond V');
+    expect(RankBadge.values[20].label, 'Heroic');
+    expect(RankBadge.values[21].label, 'Grandmaster');
+
+    for (int i = 1; i < RankBadge.values.length; i++) {
+      final RankBadge prev = RankBadge.values[i - 1];
+      final RankBadge cur = RankBadge.values[i];
+      expect(cur.requiredGoldenHearts, greaterThan(prev.requiredGoldenHearts));
+      expect(cur.speedScale, greaterThan(prev.speedScale));
+      expect(cur.gapDelta, lessThan(prev.gapDelta));
+      expect(cur.motionScale, greaterThan(prev.motionScale));
+      expect(cur.hazardChance, greaterThanOrEqualTo(prev.hazardChance));
+    }
+
+    expect(RankBadge.fromGoldenHearts(0).label, 'Bronze I');
+    expect(RankBadge.fromGoldenHearts(2).label, 'Bronze II');
+    expect(RankBadge.fromGoldenHearts(9).label, 'Silver I');
+    expect(RankBadge.fromGoldenHearts(58).label, 'Gold IV');
+    expect(RankBadge.fromGoldenHearts(148).label, 'Platinum V');
+    expect(RankBadge.fromGoldenHearts(315).label, 'Diamond V');
+    expect(RankBadge.fromGoldenHearts(365).label, 'Heroic');
+    expect(RankBadge.fromGoldenHearts(425).label, 'Grandmaster');
+    expect(RankBadge.promotedBetween(1, 2)?.label, 'Bronze II');
+    expect(RankBadge.promotedBetween(424, 425)?.label, 'Grandmaster');
+    expect(RankBadge.nextAfter(RankBadge.values.last), isNull);
+
+    expect(GamePhysics.goldenHeartSpawnInterval, 4);
+    expect(GamePhysics.classicGoldenHeartPillars, 40);
+    expect(GamePhysics.goldenHeartMilestoneScore, 25);
+    expect(GamePhysics.isGoldenHeartSpawnIndex(0), isFalse);
+    expect(GamePhysics.isGoldenHeartSpawnIndex(1), isFalse);
+    expect(GamePhysics.isGoldenHeartSpawnIndex(2), isFalse);
+    expect(GamePhysics.isGoldenHeartSpawnIndex(3), isFalse);
+    expect(GamePhysics.isGoldenHeartSpawnIndex(4), isTrue);
+    expect(GamePhysics.isGoldenHeartSpawnIndex(8), isTrue);
   });
 }
 

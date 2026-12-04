@@ -91,14 +91,25 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   int _score = 0;
   int _bestScore = 0;
   int _totalHeartsCollected = 0;
+  int _goldenHearts = 0;
+  int _goldenHeartsEarnedRun = 0;
+  int _heartSpawnsCount = 0;
 
   int get _playerLevel =>
       HeartProgression.levelFromTotalHearts(_totalHeartsCollected);
+
+  RankBadge get _currentRankBadge => RankBadge.fromGoldenHearts(_goldenHearts);
+
+  static const double _rankShowcaseDuration = 3.6;
 
   double _levelBannerTimer = 0.0;
   int _bannerLevel = 1;
   GameMap? _bannerUnlockedMap;
   BirdSkin? _bannerUnlockedBird;
+  double _rankBannerTimer = 0.0;
+  RankBadge? _bannerRank;
+  RankBadge? _bannerPrevRank;
+  RankBadge? _runUnlockedRank;
   double _maxHeartsBannerTimer = 0.0;
   int _bannerMilestoneScore = 0;
   GameMap? _runUnlockedMap;
@@ -121,6 +132,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   bool _isNewBest = false;
   bool _isNewDailyBest = false;
   bool _showDailyBoard = false;
+  bool _showRankLadder = false;
 
   DailyChallengeStorage? _dailyStorageVal;
   DailyChallengeStorage get _dailyStorage =>
@@ -168,6 +180,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     WidgetsBinding.instance.addObserver(this);
     _bestScore = _sfx.loadBestScore();
     _totalHeartsCollected = _sfx.loadTotalHearts();
+    _goldenHearts = _sfx.loadGoldenHearts();
     _spentHearts = _sfx.loadSpentHearts();
     final String? purchasedRaw = _sfx.loadPurchasedBirdsJson();
     if (purchasedRaw != null && purchasedRaw.isNotEmpty) {
@@ -298,7 +311,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       ? _dailyCourse.pipeSpeed
       : _mode.pipeSpeedFor(_difficulty) *
           _activeBirdProfile.speedScale *
-          _selectedMap.speedScale;
+          _selectedMap.speedScale *
+          _currentRankBadge.speedScale;
 
   double get _pipeSpacing => _mode == GameMode.dailyChallenge
       ? _dailyCourse.pipeSpacing
@@ -349,6 +363,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
     if (_levelBannerTimer > 0) {
       _levelBannerTimer = math.max(0.0, _levelBannerTimer - dt);
+    }
+
+    if (_rankBannerTimer > 0) {
+      _rankBannerTimer = math.max(0.0, _rankBannerTimer - dt);
     }
 
     if (_maxHeartsBannerTimer > 0) {
@@ -653,6 +671,55 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _sfx.stopBgm();
   }
 
+  bool _awardGoldenHearts(int amount) {
+    if (amount <= 0) return false;
+    final int prevGolden = _goldenHearts;
+    final RankBadge prevRank = RankBadge.fromGoldenHearts(prevGolden);
+    _goldenHearts += amount;
+    _goldenHeartsEarnedRun += amount;
+    _sfx.saveGoldenHearts(_goldenHearts);
+    final RankBadge? promoted =
+        RankBadge.promotedBetween(prevGolden, _goldenHearts);
+    if (promoted != null) {
+      _bannerPrevRank = prevRank;
+      _bannerRank = promoted;
+      _runUnlockedRank = promoted;
+      _rankBannerTimer = _rankShowcaseDuration;
+      _flashAlpha = math.max(_flashAlpha, 0.48);
+      _sfx.play(GameSfx.milestone);
+      _feedbacks.add(
+        FloatingFeedback(
+          x: _birdX,
+          y: _birdY - 58,
+          text: 'RANK UP! ${promoted.label}',
+          color: promoted.category.primaryColor,
+          life: 1.65,
+          maxLife: 1.65,
+        ),
+      );
+      for (int i = 0; i < 24; i++) {
+        final double a = (math.pi * 2 / 24) * i;
+        final double spd = 110 + _rng.nextDouble() * 135;
+        _particles.add(
+          FlapParticle(
+            x: _birdX,
+            y: _birdY,
+            vx: math.cos(a) * spd,
+            vy: math.sin(a) * spd - 45,
+            size: 6 + _rng.nextDouble() * 3.5,
+            life: 0.78,
+            maxLife: 0.78,
+            color: i % 3 == 0
+                ? promoted.category.primaryColor
+                : (i % 3 == 1 ? const Color(0xFFFDE047) : Colors.white),
+          ),
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   void _incrementScore(int points) {
     final int prevScore = _score;
     _score += points;
@@ -661,6 +728,28 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _bestScore = _score;
       _isNewBest = true;
       _sfx.saveBestScore(_bestScore);
+    }
+
+    const int goldenStep = GamePhysics.goldenHeartMilestoneScore;
+    final int prevGoldenTier = prevScore ~/ goldenStep;
+    final int newGoldenTier = _score ~/ goldenStep;
+    bool promoted = false;
+    if (newGoldenTier > prevGoldenTier && _score >= goldenStep) {
+      final int gainedGolden = newGoldenTier - prevGoldenTier;
+      promoted = _awardGoldenHearts(gainedGolden);
+      _feedbacks.add(
+        FloatingFeedback(
+          x: _birdX,
+          y: _birdY - (_mode.heartsEnabled ? 54 : 34),
+          text: '+$gainedGolden GOLDEN ♥',
+          color: const Color(0xFFB45309),
+          life: 1.35,
+          maxLife: 1.35,
+        ),
+      );
+      if (!promoted) {
+        _sfx.play(GameSfx.milestone);
+      }
     }
 
     const int milestoneStep = GamePhysics.maxHeartsMilestoneScore;
@@ -675,7 +764,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _feedbacks.add(
         FloatingFeedback(
           x: _birdX,
-          y: _birdY - 34,
+          y: _birdY - 30,
           text: 'MAX HEARTS! ${'♥' * maxH}',
           color: GameColors.heartRed,
           life: 1.4,
@@ -700,7 +789,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           ),
         );
       }
-      if (_score % milestoneStep != 0) {
+      if (!promoted && _score % milestoneStep != 0) {
         _sfx.play(GameSfx.heart);
       }
     }
@@ -723,7 +812,22 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _totalHeartsCollected,
     );
 
-    if (_heartsRemaining < _effectiveMaxHearts) {
+    bool promotedRank = false;
+    if (heart.isGolden) {
+      promotedRank = _awardGoldenHearts(1);
+      _feedbacks.add(
+        FloatingFeedback(
+          x: heart.x,
+          y: hy - 34,
+          text: '+1 GOLDEN ♥',
+          color: const Color(0xFFB45309),
+          life: 1.25,
+          maxLife: 1.25,
+        ),
+      );
+    }
+
+    if (_mode.heartsEnabled && _heartsRemaining < _effectiveMaxHearts) {
       _heartsRemaining += 1;
       _feedbacks.add(
         FloatingFeedback(
@@ -736,12 +840,13 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         ),
       );
     } else {
-      _incrementScore(2);
+      final int bonusPts = heart.isGolden ? 3 : 2;
+      _incrementScore(bonusPts);
       _feedbacks.add(
         FloatingFeedback(
           x: heart.x,
           y: hy - 14,
-          text: '+2 BONUS',
+          text: '+$bonusPts BONUS',
           color: GameColors.accentGold,
           life: 0.95,
           maxLife: 0.95,
@@ -803,7 +908,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           ),
         );
       }
-    } else {
+    } else if (!promotedRank) {
       _sfx.play(GameSfx.heart);
     }
 
@@ -819,7 +924,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           size: 5 + _rng.nextDouble() * 3,
           life: 0.45,
           maxLife: 0.45,
-          color: i.isEven ? GameColors.heartBright : Colors.white,
+          color: heart.isGolden
+              ? (i.isEven ? const Color(0xFFFDE047) : Colors.white)
+              : (i.isEven ? GameColors.heartBright : Colors.white),
         ),
       );
     }
@@ -901,10 +1008,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   void _spawnPipe(double x) {
     _pipesSpawnedCount += 1;
     final bool isDaily = _mode == GameMode.dailyChallenge;
+    final RankBadge rank = _currentRankBadge;
     double nextRand() => isDaily ? _dailyRng.nextDouble() : _rng.nextDouble();
 
     final List<ObstacleKind> rotation = _selectedMap.obstacleMix;
-    final ObstacleKind kind;
+    ObstacleKind kind;
     if (_pipesSpawnedCount == 1) {
       kind = rotation.first;
     } else {
@@ -915,6 +1023,23 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           : rotation[(_pipesSpawnedCount - 2) % rotation.length];
     }
 
+    if (!isDaily &&
+        _pipesSpawnedCount > 1 &&
+        (kind == ObstacleKind.emeraldCylinder ||
+            kind == ObstacleKind.beaconTower) &&
+        rank.hazardChance > 0 &&
+        nextRand() < rank.hazardChance) {
+      final double roll = nextRand();
+      if (roll < 0.36) {
+        kind = ObstacleKind.teslaCoil;
+      } else if (roll < 0.68) {
+        kind = ObstacleKind.skyDrone;
+      } else {
+        kind = ObstacleKind.hoverPropellerGate;
+      }
+    }
+
+    final double motionScale = isDaily ? 1.0 : rank.motionScale;
     final double hoverAmplitude = switch (kind) {
       ObstacleKind.hoverPropellerGate => 20.0,
       ObstacleKind.crystalSpire => 12.0,
@@ -922,19 +1047,22 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _ => 0.0,
     };
     final double hoverSpeed = switch (kind) {
-      ObstacleKind.crystalSpire => 1.9,
-      ObstacleKind.skyDrone => 2.0,
-      _ => 2.2,
+      ObstacleKind.crystalSpire => 1.9 * motionScale,
+      ObstacleKind.skyDrone => 2.0 * motionScale,
+      _ => 2.2 * motionScale,
     };
     final double gapPulseAmplitude =
         kind == ObstacleKind.teslaCoil ? 18.0 : 0.0;
-    final double gapPulseSpeed = kind == ObstacleKind.teslaCoil ? 2.6 : 0.0;
+    final double gapPulseSpeed =
+        kind == ObstacleKind.teslaCoil ? 2.6 * motionScale : 0.0;
 
     final double baseGap = isDaily
         ? _dailyCourse.pipeGap
-        : _mode.pipeGapFor(_difficulty) + _selectedMap.gapDelta;
-    final double gap =
-        kind == ObstacleKind.teslaCoil ? baseGap + 18.0 : baseGap;
+        : _mode.pipeGapFor(_difficulty) + _selectedMap.gapDelta + rank.gapDelta;
+    final double gap = math.max(
+      94.0,
+      kind == ObstacleKind.teslaCoil ? baseGap + 18.0 : baseGap,
+    );
     final double margin = kind == ObstacleKind.skyDrone
         ? math.min(120.0, _groundTop * 0.28)
         : 68.0 + gap / 2 + hoverAmplitude + gapPulseAmplitude / 2;
@@ -967,38 +1095,65 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       ),
     );
 
-    int charge = 1;
-    if (_activeBirdProfile.heartChargeBonusEvery > 0 &&
-        _pipesSpawnedCount % _activeBirdProfile.heartChargeBonusEvery == 0) {
-      charge += 1;
-    }
-    if (_isHomeMatch && _pipesSpawnedCount % 4 == 0) {
-      charge += 1;
-    }
-    _pillarsSinceLastHeart += charge;
     final int level = _playerLevel;
-    final int pillarsNeeded = HeartProgression.pillarsPerHeartForLevel(level);
-    if (_mode.heartsEnabled && _pillarsSinceLastHeart >= pillarsNeeded) {
-      _pillarsSinceLastHeart = 0;
-      final double verticalOffset =
-          HeartProgression.heartVerticalOffsetForLevel(
-        level,
-        _pipesSpawnedCount,
-      );
-      final double rawHeartY = kind == ObstacleKind.skyDrone
-          ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
-          : gapY + verticalOffset;
-      final double heartY = rawHeartY.clamp(58.0, _groundTop - 58.0);
-      _hearts.add(
-        HeartPickup(
-          x: x + GamePhysics.pipeWidth / 2,
-          baseY: heartY,
-          phase: nextRand() * math.pi * 2,
-          bobAmplitude: HeartProgression.heartBobAmplitudeForLevel(level),
-          bobSpeed: HeartProgression.heartBobSpeedForLevel(level),
-          collectRadius: HeartProgression.heartCollectRadiusForLevel(level),
-        ),
-      );
+    if (_mode.heartsEnabled) {
+      int charge = 1;
+      if (_activeBirdProfile.heartChargeBonusEvery > 0 &&
+          _pipesSpawnedCount % _activeBirdProfile.heartChargeBonusEvery == 0) {
+        charge += 1;
+      }
+      if (_isHomeMatch && _pipesSpawnedCount % 4 == 0) {
+        charge += 1;
+      }
+      _pillarsSinceLastHeart += charge;
+      final int pillarsNeeded = HeartProgression.pillarsPerHeartForLevel(level);
+      if (_pillarsSinceLastHeart >= pillarsNeeded) {
+        _pillarsSinceLastHeart = 0;
+        _heartSpawnsCount += 1;
+        final bool isGolden =
+            GamePhysics.isGoldenHeartSpawnIndex(_heartSpawnsCount);
+        final double verticalOffset =
+            HeartProgression.heartVerticalOffsetForLevel(
+          level,
+          _pipesSpawnedCount,
+        );
+        final double rawHeartY = kind == ObstacleKind.skyDrone
+            ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
+            : gapY + verticalOffset;
+        final double heartY = rawHeartY.clamp(58.0, _groundTop - 58.0);
+        _hearts.add(
+          HeartPickup(
+            x: x + GamePhysics.pipeWidth / 2,
+            baseY: heartY,
+            phase: nextRand() * math.pi * 2,
+            bobAmplitude: HeartProgression.heartBobAmplitudeForLevel(level),
+            bobSpeed: HeartProgression.heartBobSpeedForLevel(level),
+            collectRadius: HeartProgression.heartCollectRadiusForLevel(level),
+            isGolden: isGolden,
+          ),
+        );
+      }
+    } else {
+      _pillarsSinceLastHeart += 1;
+      if (_pillarsSinceLastHeart >= GamePhysics.classicGoldenHeartPillars) {
+        _pillarsSinceLastHeart = 0;
+        _heartSpawnsCount += 1;
+        final double rawHeartY = kind == ObstacleKind.skyDrone
+            ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
+            : gapY;
+        final double heartY = rawHeartY.clamp(58.0, _groundTop - 58.0);
+        _hearts.add(
+          HeartPickup(
+            x: x + GamePhysics.pipeWidth / 2,
+            baseY: heartY,
+            phase: nextRand() * math.pi * 2,
+            bobAmplitude: HeartProgression.heartBobAmplitudeForLevel(level),
+            bobSpeed: HeartProgression.heartBobSpeedForLevel(level),
+            collectRadius: HeartProgression.heartCollectRadiusForLevel(level),
+            isGolden: true,
+          ),
+        );
+      }
     }
   }
 
@@ -1158,7 +1313,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   }
 
   void _flap() {
-    if (_showDailyBoard) return;
+    if (_showDailyBoard || _showRankLadder) return;
     if (_phase == GamePhase.paused || _phase == GamePhase.dying) return;
 
     if (_phase == GamePhase.gameOver) {
@@ -1183,6 +1338,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _phase = GamePhase.playing;
         _score = 0;
         _heartsCollected = 0;
+        _goldenHeartsEarnedRun = 0;
+        _heartSpawnsCount = 0;
         _heartsRemaining =
             _mode.heartsEnabled ? _activeBirdProfile.startingHearts : 0;
         _pillarsSinceLastHeart = 0;
@@ -1192,9 +1349,13 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _isNewDailyBest = false;
         _runUnlockedMap = null;
         _runUnlockedBird = null;
+        _runUnlockedRank = null;
         _bannerUnlockedMap = null;
         _bannerUnlockedBird = null;
+        _bannerRank = null;
+        _bannerPrevRank = null;
         _levelBannerTimer = 0.0;
+        _rankBannerTimer = 0.0;
         _maxHeartsBannerTimer = 0.0;
         _bannerMilestoneScore = 0;
         _pipes.clear();
@@ -1272,9 +1433,12 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _dailyStorage = DailyChallengeStorage.empty(todayKey);
       }
       _showDailyBoard = false;
+      _showRankLadder = false;
       _phase = GamePhase.ready;
       _score = 0;
       _heartsCollected = 0;
+      _goldenHeartsEarnedRun = 0;
+      _heartSpawnsCount = 0;
       _heartsRemaining =
           _mode.heartsEnabled ? _activeBirdProfile.startingHearts : 0;
       _pillarsSinceLastHeart = 0;
@@ -1287,9 +1451,13 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _isNewDailyBest = false;
       _runUnlockedMap = null;
       _runUnlockedBird = null;
+      _runUnlockedRank = null;
       _bannerUnlockedMap = null;
       _bannerUnlockedBird = null;
+      _bannerRank = null;
+      _bannerPrevRank = null;
       _levelBannerTimer = 0.0;
+      _rankBannerTimer = 0.0;
       _maxHeartsBannerTimer = 0.0;
       _bannerMilestoneScore = 0;
       _pipes.clear();
@@ -1414,6 +1582,14 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     }
 
     if (key == LogicalKeyboardKey.keyP || key == LogicalKeyboardKey.escape) {
+      if (_showRankLadder) {
+        setState(() => _showRankLadder = false);
+        return KeyEventResult.handled;
+      }
+      if (_showDailyBoard) {
+        setState(() => _showDailyBoard = false);
+        return KeyEventResult.handled;
+      }
       if (_phase == GamePhase.playing || _phase == GamePhase.paused) {
         _togglePause();
         return KeyEventResult.handled;
@@ -1522,6 +1698,51 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _currentRankBadge
+                                                .category
+                                                .badgeBgColor,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                            border: Border.all(
+                                              color: _currentRankBadge
+                                                  .category
+                                                  .primaryColor
+                                                  .withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              SizedBox(
+                                                width: compact ? 13 : 15,
+                                                height: compact ? 13 : 15,
+                                                child: CustomPaint(
+                                                  painter: RankBadgePainter(
+                                                    badge: _currentRankBadge,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                _currentRankBadge.shortLabel,
+                                                style: TextStyle(
+                                                  color: _currentRankBadge
+                                                      .category
+                                                      .darkColor,
+                                                  fontSize: compact ? 9.5 : 10,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 5),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 6,
@@ -1776,6 +1997,30 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       ),
                     ),
                   ),
+                if ((_phase == GamePhase.playing ||
+                        _phase == GamePhase.dying ||
+                        _phase == GamePhase.paused ||
+                        _phase == GamePhase.gameOver) &&
+                    _rankBannerTimer > 0 &&
+                    _bannerRank != null)
+                  Positioned(
+                    top: 86,
+                    left: 0,
+                    right: 0,
+                    child: SafeArea(
+                      child: IgnorePointer(
+                        child: Center(
+                          child: _RankUp3DShowcase(
+                            badge: _bannerRank!,
+                            prevBadge: _bannerPrevRank,
+                            progress: (1.0 -
+                                    (_rankBannerTimer / _rankShowcaseDuration))
+                                .clamp(0.0, 1.0),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
 
                 if (_phase == GamePhase.playing ||
                     _phase == GamePhase.dying ||
@@ -1837,6 +2082,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                 if (_phase == GamePhase.paused) _buildPausedOverlay(),
                 if (_phase == GamePhase.gameOver) _buildGameOverOverlay(),
                 if (_showDailyBoard) _buildDailyBoardOverlay(),
+                if (_showRankLadder) _buildRankLadderOverlay(),
               ],
             );
           },
@@ -1989,6 +2235,17 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          _RankProgressButton(
+                            badge: _currentRankBadge,
+                            goldenHearts: _goldenHearts,
+                            onPressed: () {
+                              _sfx.playSwoosh();
+                              setState(() {
+                                _showRankLadder = true;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 6),
                           Row(
                             children: [
                               Expanded(
@@ -2121,7 +2378,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       child: Text(
                         _mode == GameMode.dailyChallenge
                             ? '${_dailyCourse.title} (${_dailyCourse.pipeSpeed.round()} px/s · ${_dailyCourse.pipeGap.round()}px gap) · Reset ${DailyChallengeService.getCountdownToReset()}'
-                            : '${_difficulty.label} · ${_mode.pipeSpeedFor(_difficulty).round()} px/s · ${_mode.pipeGapFor(_difficulty).round()}px gap · ${_mode.subtitle}',
+                            : '${_difficulty.label} · ${_currentRankBadge.label} · ${(_mode.pipeSpeedFor(_difficulty) * _currentRankBadge.speedScale).round()} px/s · ${math.max(94.0, _mode.pipeGapFor(_difficulty) + _currentRankBadge.gapDelta).round()}px gap',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.center,
@@ -2506,6 +2763,58 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   totalHearts: _totalHeartsCollected,
                   fullWidth: true,
                 ),
+                const SizedBox(height: 8),
+                _RankProgressButton(
+                  badge: _currentRankBadge,
+                  goldenHearts: _goldenHearts,
+                  earnedRun: _goldenHeartsEarnedRun,
+                  onPressed: () {
+                    _sfx.play(GameSfx.swoosh);
+                    setState(() {
+                      _showRankLadder = true;
+                    });
+                  },
+                ),
+                if (_runUnlockedRank != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _runUnlockedRank!.category.badgeBgColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _runUnlockedRank!.category.primaryColor,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 26,
+                          height: 26,
+                          child: CustomPaint(
+                            painter: RankBadgePainter(badge: _runUnlockedRank!),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Rank Promoted: ${_runUnlockedRank!.label}! (${_runUnlockedRank!.difficultySummary})',
+                            style: TextStyle(
+                              color: _runUnlockedRank!.category.darkColor,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (_runUnlockedMap != null) ...[
                   const SizedBox(height: 10),
                   Container(
@@ -2883,6 +3192,278 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             ),
           ],
         ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRankLadderOverlay() {
+    final RankBadge current = _currentRankBadge;
+    final RankBadge? next = RankBadge.nextAfter(current);
+    final double progress = RankBadge.progressInRank(_goldenHearts);
+
+    return Container(
+      color: GameColors.brandNavy.withValues(alpha: 0.48),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.all(16),
+      child: SingleChildScrollView(
+        child: _Modern3DCard(
+          width: 410,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: CustomPaint(
+                      painter: RankBadgePainter(badge: current),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'COMPETITIVE RANK LADDER',
+                          style: TextStyle(
+                            color: Color(0xFFB45309),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          current.label,
+                          style: TextStyle(
+                            color: current.category.darkColor,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          next != null
+                              ? '$_goldenHearts / ${next.requiredGoldenHearts} Golden ♥ to ${next.label}'
+                              : '$_goldenHearts Golden ♥ · Peak Grandmaster Tier!',
+                          style: const TextStyle(
+                            color: Color(0xFF475569),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      setState(() {
+                        _showRankLadder = false;
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      backgroundColor: const Color(0xFFF1F5F9),
+                      foregroundColor: GameColors.brandNavy,
+                    ),
+                    child: const Text(
+                      'Close',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 7,
+                  backgroundColor: const Color(0xFFE2E8F0),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    current.category.primaryColor,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                  ),
+                ),
+                child: const Text(
+                  'Rare Golden Hearts spawn on maps (1 in every 4 heart spawns, every 40 pillars in Classic) plus at 25-point score milestones. Higher ranks tighten pipe gaps and boost speed.',
+                  style: TextStyle(
+                    color: Color(0xFF92400E),
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 280),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (int index = 0;
+                          index < RankBadge.values.length;
+                          index++) ...[
+                        if (index > 0) const SizedBox(height: 6),
+                        Builder(
+                          builder: (BuildContext context) {
+                            final RankBadge b = RankBadge.values[index];
+                            final bool isCurrent = b.index == current.index;
+                            final bool unlocked =
+                                _goldenHearts >= b.requiredGoldenHearts;
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isCurrent
+                                    ? b.category.badgeBgColor
+                                    : (unlocked
+                                        ? const Color(0xFFF8FAFC)
+                                        : const Color(0xFFF1F5F9)),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isCurrent
+                                      ? b.category.primaryColor
+                                      : GameColors.panelBorder
+                                          .withValues(alpha: 0.12),
+                                  width: isCurrent ? 1.8 : 1.0,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 30,
+                                    height: 30,
+                                    child: CustomPaint(
+                                      painter: RankBadgePainter(
+                                        badge: b,
+                                        locked: !unlocked,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(
+                                              b.label,
+                                              style: TextStyle(
+                                                color: unlocked
+                                                    ? b.category.darkColor
+                                                    : const Color(0xFF64748B),
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                            if (isCurrent) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 5,
+                                                  vertical: 1.5,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      b.category.primaryColor,
+                                                  borderRadius:
+                                                      BorderRadius.circular(5),
+                                                ),
+                                                child: const Text(
+                                                  'CURRENT',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 8.5,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        Text(
+                                          b.difficultySummary,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF64748B),
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: unlocked
+                                          ? const Color(0xFFFEF3C7)
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: unlocked
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFFCBD5E1),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${b.requiredGoldenHearts} ♥',
+                                      style: TextStyle(
+                                        color: unlocked
+                                            ? const Color(0xFF92400E)
+                                            : const Color(0xFF64748B),
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3737,4 +4318,444 @@ class _DailyStatBox extends StatelessWidget {
     );
   }
 }
+
+class _RankProgressButton extends StatelessWidget {
+  const _RankProgressButton({
+    required this.badge,
+    required this.goldenHearts,
+    required this.onPressed,
+    this.earnedRun = 0,
+  });
+
+  final RankBadge badge;
+  final int goldenHearts;
+  final VoidCallback onPressed;
+  final int earnedRun;
+
+  @override
+  Widget build(BuildContext context) {
+    final RankBadge? next = RankBadge.nextAfter(badge);
+    final double progress = RankBadge.progressInRank(goldenHearts);
+
+    return Material(
+      color: badge.category.badgeBgColor,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: badge.category.primaryColor.withValues(alpha: 0.55),
+              width: 1.2,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 26,
+                    height: 26,
+                    child: CustomPaint(
+                      painter: RankBadgePainter(badge: badge),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              badge.label,
+                              style: TextStyle(
+                                color: badge.category.darkColor,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF3C7),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: const Color(0xFFF59E0B),
+                                ),
+                              ),
+                              child: Text(
+                                earnedRun > 0
+                                    ? '$goldenHearts Golden ♥ (+$earnedRun)'
+                                    : '$goldenHearts Golden ♥',
+                                style: const TextStyle(
+                                  color: Color(0xFF92400E),
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          next != null
+                              ? '${next.requiredGoldenHearts - goldenHearts} Golden ♥ to ${next.label} · ${badge.difficultySummary}'
+                              : 'Peak Tier · ${badge.difficultySummary}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF475569),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Ranks',
+                    style: TextStyle(
+                      color: badge.category.darkColor,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 16,
+                    color: badge.category.darkColor,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 4.5,
+                  backgroundColor: Colors.white,
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    badge.category.primaryColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RankUp3DShowcase extends StatelessWidget {
+  const _RankUp3DShowcase({
+    required this.badge,
+    required this.progress,
+    this.prevBadge,
+  });
+
+  final RankBadge badge;
+  final RankBadge? prevBadge;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final double p = progress.clamp(0.0, 1.0);
+    final double fadeIn = (p / 0.10).clamp(0.0, 1.0);
+    final double fadeOut = p > 0.84 ? ((1.0 - p) / 0.16).clamp(0.0, 1.0) : 1.0;
+    final double opacity = (fadeIn * fadeOut).clamp(0.0, 1.0);
+
+    // Rapid 3D Y-axis double flip decelerating cleanly, then floating 3D idle tilt
+    final double spinPhase = (p / 0.48).clamp(0.0, 1.0);
+    final double easedSpin = 1.0 - math.pow(1.0 - spinPhase, 3).toDouble();
+    final double idleYaw =
+        spinPhase >= 1.0 ? math.sin((p - 0.48) * 14.0) * 0.20 : 0.0;
+    final double spinY = easedSpin * (math.pi * 4.0) + idleYaw;
+    final double tiltX = -0.14 +
+        (1.0 - spinPhase) * math.sin(spinPhase * math.pi * 2.0) * 0.24 +
+        (spinPhase >= 1.0 ? math.cos((p - 0.48) * 10.0) * 0.08 : 0.0);
+
+    // Overshoot pop zoom like Free Fire rank promotion reveal
+    final double popScale;
+    if (p < 0.22) {
+      final double t = p / 0.22;
+      popScale = 0.28 + 1.02 * Curves.easeOutBack.transform(t);
+    } else if (p < 0.36) {
+      final double t = (p - 0.22) / 0.14;
+      popScale = 1.30 - 0.26 * t;
+    } else if (p > 0.86) {
+      final double t = (p - 0.86) / 0.14;
+      popScale = 1.04 - 0.18 * t;
+    } else {
+      popScale = 1.04 + 0.03 * math.sin((p - 0.36) * 12.0);
+    }
+
+    final bool showBackFace = math.cos(spinY) < 0;
+    final double shineProgress =
+        p >= 0.46 && p <= 0.78 ? (p - 0.46) / 0.32 : -1.0;
+
+    final double bannerT = ((p - 0.14) / 0.22).clamp(0.0, 1.0);
+    final double bannerSlide = (1.0 - Curves.easeOutCubic.transform(bannerT)) * 18.0;
+
+    return Opacity(
+      opacity: opacity,
+      child: SizedBox(
+        width: 290,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 190,
+              height: 126,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _RankUp3DBeamsPainter(
+                        color: badge.category.primaryColor,
+                        highlight: badge.category.highlightColor,
+                        progress: p,
+                      ),
+                    ),
+                  ),
+                  Transform.scale(
+                    scale: popScale,
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.identity()
+                        ..setEntry(3, 2, 0.0022)
+                        ..rotateX(tiltX)
+                        ..rotateY(spinY),
+                      child: SizedBox(
+                        width: 84,
+                        height: 84,
+                        child: CustomPaint(
+                          painter: RankBadgePainter(
+                            badge: badge,
+                            backFace: showBackFace,
+                            shineProgress: shineProgress,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Transform.translate(
+              offset: Offset(0, bannerSlide),
+              child: Opacity(
+                opacity: bannerT,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        const Color(0xFF0F172A).withValues(alpha: 0.95),
+                        badge.category.darkColor.withValues(alpha: 0.96),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: badge.category.highlightColor,
+                      width: 2.0,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: badge.category.primaryColor.withValues(alpha: 0.45),
+                        blurRadius: 18,
+                        spreadRadius: 1,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '▲ RANK UP! ▲',
+                            style: TextStyle(
+                              color: badge.category.highlightColor,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.6,
+                            ),
+                          ),
+                          if (prevBadge != null) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(5),
+                              ),
+                              child: Text(
+                                '${prevBadge!.shortLabel} → ${badge.shortLabel}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        badge.label.toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        badge.difficultySummary,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RankUp3DBeamsPainter extends CustomPainter {
+  const _RankUp3DBeamsPainter({
+    required this.color,
+    required this.highlight,
+    required this.progress,
+  });
+
+  final Color color;
+  final Color highlight;
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Offset center = Offset(size.width * 0.5, size.height * 0.5);
+
+    // 1. Soft radial core aura behind 3D spinning emblem
+    final double pulse = 1.0 + 0.12 * math.sin(progress * math.pi * 6.0);
+    canvas.drawCircle(
+      center,
+      50 * pulse,
+      Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[
+            highlight.withValues(alpha: 0.62),
+            color.withValues(alpha: 0.34),
+            color.withValues(alpha: 0.0),
+          ],
+          stops: const <double>[0.0, 0.55, 1.0],
+        ).createShader(Rect.fromCircle(center: center, radius: 56 * pulse)),
+    );
+
+    // 2. Rotating volumetric light rays
+    const int rayCount = 12;
+    final double baseRot = progress * math.pi * 1.4;
+    for (int i = 0; i < rayCount; i++) {
+      final double a = baseRot + (i * math.pi * 2 / rayCount);
+      final double len = i.isEven ? 74.0 : 56.0;
+      final Path ray = Path()
+        ..moveTo(center.dx, center.dy)
+        ..lineTo(
+          center.dx + math.cos(a - 0.07) * len,
+          center.dy + math.sin(a - 0.07) * len,
+        )
+        ..lineTo(
+          center.dx + math.cos(a + 0.07) * len,
+          center.dy + math.sin(a + 0.07) * len,
+        )
+        ..close();
+      canvas.drawPath(
+        ray,
+        Paint()
+          ..color = (i.isEven ? highlight : color)
+              .withValues(alpha: i.isEven ? 0.30 : 0.18),
+      );
+    }
+
+    // 3. Expanding 3D shockwave rings at crest lock-in
+    void drawShockwave(double start, double end, Color ringColor) {
+      if (progress < start || progress > end) return;
+      final double t = ((progress - start) / (end - start)).clamp(0.0, 1.0);
+      final double r = 20.0 + t * 72.0;
+      final double a = (1.0 - t) * 0.85;
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..color = ringColor.withValues(alpha: a)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3.2 * (1.0 - t * 0.6),
+      );
+    }
+
+    drawShockwave(0.04, 0.44, highlight);
+    drawShockwave(0.14, 0.54, Colors.white);
+
+    // 4. Orbiting 3D elliptical star sparkles around emblem
+    for (int s = 0; s < 8; s++) {
+      final double ang = progress * math.pi * 3.0 + s * (math.pi / 4);
+      final double ox = center.dx + math.cos(ang) * 62.0;
+      final double oy = center.dy + math.sin(ang) * 24.0;
+      final double sz = (s.isEven ? 4.4 : 3.2) *
+          (0.65 + 0.35 * math.sin(progress * math.pi * 8 + s));
+      final Path star = Path()
+        ..moveTo(ox, oy - sz)
+        ..lineTo(ox + sz * 0.35, oy - sz * 0.35)
+        ..lineTo(ox + sz, oy)
+        ..lineTo(ox + sz * 0.35, oy + sz * 0.35)
+        ..lineTo(ox, oy + sz)
+        ..lineTo(ox - sz * 0.35, oy + sz * 0.35)
+        ..lineTo(ox - sz, oy)
+        ..lineTo(ox - sz * 0.35, oy - sz * 0.35)
+        ..close();
+      canvas.drawPath(
+        star,
+        Paint()..color = (s.isEven ? Colors.white : highlight),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RankUp3DBeamsPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.color != color;
+}
+
 

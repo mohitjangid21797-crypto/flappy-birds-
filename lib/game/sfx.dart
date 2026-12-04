@@ -221,4 +221,8 @@ class SoundController {
   String? loadBirdUpgradesJson() => readWebBirdUpgrades();
 
   void saveBirdUpgradesJson(String json) => writeWebBirdUpgrades(json);
+
+  int loadGoldenHearts() => readWebGoldenHearts() ?? 0;
+
+  void saveGoldenHearts(int hearts) => writeWebGoldenHearts(hearts);
 }

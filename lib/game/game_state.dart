@@ -92,6 +92,7 @@ class HeartPickup {
     this.bobSpeed = 4.2,
     this.collectRadius = 33.0,
     this.collected = false,
+    this.isGolden = false,
   });
 
   double x;
@@ -101,6 +102,7 @@ class HeartPickup {
   final double bobSpeed;
   final double collectRadius;
   bool collected;
+  final bool isGolden;
 }
 
 class SkyCloud {

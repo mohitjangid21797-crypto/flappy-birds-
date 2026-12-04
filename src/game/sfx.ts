@@ -739,3 +739,23 @@ export function saveBirdUpgrades(upgrades: Record<string, number>): void {
     // Ignore storage quota errors
   }
 }
+
+export function loadGoldenHearts(): number {
+  try {
+    const raw = window.localStorage.getItem('flappy_golden_hearts');
+    return raw ? Math.max(0, parseInt(raw, 10) || 0) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function saveGoldenHearts(hearts: number): void {
+  try {
+    window.localStorage.setItem(
+      'flappy_golden_hearts',
+      String(Math.max(0, hearts))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}

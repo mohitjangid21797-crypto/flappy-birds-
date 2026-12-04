@@ -780,7 +780,16 @@ export const PHYSICS = {
   skyDroneHitRadius: 24,
   maxHearts: 3,
   maxHeartsMilestoneScore: 10,
+  goldenHeartSpawnInterval: 4,
+  classicGoldenHeartPillars: 40,
+  goldenHeartMilestoneScore: 25,
 };
+
+export function isGoldenHeartSpawnIndex(spawnIndex: number): boolean {
+  return (
+    spawnIndex > 0 && spawnIndex % PHYSICS.goldenHeartSpawnInterval === 0
+  );
+}
 
 export interface PipePair {
   x: number;
@@ -802,6 +811,7 @@ export interface HeartPickup {
   bobAmplitude?: number;
   bobSpeed?: number;
   collectRadius?: number;
+  isGolden?: boolean;
   collected: boolean;
 }
 
@@ -2044,4 +2054,427 @@ export function birdUnlockedBetween(
     }
   }
   return null;
+}
+
+export type RankCategory =
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'platinum'
+  | 'diamond'
+  | 'heroic'
+  | 'grandmaster';
+
+export interface RankCategoryConfig {
+  id: RankCategory;
+  title: string;
+  primaryColor: string;
+  darkColor: string;
+  highlightColor: string;
+  badgeBgColor: string;
+}
+
+export const RANK_CATEGORIES: Record<RankCategory, RankCategoryConfig> = {
+  bronze: {
+    id: 'bronze',
+    title: 'Bronze',
+    primaryColor: '#CD7F32',
+    darkColor: '#78350F',
+    highlightColor: '#FDE68A',
+    badgeBgColor: '#FFFBEB',
+  },
+  silver: {
+    id: 'silver',
+    title: 'Silver',
+    primaryColor: '#94A3B8',
+    darkColor: '#334155',
+    highlightColor: '#F8FAFC',
+    badgeBgColor: '#F8FAFC',
+  },
+  gold: {
+    id: 'gold',
+    title: 'Gold',
+    primaryColor: '#F59E0B',
+    darkColor: '#92400E',
+    highlightColor: '#FEF08A',
+    badgeBgColor: '#FEF3C7',
+  },
+  platinum: {
+    id: 'platinum',
+    title: 'Platinum',
+    primaryColor: '#06B6D4',
+    darkColor: '#164E63',
+    highlightColor: '#CFFAFE',
+    badgeBgColor: '#ECFEFF',
+  },
+  diamond: {
+    id: 'diamond',
+    title: 'Diamond',
+    primaryColor: '#3B82F6',
+    darkColor: '#1E3A8A',
+    highlightColor: '#DBEAFE',
+    badgeBgColor: '#EFF6FF',
+  },
+  heroic: {
+    id: 'heroic',
+    title: 'Heroic',
+    primaryColor: '#E11D48',
+    darkColor: '#881337',
+    highlightColor: '#FDE047',
+    badgeBgColor: '#FFF1F2',
+  },
+  grandmaster: {
+    id: 'grandmaster',
+    title: 'Grandmaster',
+    primaryColor: '#EA580C',
+    darkColor: '#7F1D1D',
+    highlightColor: '#FEF08A',
+    badgeBgColor: '#FFF7ED',
+  },
+};
+
+export interface RankBadge {
+  index: number;
+  id: string;
+  category: RankCategory;
+  label: string;
+  shortLabel: string;
+  romanSubrank: string;
+  requiredGoldenHearts: number;
+  speedScale: number;
+  gapDelta: number;
+  motionScale: number;
+  hazardChance: number;
+}
+
+export const RANK_BADGES: RankBadge[] = [
+  {
+    index: 0,
+    id: 'bronze1',
+    category: 'bronze',
+    label: 'Bronze I',
+    shortLabel: 'BRZ I',
+    romanSubrank: 'I',
+    requiredGoldenHearts: 0,
+    speedScale: 1.0,
+    gapDelta: 0,
+    motionScale: 1.0,
+    hazardChance: 0.0,
+  },
+  {
+    index: 1,
+    id: 'bronze2',
+    category: 'bronze',
+    label: 'Bronze II',
+    shortLabel: 'BRZ II',
+    romanSubrank: 'II',
+    requiredGoldenHearts: 2,
+    speedScale: 1.01,
+    gapDelta: -1,
+    motionScale: 1.02,
+    hazardChance: 0.0,
+  },
+  {
+    index: 2,
+    id: 'bronze3',
+    category: 'bronze',
+    label: 'Bronze III',
+    shortLabel: 'BRZ III',
+    romanSubrank: 'III',
+    requiredGoldenHearts: 5,
+    speedScale: 1.02,
+    gapDelta: -3,
+    motionScale: 1.05,
+    hazardChance: 0.04,
+  },
+  {
+    index: 3,
+    id: 'silver1',
+    category: 'silver',
+    label: 'Silver I',
+    shortLabel: 'SLV I',
+    romanSubrank: 'I',
+    requiredGoldenHearts: 9,
+    speedScale: 1.04,
+    gapDelta: -5,
+    motionScale: 1.08,
+    hazardChance: 0.08,
+  },
+  {
+    index: 4,
+    id: 'silver2',
+    category: 'silver',
+    label: 'Silver II',
+    shortLabel: 'SLV II',
+    romanSubrank: 'II',
+    requiredGoldenHearts: 14,
+    speedScale: 1.055,
+    gapDelta: -7,
+    motionScale: 1.11,
+    hazardChance: 0.12,
+  },
+  {
+    index: 5,
+    id: 'silver3',
+    category: 'silver',
+    label: 'Silver III',
+    shortLabel: 'SLV III',
+    romanSubrank: 'III',
+    requiredGoldenHearts: 20,
+    speedScale: 1.07,
+    gapDelta: -9,
+    motionScale: 1.14,
+    hazardChance: 0.16,
+  },
+  {
+    index: 6,
+    id: 'gold1',
+    category: 'gold',
+    label: 'Gold I',
+    shortLabel: 'GLD I',
+    romanSubrank: 'I',
+    requiredGoldenHearts: 28,
+    speedScale: 1.09,
+    gapDelta: -11,
+    motionScale: 1.17,
+    hazardChance: 0.2,
+  },
+  {
+    index: 7,
+    id: 'gold2',
+    category: 'gold',
+    label: 'Gold II',
+    shortLabel: 'GLD II',
+    romanSubrank: 'II',
+    requiredGoldenHearts: 37,
+    speedScale: 1.11,
+    gapDelta: -13,
+    motionScale: 1.2,
+    hazardChance: 0.24,
+  },
+  {
+    index: 8,
+    id: 'gold3',
+    category: 'gold',
+    label: 'Gold III',
+    shortLabel: 'GLD III',
+    romanSubrank: 'III',
+    requiredGoldenHearts: 47,
+    speedScale: 1.125,
+    gapDelta: -15,
+    motionScale: 1.23,
+    hazardChance: 0.28,
+  },
+  {
+    index: 9,
+    id: 'gold4',
+    category: 'gold',
+    label: 'Gold IV',
+    shortLabel: 'GLD IV',
+    romanSubrank: 'IV',
+    requiredGoldenHearts: 58,
+    speedScale: 1.14,
+    gapDelta: -17,
+    motionScale: 1.26,
+    hazardChance: 0.31,
+  },
+  {
+    index: 10,
+    id: 'platinum1',
+    category: 'platinum',
+    label: 'Platinum I',
+    shortLabel: 'PLT I',
+    romanSubrank: 'I',
+    requiredGoldenHearts: 72,
+    speedScale: 1.16,
+    gapDelta: -19,
+    motionScale: 1.28,
+    hazardChance: 0.34,
+  },
+  {
+    index: 11,
+    id: 'platinum2',
+    category: 'platinum',
+    label: 'Platinum II',
+    shortLabel: 'PLT II',
+    romanSubrank: 'II',
+    requiredGoldenHearts: 88,
+    speedScale: 1.18,
+    gapDelta: -21,
+    motionScale: 1.3,
+    hazardChance: 0.37,
+  },
+  {
+    index: 12,
+    id: 'platinum3',
+    category: 'platinum',
+    label: 'Platinum III',
+    shortLabel: 'PLT III',
+    romanSubrank: 'III',
+    requiredGoldenHearts: 106,
+    speedScale: 1.2,
+    gapDelta: -23,
+    motionScale: 1.32,
+    hazardChance: 0.4,
+  },
+  {
+    index: 13,
+    id: 'platinum4',
+    category: 'platinum',
+    label: 'Platinum IV',
+    shortLabel: 'PLT IV',
+    romanSubrank: 'IV',
+    requiredGoldenHearts: 126,
+    speedScale: 1.22,
+    gapDelta: -25,
+    motionScale: 1.34,
+    hazardChance: 0.43,
+  },
+  {
+    index: 14,
+    id: 'platinum5',
+    category: 'platinum',
+    label: 'Platinum V',
+    shortLabel: 'PLT V',
+    romanSubrank: 'V',
+    requiredGoldenHearts: 148,
+    speedScale: 1.24,
+    gapDelta: -27,
+    motionScale: 1.36,
+    hazardChance: 0.46,
+  },
+  {
+    index: 15,
+    id: 'diamond1',
+    category: 'diamond',
+    label: 'Diamond I',
+    shortLabel: 'DIA I',
+    romanSubrank: 'I',
+    requiredGoldenHearts: 175,
+    speedScale: 1.26,
+    gapDelta: -29,
+    motionScale: 1.38,
+    hazardChance: 0.49,
+  },
+  {
+    index: 16,
+    id: 'diamond2',
+    category: 'diamond',
+    label: 'Diamond II',
+    shortLabel: 'DIA II',
+    romanSubrank: 'II',
+    requiredGoldenHearts: 205,
+    speedScale: 1.28,
+    gapDelta: -31,
+    motionScale: 1.4,
+    hazardChance: 0.52,
+  },
+  {
+    index: 17,
+    id: 'diamond3',
+    category: 'diamond',
+    label: 'Diamond III',
+    shortLabel: 'DIA III',
+    romanSubrank: 'III',
+    requiredGoldenHearts: 238,
+    speedScale: 1.3,
+    gapDelta: -33,
+    motionScale: 1.42,
+    hazardChance: 0.55,
+  },
+  {
+    index: 18,
+    id: 'diamond4',
+    category: 'diamond',
+    label: 'Diamond IV',
+    shortLabel: 'DIA IV',
+    romanSubrank: 'IV',
+    requiredGoldenHearts: 275,
+    speedScale: 1.32,
+    gapDelta: -35,
+    motionScale: 1.44,
+    hazardChance: 0.58,
+  },
+  {
+    index: 19,
+    id: 'diamond5',
+    category: 'diamond',
+    label: 'Diamond V',
+    shortLabel: 'DIA V',
+    romanSubrank: 'V',
+    requiredGoldenHearts: 315,
+    speedScale: 1.34,
+    gapDelta: -37,
+    motionScale: 1.46,
+    hazardChance: 0.61,
+  },
+  {
+    index: 20,
+    id: 'heroic',
+    category: 'heroic',
+    label: 'Heroic',
+    shortLabel: 'HERO',
+    romanSubrank: '★',
+    requiredGoldenHearts: 365,
+    speedScale: 1.38,
+    gapDelta: -40,
+    motionScale: 1.5,
+    hazardChance: 0.65,
+  },
+  {
+    index: 21,
+    id: 'grandmaster',
+    category: 'grandmaster',
+    label: 'Grandmaster',
+    shortLabel: 'GM',
+    romanSubrank: '♛',
+    requiredGoldenHearts: 425,
+    speedScale: 1.44,
+    gapDelta: -44,
+    motionScale: 1.56,
+    hazardChance: 0.72,
+  },
+];
+
+export function getRankDifficultySummary(badge: RankBadge): string {
+  if (badge.index === 0) return 'Base Speed · Standard Gap';
+  const spd = `${badge.speedScale.toFixed(2)}x Spd`;
+  const gap = `${Math.round(badge.gapDelta)}px Gap`;
+  const hazPct = Math.round(badge.hazardChance * 100);
+  return hazPct > 0 ? `${spd} · ${gap} · +${hazPct}% Hazards` : `${spd} · ${gap}`;
+}
+
+export function getRankBadgeFromGoldenHearts(goldenHearts: number): RankBadge {
+  const gh = Math.max(0, goldenHearts);
+  for (let i = RANK_BADGES.length - 1; i >= 0; i--) {
+    if (gh >= RANK_BADGES[i].requiredGoldenHearts) {
+      return RANK_BADGES[i];
+    }
+  }
+  return RANK_BADGES[0];
+}
+
+export function getNextRankBadge(current: RankBadge): RankBadge | null {
+  if (current.index + 1 >= RANK_BADGES.length) return null;
+  return RANK_BADGES[current.index + 1];
+}
+
+export function getRankProgressPct(goldenHearts: number): number {
+  const cur = getRankBadgeFromGoldenHearts(goldenHearts);
+  const nxt = getNextRankBadge(cur);
+  if (!nxt) return 100;
+  const span = Math.max(1, nxt.requiredGoldenHearts - cur.requiredGoldenHearts);
+  return Math.max(
+    0,
+    Math.min(100, Math.round(((goldenHearts - cur.requiredGoldenHearts) / span) * 100))
+  );
+}
+
+export function rankPromotedBetween(
+  prevGoldenHearts: number,
+  newGoldenHearts: number
+): RankBadge | null {
+  const prev = getRankBadgeFromGoldenHearts(prevGoldenHearts);
+  const next = getRankBadgeFromGoldenHearts(newGoldenHearts);
+  return next.index > prev.index ? next : null;
 }

@@ -33,6 +33,423 @@ extension DifficultyLevelConfig on DifficultyLevel {
       };
 }
 
+enum RankCategory {
+  bronze,
+  silver,
+  gold,
+  platinum,
+  diamond,
+  heroic,
+  grandmaster,
+}
+
+extension RankCategoryConfig on RankCategory {
+  String get title => switch (this) {
+        RankCategory.bronze => 'Bronze',
+        RankCategory.silver => 'Silver',
+        RankCategory.gold => 'Gold',
+        RankCategory.platinum => 'Platinum',
+        RankCategory.diamond => 'Diamond',
+        RankCategory.heroic => 'Heroic',
+        RankCategory.grandmaster => 'Grandmaster',
+      };
+
+  Color get primaryColor => switch (this) {
+        RankCategory.bronze => const Color(0xFFCD7F32),
+        RankCategory.silver => const Color(0xFF94A3B8),
+        RankCategory.gold => const Color(0xFFF59E0B),
+        RankCategory.platinum => const Color(0xFF06B6D4),
+        RankCategory.diamond => const Color(0xFF3B82F6),
+        RankCategory.heroic => const Color(0xFFE11D48),
+        RankCategory.grandmaster => const Color(0xFFEA580C),
+      };
+
+  Color get darkColor => switch (this) {
+        RankCategory.bronze => const Color(0xFF78350F),
+        RankCategory.silver => const Color(0xFF334155),
+        RankCategory.gold => const Color(0xFF92400E),
+        RankCategory.platinum => const Color(0xFF164E63),
+        RankCategory.diamond => const Color(0xFF1E3A8A),
+        RankCategory.heroic => const Color(0xFF881337),
+        RankCategory.grandmaster => const Color(0xFF7F1D1D),
+      };
+
+  Color get highlightColor => switch (this) {
+        RankCategory.bronze => const Color(0xFFFDE68A),
+        RankCategory.silver => const Color(0xFFF8FAFC),
+        RankCategory.gold => const Color(0xFFFEF08A),
+        RankCategory.platinum => const Color(0xFFCFFAFE),
+        RankCategory.diamond => const Color(0xFFDBEAFE),
+        RankCategory.heroic => const Color(0xFFFDE047),
+        RankCategory.grandmaster => const Color(0xFFFEF08A),
+      };
+
+  Color get badgeBgColor => switch (this) {
+        RankCategory.bronze => const Color(0xFFFFFBEB),
+        RankCategory.silver => const Color(0xFFF8FAFC),
+        RankCategory.gold => const Color(0xFFFEF3C7),
+        RankCategory.platinum => const Color(0xFFECFEFF),
+        RankCategory.diamond => const Color(0xFFEFF6FF),
+        RankCategory.heroic => const Color(0xFFFFF1F2),
+        RankCategory.grandmaster => const Color(0xFFFFF7ED),
+      };
+}
+
+class RankBadge {
+  const RankBadge._({
+    required this.index,
+    required this.id,
+    required this.category,
+    required this.label,
+    required this.shortLabel,
+    required this.romanSubrank,
+    required this.requiredGoldenHearts,
+    required this.speedScale,
+    required this.gapDelta,
+    required this.motionScale,
+    required this.hazardChance,
+  });
+
+  final int index;
+  final String id;
+  final RankCategory category;
+  final String label;
+  final String shortLabel;
+  final String romanSubrank;
+  final int requiredGoldenHearts;
+  final double speedScale;
+  final double gapDelta;
+  final double motionScale;
+  final double hazardChance;
+
+  String get difficultySummary {
+    if (index == 0) return 'Base Speed · Standard Gap';
+    final String spd = '${speedScale.toStringAsFixed(2)}x Spd';
+    final String gap = '${gapDelta.round()}px Gap';
+    final int hazPct = (hazardChance * 100).round();
+    return hazPct > 0 ? '$spd · $gap · +$hazPct% Hazards' : '$spd · $gap';
+  }
+
+  static const List<RankBadge> values = <RankBadge>[
+    RankBadge._(
+      index: 0,
+      id: 'bronze1',
+      category: RankCategory.bronze,
+      label: 'Bronze I',
+      shortLabel: 'BRZ I',
+      romanSubrank: 'I',
+      requiredGoldenHearts: 0,
+      speedScale: 1.00,
+      gapDelta: 0.0,
+      motionScale: 1.00,
+      hazardChance: 0.00,
+    ),
+    RankBadge._(
+      index: 1,
+      id: 'bronze2',
+      category: RankCategory.bronze,
+      label: 'Bronze II',
+      shortLabel: 'BRZ II',
+      romanSubrank: 'II',
+      requiredGoldenHearts: 2,
+      speedScale: 1.01,
+      gapDelta: -1.0,
+      motionScale: 1.02,
+      hazardChance: 0.00,
+    ),
+    RankBadge._(
+      index: 2,
+      id: 'bronze3',
+      category: RankCategory.bronze,
+      label: 'Bronze III',
+      shortLabel: 'BRZ III',
+      romanSubrank: 'III',
+      requiredGoldenHearts: 5,
+      speedScale: 1.02,
+      gapDelta: -3.0,
+      motionScale: 1.05,
+      hazardChance: 0.04,
+    ),
+    RankBadge._(
+      index: 3,
+      id: 'silver1',
+      category: RankCategory.silver,
+      label: 'Silver I',
+      shortLabel: 'SLV I',
+      romanSubrank: 'I',
+      requiredGoldenHearts: 9,
+      speedScale: 1.04,
+      gapDelta: -5.0,
+      motionScale: 1.08,
+      hazardChance: 0.08,
+    ),
+    RankBadge._(
+      index: 4,
+      id: 'silver2',
+      category: RankCategory.silver,
+      label: 'Silver II',
+      shortLabel: 'SLV II',
+      romanSubrank: 'II',
+      requiredGoldenHearts: 14,
+      speedScale: 1.055,
+      gapDelta: -7.0,
+      motionScale: 1.11,
+      hazardChance: 0.12,
+    ),
+    RankBadge._(
+      index: 5,
+      id: 'silver3',
+      category: RankCategory.silver,
+      label: 'Silver III',
+      shortLabel: 'SLV III',
+      romanSubrank: 'III',
+      requiredGoldenHearts: 20,
+      speedScale: 1.07,
+      gapDelta: -9.0,
+      motionScale: 1.14,
+      hazardChance: 0.16,
+    ),
+    RankBadge._(
+      index: 6,
+      id: 'gold1',
+      category: RankCategory.gold,
+      label: 'Gold I',
+      shortLabel: 'GLD I',
+      romanSubrank: 'I',
+      requiredGoldenHearts: 28,
+      speedScale: 1.09,
+      gapDelta: -11.0,
+      motionScale: 1.17,
+      hazardChance: 0.20,
+    ),
+    RankBadge._(
+      index: 7,
+      id: 'gold2',
+      category: RankCategory.gold,
+      label: 'Gold II',
+      shortLabel: 'GLD II',
+      romanSubrank: 'II',
+      requiredGoldenHearts: 37,
+      speedScale: 1.11,
+      gapDelta: -13.0,
+      motionScale: 1.20,
+      hazardChance: 0.24,
+    ),
+    RankBadge._(
+      index: 8,
+      id: 'gold3',
+      category: RankCategory.gold,
+      label: 'Gold III',
+      shortLabel: 'GLD III',
+      romanSubrank: 'III',
+      requiredGoldenHearts: 47,
+      speedScale: 1.125,
+      gapDelta: -15.0,
+      motionScale: 1.23,
+      hazardChance: 0.28,
+    ),
+    RankBadge._(
+      index: 9,
+      id: 'gold4',
+      category: RankCategory.gold,
+      label: 'Gold IV',
+      shortLabel: 'GLD IV',
+      romanSubrank: 'IV',
+      requiredGoldenHearts: 58,
+      speedScale: 1.14,
+      gapDelta: -17.0,
+      motionScale: 1.26,
+      hazardChance: 0.31,
+    ),
+    RankBadge._(
+      index: 10,
+      id: 'platinum1',
+      category: RankCategory.platinum,
+      label: 'Platinum I',
+      shortLabel: 'PLT I',
+      romanSubrank: 'I',
+      requiredGoldenHearts: 72,
+      speedScale: 1.16,
+      gapDelta: -19.0,
+      motionScale: 1.28,
+      hazardChance: 0.34,
+    ),
+    RankBadge._(
+      index: 11,
+      id: 'platinum2',
+      category: RankCategory.platinum,
+      label: 'Platinum II',
+      shortLabel: 'PLT II',
+      romanSubrank: 'II',
+      requiredGoldenHearts: 88,
+      speedScale: 1.18,
+      gapDelta: -21.0,
+      motionScale: 1.30,
+      hazardChance: 0.37,
+    ),
+    RankBadge._(
+      index: 12,
+      id: 'platinum3',
+      category: RankCategory.platinum,
+      label: 'Platinum III',
+      shortLabel: 'PLT III',
+      romanSubrank: 'III',
+      requiredGoldenHearts: 106,
+      speedScale: 1.20,
+      gapDelta: -23.0,
+      motionScale: 1.32,
+      hazardChance: 0.40,
+    ),
+    RankBadge._(
+      index: 13,
+      id: 'platinum4',
+      category: RankCategory.platinum,
+      label: 'Platinum IV',
+      shortLabel: 'PLT IV',
+      romanSubrank: 'IV',
+      requiredGoldenHearts: 126,
+      speedScale: 1.22,
+      gapDelta: -25.0,
+      motionScale: 1.34,
+      hazardChance: 0.43,
+    ),
+    RankBadge._(
+      index: 14,
+      id: 'platinum5',
+      category: RankCategory.platinum,
+      label: 'Platinum V',
+      shortLabel: 'PLT V',
+      romanSubrank: 'V',
+      requiredGoldenHearts: 148,
+      speedScale: 1.24,
+      gapDelta: -27.0,
+      motionScale: 1.36,
+      hazardChance: 0.46,
+    ),
+    RankBadge._(
+      index: 15,
+      id: 'diamond1',
+      category: RankCategory.diamond,
+      label: 'Diamond I',
+      shortLabel: 'DIA I',
+      romanSubrank: 'I',
+      requiredGoldenHearts: 175,
+      speedScale: 1.26,
+      gapDelta: -29.0,
+      motionScale: 1.38,
+      hazardChance: 0.49,
+    ),
+    RankBadge._(
+      index: 16,
+      id: 'diamond2',
+      category: RankCategory.diamond,
+      label: 'Diamond II',
+      shortLabel: 'DIA II',
+      romanSubrank: 'II',
+      requiredGoldenHearts: 205,
+      speedScale: 1.28,
+      gapDelta: -31.0,
+      motionScale: 1.40,
+      hazardChance: 0.52,
+    ),
+    RankBadge._(
+      index: 17,
+      id: 'diamond3',
+      category: RankCategory.diamond,
+      label: 'Diamond III',
+      shortLabel: 'DIA III',
+      romanSubrank: 'III',
+      requiredGoldenHearts: 238,
+      speedScale: 1.30,
+      gapDelta: -33.0,
+      motionScale: 1.42,
+      hazardChance: 0.55,
+    ),
+    RankBadge._(
+      index: 18,
+      id: 'diamond4',
+      category: RankCategory.diamond,
+      label: 'Diamond IV',
+      shortLabel: 'DIA IV',
+      romanSubrank: 'IV',
+      requiredGoldenHearts: 275,
+      speedScale: 1.32,
+      gapDelta: -35.0,
+      motionScale: 1.44,
+      hazardChance: 0.58,
+    ),
+    RankBadge._(
+      index: 19,
+      id: 'diamond5',
+      category: RankCategory.diamond,
+      label: 'Diamond V',
+      shortLabel: 'DIA V',
+      romanSubrank: 'V',
+      requiredGoldenHearts: 315,
+      speedScale: 1.34,
+      gapDelta: -37.0,
+      motionScale: 1.46,
+      hazardChance: 0.61,
+    ),
+    RankBadge._(
+      index: 20,
+      id: 'heroic',
+      category: RankCategory.heroic,
+      label: 'Heroic',
+      shortLabel: 'HERO',
+      romanSubrank: '★',
+      requiredGoldenHearts: 365,
+      speedScale: 1.38,
+      gapDelta: -40.0,
+      motionScale: 1.50,
+      hazardChance: 0.65,
+    ),
+    RankBadge._(
+      index: 21,
+      id: 'grandmaster',
+      category: RankCategory.grandmaster,
+      label: 'Grandmaster',
+      shortLabel: 'GM',
+      romanSubrank: '♛',
+      requiredGoldenHearts: 425,
+      speedScale: 1.44,
+      gapDelta: -44.0,
+      motionScale: 1.56,
+      hazardChance: 0.72,
+    ),
+  ];
+
+  static RankBadge fromGoldenHearts(int goldenHearts) {
+    final int gh = math.max(0, goldenHearts);
+    for (int i = values.length - 1; i >= 0; i--) {
+      if (gh >= values[i].requiredGoldenHearts) {
+        return values[i];
+      }
+    }
+    return values.first;
+  }
+
+  static RankBadge? nextAfter(RankBadge current) {
+    if (current.index + 1 >= values.length) return null;
+    return values[current.index + 1];
+  }
+
+  static double progressInRank(int goldenHearts) {
+    final RankBadge cur = fromGoldenHearts(goldenHearts);
+    final RankBadge? nxt = nextAfter(cur);
+    if (nxt == null) return 1.0;
+    final int span = math.max(1, nxt.requiredGoldenHearts - cur.requiredGoldenHearts);
+    return ((goldenHearts - cur.requiredGoldenHearts) / span).clamp(0.0, 1.0);
+  }
+
+  static RankBadge? promotedBetween(int prevGoldenHearts, int newGoldenHearts) {
+    final RankBadge prev = fromGoldenHearts(prevGoldenHearts);
+    final RankBadge next = fromGoldenHearts(newGoldenHearts);
+    if (next.index > prev.index) return next;
+    return null;
+  }
+}
+
 enum GameMode {
   heartRun,
   classic,
@@ -2041,6 +2458,12 @@ class GamePhysics {
   static const double obstacle3dDepth = 12.0;
   static const int maxHearts = 3;
   static const int maxHeartsMilestoneScore = 10;
+  static const int goldenHeartSpawnInterval = 4;
+  static const int classicGoldenHeartPillars = 40;
+  static const int goldenHeartMilestoneScore = 25;
+
+  static bool isGoldenHeartSpawnIndex(int spawnIndex) =>
+      spawnIndex > 0 && spawnIndex % goldenHeartSpawnInterval == 0;
 
   static int effectiveMaxHearts(BirdSkin bird) =>
       math.max(maxHearts, bird.maxHearts);

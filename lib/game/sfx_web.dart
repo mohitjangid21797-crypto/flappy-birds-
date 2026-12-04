@@ -75,6 +75,12 @@ external String? _jsGetBirdUpgrades();
 @JS('flappySetBirdUpgrades')
 external void _jsSetBirdUpgrades(String json);
 
+@JS('flappyGetGoldenHearts')
+external int? _jsGetGoldenHearts();
+
+@JS('flappySetGoldenHearts')
+external void _jsSetGoldenHearts(int hearts);
+
 void playWebSfx(String soundName, [double pitch = 1.0]) {
   try {
     _jsPlayFlappySfx(soundName.toJS, pitch.toJS);
@@ -256,5 +262,19 @@ String? readWebBirdUpgrades() {
 void writeWebBirdUpgrades(String json) {
   try {
     _jsSetBirdUpgrades(json);
+  } catch (_) {}
+}
+
+int? readWebGoldenHearts() {
+  try {
+    return _jsGetGoldenHearts();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebGoldenHearts(int hearts) {
+  try {
+    _jsSetGoldenHearts(hearts);
   } catch (_) {}
 }

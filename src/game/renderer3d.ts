@@ -2011,6 +2011,7 @@ function drawHearts3D(
 ): void {
   for (const h of hearts) {
     if (h.collected) continue;
+    const isGolden = Boolean(h.isGolden);
     const amp = h.bobAmplitude ?? 6;
     const spd = h.bobSpeed ?? 4.2;
     const y = h.baseY + Math.sin(elapsedTime * spd + h.phase) * amp;
@@ -2019,9 +2020,44 @@ function drawHearts3D(
 
     ctx.save();
     ctx.translate(h.x, y);
+
+    if (isGolden) {
+      const glowPulse = 0.82 + 0.18 * Math.sin(elapsedTime * 7.5 + h.phase);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.32)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 29 * glowPulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 * glowPulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+      for (let i = 0; i < 4; i++) {
+        const ang = elapsedTime * 2.4 + h.phase + (i * Math.PI) / 2;
+        const gx = Math.cos(ang) * 22;
+        const gy = Math.sin(ang) * 19;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy - 4.2);
+        ctx.lineTo(gx + 1.5, gy - 1.5);
+        ctx.lineTo(gx + 4.2, gy);
+        ctx.lineTo(gx + 1.5, gy + 1.5);
+        ctx.lineTo(gx, gy + 4.2);
+        ctx.lineTo(gx - 1.5, gy + 1.5);
+        ctx.lineTo(gx - 4.2, gy);
+        ctx.lineTo(gx - 1.5, gy - 1.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+
     ctx.scale(pulse * spinX, pulse);
 
-    ctx.fillStyle = 'rgba(255, 128, 150, 0.28)';
+    ctx.fillStyle = isGolden
+      ? 'rgba(253, 224, 71, 0.44)'
+      : 'rgba(255, 128, 150, 0.28)';
     ctx.beginPath();
     ctx.arc(0, 0, 22, 0, Math.PI * 2);
     ctx.fill();
@@ -2035,14 +2071,21 @@ function drawHearts3D(
     ctx.closePath();
 
     const grad = ctx.createRadialGradient(-6, -7, 1, 0, 0, 18);
-    grad.addColorStop(0, '#FFFFFF');
-    grad.addColorStop(0.22, '#FF8096');
-    grad.addColorStop(0.62, '#E5253A');
-    grad.addColorStop(1, '#9E0F21');
+    if (isGolden) {
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.24, '#FEF08A');
+      grad.addColorStop(0.62, '#F59E0B');
+      grad.addColorStop(1, '#B45309');
+    } else {
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.22, '#FF8096');
+      grad.addColorStop(0.62, '#E5253A');
+      grad.addColorStop(1, '#9E0F21');
+    }
     ctx.fillStyle = grad;
     ctx.fill();
 
-    ctx.strokeStyle = '#4A0810';
+    ctx.strokeStyle = isGolden ? '#78350F' : '#4A0810';
     ctx.lineWidth = 2;
     ctx.stroke();
 
@@ -2701,11 +2744,15 @@ function drawFloatingFeedbacks(
   for (const fb of feedbacks) {
     const alpha = Math.max(0, Math.min(1, fb.life / fb.maxLife));
     const isDamagePopup = fb.text.startsWith('-') && fb.text.includes('♥');
+    const isRankOrGold =
+      fb.text.includes('GOLDEN ♥') || fb.text.includes('RANK UP');
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = isDamagePopup
       ? '900 19px system-ui, -apple-system, sans-serif'
-      : '900 18px system-ui, -apple-system, sans-serif';
+      : isRankOrGold
+        ? '900 16px system-ui, -apple-system, sans-serif'
+        : '900 18px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -2726,6 +2773,20 @@ function drawFloatingFeedbacks(
 
       ctx.strokeStyle = '#E5253A';
       ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (isRankOrGold) {
+      const tw = ctx.measureText(fb.text).width;
+      const pw = tw + 18;
+      const ph = 27;
+      const px = fb.x - pw / 2;
+      const py = fb.y - ph / 2;
+
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.96)';
+      drawRoundedRect(ctx, px, py, pw, ph, 11);
+      ctx.fill();
+
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 1.8;
       ctx.stroke();
     } else {
       ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';

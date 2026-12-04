@@ -6,6 +6,12 @@ import {
   PWAInstallButton,
 } from './components/PWAInstallButton';
 import {
+  RankBadgeIcon,
+  RankLadderModal,
+  RankProgressCardButton,
+  RankUp3DShowcase,
+} from './components/RankBadgeModal';
+import {
   buildDailyLeaderboard,
   createSeededRng,
   DailyChallengeStorage,
@@ -19,6 +25,7 @@ import {
   loadBestScore,
   loadBirdUpgrades,
   loadDifficulty,
+  loadGoldenHearts,
   loadPurchasedBirds,
   loadSelectedBird,
   loadSelectedMap,
@@ -28,6 +35,7 @@ import {
   saveBestScore,
   saveBirdUpgrades,
   saveDifficulty,
+  saveGoldenHearts,
   savePurchasedBirds,
   saveSelectedBird,
   saveSelectedMap,
@@ -60,6 +68,8 @@ import {
   getModeConfig,
   getObstacleDamageHearts,
   getPipeBoundsAt,
+  getRankBadgeFromGoldenHearts,
+  getRankDifficultySummary,
   heartBobAmplitudeForLevel,
   heartBobSpeedForLevel,
   heartCollectRadiusForLevel,
@@ -68,6 +78,7 @@ import {
   heartsSpanForCurrentLevel,
   heartVerticalOffsetForLevel,
   isBirdUnlocked,
+  isGoldenHeartSpawnIndex,
   isHomeTurfMatch,
   isMapUnlocked,
   isPremiumSkinUnlocked,
@@ -81,6 +92,9 @@ import {
   PipePair,
   PREMIUM_BIRD_SKINS,
   PremiumBirdSkin,
+  RANK_CATEGORIES,
+  RankBadge,
+  rankPromotedBetween,
   rankTitleForLevel,
   resolveActiveBirdCapabilities,
   SkyCloud,
@@ -183,6 +197,8 @@ interface UiSnapshot {
   heartsCollected: number;
   pillarsSinceLastHeart: number;
   totalHearts: number;
+  goldenHearts: number;
+  goldenHeartsEarnedRun: number;
   spentHearts: number;
   purchasedBirds: string[];
   birdUpgrades: Record<string, number>;
@@ -191,10 +207,15 @@ interface UiSnapshot {
   bannerLevel: number;
   bannerUnlockedMap: GameMap | null;
   bannerUnlockedBird: BirdSkin | null;
+  rankBannerTimer: number;
+  bannerRank: RankBadge | null;
+  bannerPrevRank: RankBadge | null;
+  rankShowcaseKey: number;
   maxHeartsBannerTimer: number;
   bannerMilestoneScore: number;
   runUnlockedMap: GameMap | null;
   runUnlockedBird: BirdSkin | null;
+  runUnlockedRank: RankBadge | null;
   isNewBest: boolean;
   isNewDailyBest: boolean;
   dailyStorage: DailyChallengeStorage;
@@ -211,12 +232,14 @@ export function App() {
   const [showDailyBoard, setShowDailyBoard] = useState(false);
   const [showMapsScreen, setShowMapsScreen] = useState(false);
   const [showBirdsScreen, setShowBirdsScreen] = useState(false);
+  const [showRankLadder, setShowRankLadder] = useState(false);
   const [dailyCountdown, setDailyCountdown] = useState(() =>
     getCountdownToReset()
   );
   const mutePopTimerRef = useRef<number | null>(null);
 
   const initialTotalHearts = useRef<number>(loadTotalHearts());
+  const initialGoldenHearts = useRef<number>(loadGoldenHearts());
   const initialSpentHearts = useRef<number>(loadSpentHearts());
   const initialPurchasedBirds = useRef<string[]>(loadPurchasedBirds());
   const initialBirdUpgrades = useRef<Record<string, number>>(loadBirdUpgrades());
@@ -272,6 +295,8 @@ export function App() {
     heartsCollected: 0,
     pillarsSinceLastHeart: 0,
     totalHearts: initialTotalHearts.current,
+    goldenHearts: initialGoldenHearts.current,
+    goldenHeartsEarnedRun: 0,
     spentHearts: initialSpentHearts.current,
     purchasedBirds: initialPurchasedBirds.current,
     birdUpgrades: initialBirdUpgrades.current,
@@ -280,10 +305,15 @@ export function App() {
     bannerLevel: 1,
     bannerUnlockedMap: null,
     bannerUnlockedBird: null,
+    rankBannerTimer: 0,
+    bannerRank: null,
+    bannerPrevRank: null,
+    rankShowcaseKey: 0,
     maxHeartsBannerTimer: 0,
     bannerMilestoneScore: 0,
     runUnlockedMap: null,
     runUnlockedBird: null,
+    runUnlockedRank: null,
     isNewBest: false,
     isNewDailyBest: false,
     dailyStorage: initialDailyStorage.current,
@@ -315,7 +345,10 @@ export function App() {
     heartsRemaining: 1,
     heartsCollected: 0,
     pillarsSinceLastHeart: 0,
+    heartSpawnsCount: 0,
     totalHearts: initialTotalHearts.current,
+    goldenHearts: initialGoldenHearts.current,
+    goldenHeartsEarnedRun: 0,
     spentHearts: initialSpentHearts.current,
     purchasedBirds: initialPurchasedBirds.current,
     birdUpgrades: initialBirdUpgrades.current,
@@ -323,10 +356,15 @@ export function App() {
     bannerLevel: 1,
     bannerUnlockedMap: null as GameMap | null,
     bannerUnlockedBird: null as BirdSkin | null,
+    rankBannerTimer: 0,
+    bannerRank: null as RankBadge | null,
+    bannerPrevRank: null as RankBadge | null,
+    rankShowcaseKey: 0,
     maxHeartsBannerTimer: 0,
     bannerMilestoneScore: 0,
     runUnlockedMap: null as GameMap | null,
     runUnlockedBird: null as BirdSkin | null,
+    runUnlockedRank: null as RankBadge | null,
     pipesSpawnedCount: 0,
     isNewBest: false,
     isNewDailyBest: false,
@@ -376,10 +414,11 @@ export function App() {
       getBirdUpgradeLevel(s.premiumSkin ?? s.skin, s.birdUpgrades)
     );
     const mapCfg = getMapConfig(s.gameMap);
+    const rank = getRankBadgeFromGoldenHearts(s.goldenHearts);
     const baseSpeed =
       s.mode === 'dailyChallenge'
         ? getDailyCourseProfile(s.dailyDateKey).pipeSpeed
-        : cfg.pipeSpeed * birdCfg.speedScale * mapCfg.speedScale;
+        : cfg.pipeSpeed * birdCfg.speedScale * mapCfg.speedScale * rank.speedScale;
     const currentSpeed = cfg.accelerates
       ? baseSpeed + Math.min(120, s.score * 4)
       : baseSpeed;
@@ -396,6 +435,8 @@ export function App() {
       heartsCollected: s.heartsCollected,
       pillarsSinceLastHeart: s.pillarsSinceLastHeart,
       totalHearts: s.totalHearts,
+      goldenHearts: s.goldenHearts,
+      goldenHeartsEarnedRun: s.goldenHeartsEarnedRun,
       spentHearts: s.spentHearts,
       purchasedBirds: s.purchasedBirds,
       birdUpgrades: s.birdUpgrades,
@@ -404,10 +445,15 @@ export function App() {
       bannerLevel: s.bannerLevel,
       bannerUnlockedMap: s.bannerUnlockedMap,
       bannerUnlockedBird: s.bannerUnlockedBird,
+      rankBannerTimer: s.rankBannerTimer,
+      bannerRank: s.bannerRank,
+      bannerPrevRank: s.bannerPrevRank,
+      rankShowcaseKey: s.rankShowcaseKey,
       maxHeartsBannerTimer: s.maxHeartsBannerTimer,
       bannerMilestoneScore: s.bannerMilestoneScore,
       runUnlockedMap: s.runUnlockedMap,
       runUnlockedBird: s.runUnlockedBird,
+      runUnlockedRank: s.runUnlockedRank,
       isNewBest: s.isNewBest,
       isNewDailyBest: s.isNewDailyBest,
       dailyStorage: s.dailyStorage,
@@ -446,6 +492,7 @@ export function App() {
 
     const birdCfg = getActiveBirdCfg();
     const mapCfg = getMapConfig(s.gameMap);
+    const rank = getRankBadgeFromGoldenHearts(s.goldenHearts);
     s.pipesSpawnedCount += 1;
     let kind: ObstacleKind = mapCfg.obstacleMix[0] ?? 'emeraldCylinder';
     if (s.pipesSpawnedCount > 1) {
@@ -455,6 +502,24 @@ export function App() {
         : rotation[(s.pipesSpawnedCount - 2) % rotation.length];
     }
 
+    if (
+      !isDaily &&
+      s.pipesSpawnedCount > 1 &&
+      (kind === 'emeraldCylinder' || kind === 'beaconTower') &&
+      rank.hazardChance > 0 &&
+      rand() < rank.hazardChance
+    ) {
+      const roll = rand();
+      if (roll < 0.36) {
+        kind = 'teslaCoil';
+      } else if (roll < 0.68) {
+        kind = 'skyDrone';
+      } else {
+        kind = 'hoverPropellerGate';
+      }
+    }
+
+    const motionScale = isDaily ? 1 : rank.motionScale;
     const hoverAmplitude =
       kind === 'hoverPropellerGate'
         ? 20
@@ -465,13 +530,14 @@ export function App() {
             : 0;
     const homeMatch = isHomeTurfMatch(s.skin, s.gameMap);
     const hoverSpeed =
-      kind === 'crystalSpire' ? 1.9 : kind === 'skyDrone' ? 2.0 : 2.2;
+      (kind === 'crystalSpire' ? 1.9 : kind === 'skyDrone' ? 2.0 : 2.2) *
+      motionScale;
     const gapPulseAmplitude = kind === 'teslaCoil' ? 18 : 0;
-    const gapPulseSpeed = kind === 'teslaCoil' ? 2.6 : 0;
+    const gapPulseSpeed = kind === 'teslaCoil' ? 2.6 * motionScale : 0;
     const baseGap = dailyProfile
       ? dailyProfile.pipeGap
-      : cfg.pipeGap + mapCfg.gapDelta;
-    const gap = kind === 'teslaCoil' ? baseGap + 18 : baseGap;
+      : cfg.pipeGap + mapCfg.gapDelta + rank.gapDelta;
+    const gap = Math.max(94, kind === 'teslaCoil' ? baseGap + 18 : baseGap);
     const margin =
       kind === 'skyDrone'
         ? Math.min(120, groundTop * 0.28)
@@ -517,30 +583,53 @@ export function App() {
     s.pillarsSinceLastHeart += charge;
     const playerLevel = levelFromTotalHearts(s.totalHearts);
     const pillarsNeeded = pillarsPerHeartForLevel(playerLevel);
-    if (cfg.heartsEnabled && s.pillarsSinceLastHeart >= pillarsNeeded) {
-      s.pillarsSinceLastHeart = 0;
-      const verticalOffset = heartVerticalOffsetForLevel(
-        playerLevel,
-        s.pipesSpawnedCount
-      );
-      const rawHeartY =
+    const spawnCenterY = Math.max(
+      58,
+      Math.min(
+        groundTop - 58,
         kind === 'skyDrone'
           ? gapY > groundTop * 0.5
             ? gapY - 76
             : gapY + 76
-          : gapY + verticalOffset;
-      const heartY = Math.max(58, Math.min(groundTop - 58, rawHeartY));
+          : gapY +
+            heartVerticalOffsetForLevel(playerLevel, s.pipesSpawnedCount)
+      )
+    );
+
+    if (cfg.heartsEnabled && s.pillarsSinceLastHeart >= pillarsNeeded) {
+      s.pillarsSinceLastHeart = 0;
+      s.heartSpawnsCount += 1;
+      // Golden Hearts are rarer than red hearts: 1 Golden Heart per 4 spawns
+      const isGolden = isGoldenHeartSpawnIndex(s.heartSpawnsCount);
       s.hearts.push({
         x: x + PHYSICS.pipeWidth / 2,
-        baseY: heartY,
+        baseY: spawnCenterY,
         phase: rand() * Math.PI * 2,
         collected: false,
         bobAmplitude: heartBobAmplitudeForLevel(playerLevel),
         bobSpeed: heartBobSpeedForLevel(playerLevel),
         collectRadius: heartCollectRadiusForLevel(playerLevel),
+        isGolden,
+      });
+    } else if (
+      !cfg.heartsEnabled &&
+      s.pillarsSinceLastHeart >= PHYSICS.classicGoldenHeartPillars
+    ) {
+      // Classic mode also spawns rare collectible Golden Hearts on maps
+      s.pillarsSinceLastHeart = 0;
+      s.heartSpawnsCount += 1;
+      s.hearts.push({
+        x: x + PHYSICS.pipeWidth / 2,
+        baseY: spawnCenterY,
+        phase: rand() * Math.PI * 2,
+        collected: false,
+        bobAmplitude: heartBobAmplitudeForLevel(playerLevel),
+        bobSpeed: heartBobSpeedForLevel(playerLevel),
+        collectRadius: heartCollectRadiusForLevel(playerLevel),
+        isGolden: true,
       });
     }
-  }, []);
+  }, [getActiveBirdCfg]);
 
   const startNewRunImmediately = useCallback(() => {
     const s = stateRef.current;
@@ -558,6 +647,8 @@ export function App() {
     s.phase = 'ready';
     s.score = 0;
     s.heartsCollected = 0;
+    s.goldenHeartsEarnedRun = 0;
+    s.heartSpawnsCount = 0;
     s.heartsRemaining = cfg.heartsEnabled ? birdCfg.startingHearts : 0;
     s.pillarsSinceLastHeart = 0;
     s.pipesSpawnedCount = 0;
@@ -569,9 +660,13 @@ export function App() {
     s.isNewDailyBest = false;
     s.runUnlockedMap = null;
     s.runUnlockedBird = null;
+    s.runUnlockedRank = null;
     s.bannerUnlockedMap = null;
     s.bannerUnlockedBird = null;
+    s.bannerRank = null;
+    s.bannerPrevRank = null;
     s.levelBannerTimer = 0;
+    s.rankBannerTimer = 0;
     s.maxHeartsBannerTimer = 0;
     s.bannerMilestoneScore = 0;
     s.pipes = [];
@@ -590,12 +685,15 @@ export function App() {
     setShowDailyBoard(false);
     setShowMapsScreen(false);
     setShowBirdsScreen(false);
+    setShowRankLadder(false);
     syncUi();
-  }, [syncUi]);
+  }, [getActiveBirdCfg, syncUi]);
 
   const flap = useCallback(() => {
     const s = stateRef.current;
-    if (showDailyBoard || showMapsScreen || showBirdsScreen) return;
+    if (showDailyBoard || showMapsScreen || showBirdsScreen || showRankLadder) {
+      return;
+    }
     if (s.phase === 'paused' || s.phase === 'dying') return;
 
     if (s.phase === 'gameOver') {
@@ -609,6 +707,7 @@ export function App() {
     const cfg = GAME_MODES[s.mode];
     const birdCfg = getActiveBirdCfg();
     const mapCfg = getMapConfig(s.gameMap);
+    const rank = getRankBadgeFromGoldenHearts(s.goldenHearts);
 
     if (s.phase === 'ready') {
       const todayKey = getDailyDateKey();
@@ -622,6 +721,8 @@ export function App() {
       s.phase = 'playing';
       s.score = 0;
       s.heartsCollected = 0;
+      s.goldenHeartsEarnedRun = 0;
+      s.heartSpawnsCount = 0;
       s.heartsRemaining = cfg.heartsEnabled ? birdCfg.startingHearts : 0;
       s.pillarsSinceLastHeart = 0;
       s.pipesSpawnedCount = 0;
@@ -630,9 +731,13 @@ export function App() {
       s.isNewDailyBest = false;
       s.runUnlockedMap = null;
       s.runUnlockedBird = null;
+      s.runUnlockedRank = null;
       s.bannerUnlockedMap = null;
       s.bannerUnlockedBird = null;
+      s.bannerRank = null;
+      s.bannerPrevRank = null;
       s.levelBannerTimer = 0;
+      s.rankBannerTimer = 0;
       s.maxHeartsBannerTimer = 0;
       s.bannerMilestoneScore = 0;
       s.pipes = [];
@@ -654,7 +759,7 @@ export function App() {
     const baseSpeed =
       s.mode === 'dailyChallenge'
         ? getDailyCourseProfile(s.dailyDateKey).pipeSpeed
-        : cfg.pipeSpeed * birdCfg.speedScale * mapCfg.speedScale;
+        : cfg.pipeSpeed * birdCfg.speedScale * mapCfg.speedScale * rank.speedScale;
     const worldSpeed = cfg.accelerates
       ? baseSpeed + Math.min(120, s.score * 4)
       : baseSpeed;
@@ -704,6 +809,7 @@ export function App() {
     showBirdsScreen,
     showDailyBoard,
     showMapsScreen,
+    showRankLadder,
     spawnPipe,
     startNewRunImmediately,
     syncUi,
@@ -758,7 +864,10 @@ export function App() {
           flap();
         }
       } else if (e.code === 'KeyP' || e.code === 'Escape') {
-        if (s.phase === 'playing' || s.phase === 'paused') {
+        if (e.code === 'Escape' && showRankLadder) {
+          e.preventDefault();
+          setShowRankLadder(false);
+        } else if (s.phase === 'playing' || s.phase === 'paused') {
           e.preventDefault();
           togglePause();
         }
@@ -771,7 +880,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [flap, startNewRunImmediately, togglePause]);
+  }, [flap, showRankLadder, startNewRunImmediately, togglePause]);
 
   useEffect(() => {
     const resize = () => {
@@ -832,6 +941,57 @@ export function App() {
       syncUi();
     };
 
+    const awardGoldenHearts = (amount: number): boolean => {
+      if (amount <= 0) return false;
+      const s = stateRef.current;
+      const prevGolden = s.goldenHearts;
+      const prevRank = getRankBadgeFromGoldenHearts(prevGolden);
+      s.goldenHearts += amount;
+      s.goldenHeartsEarnedRun += amount;
+      saveGoldenHearts(s.goldenHearts);
+      const promoted = rankPromotedBetween(prevGolden, s.goldenHearts);
+      if (promoted) {
+        const birdX = getBirdX(s.width);
+        const cat = RANK_CATEGORIES[promoted.category];
+        s.bannerPrevRank = prevRank;
+        s.bannerRank = promoted;
+        s.runUnlockedRank = promoted;
+        s.rankShowcaseKey += 1;
+        s.rankBannerTimer = 3.6;
+        s.flashAlpha = Math.max(s.flashAlpha, 0.42);
+        soundEngine.play('milestone');
+        s.feedbacks.push({
+          x: birdX,
+          y: s.birdY - 58,
+          text: `RANK UP! ${promoted.label}`,
+          color: cat.primaryColor,
+          life: 1.65,
+          maxLife: 1.65,
+        });
+        for (let i = 0; i < 24; i++) {
+          const a = ((Math.PI * 2) / 24) * i;
+          const spd = 105 + Math.random() * 125;
+          s.particles.push({
+            x: birdX,
+            y: s.birdY,
+            vx: Math.cos(a) * spd,
+            vy: Math.sin(a) * spd - 45,
+            size: 6 + Math.random() * 3.5,
+            life: 0.78,
+            maxLife: 0.78,
+            color:
+              i % 3 === 0
+                ? cat.primaryColor
+                : i % 3 === 1
+                  ? '#FDE047'
+                  : '#FFFFFF',
+          });
+        }
+        return true;
+      }
+      return false;
+    };
+
     const incrementScore = (points: number) => {
       const s = stateRef.current;
       const cfg = GAME_MODES[s.mode];
@@ -842,6 +1002,27 @@ export function App() {
         s.bestScore = s.score;
         s.isNewBest = true;
         saveBestScore(s.bestScore);
+      }
+
+      let promotedFromMilestone = false;
+      const goldenStep = PHYSICS.goldenHeartMilestoneScore;
+      const prevGoldenTier = Math.floor(prevScore / goldenStep);
+      const newGoldenTier = Math.floor(s.score / goldenStep);
+      if (newGoldenTier > prevGoldenTier && s.score >= goldenStep) {
+        const birdX = getBirdX(s.width);
+        const gainedGolden = newGoldenTier - prevGoldenTier;
+        promotedFromMilestone = awardGoldenHearts(gainedGolden);
+        s.feedbacks.push({
+          x: birdX,
+          y: s.birdY - (cfg.heartsEnabled ? 54 : 34),
+          text: `+${gainedGolden} GOLDEN ♥`,
+          color: '#B45309',
+          life: 1.35,
+          maxLife: 1.35,
+        });
+        if (!promotedFromMilestone && s.score % PHYSICS.maxHeartsMilestoneScore !== 0) {
+          soundEngine.play('milestone');
+        }
       }
 
       const milestoneStep = PHYSICS.maxHeartsMilestoneScore;
@@ -857,7 +1038,7 @@ export function App() {
         s.flashAlpha = Math.max(s.flashAlpha, 0.35);
         s.feedbacks.push({
           x: birdX,
-          y: s.birdY - 34,
+          y: s.birdY - 30,
           text: `MAX HEARTS! ${'♥'.repeat(maxH)}`,
           color: '#E5253A',
           life: 1.4,
@@ -878,7 +1059,7 @@ export function App() {
               i % 3 === 0 ? '#E5253A' : i % 3 === 1 ? '#F59E0B' : '#FFFFFF',
           });
         }
-        if (s.score % milestoneStep !== 0) {
+        if (!promotedFromMilestone && s.score % milestoneStep !== 0) {
           soundEngine.play('heart');
         }
       }
@@ -1010,9 +1191,10 @@ export function App() {
         s.mode === 'dailyChallenge'
           ? getDailyCourseProfile(s.dailyDateKey)
           : null;
+      const rank = getRankBadgeFromGoldenHearts(s.goldenHearts);
       const baseSpeed = dailyProfile
         ? dailyProfile.pipeSpeed
-        : cfg.pipeSpeed * birdCfg.speedScale * mapCfg.speedScale;
+        : cfg.pipeSpeed * birdCfg.speedScale * mapCfg.speedScale * rank.speedScale;
       const spacing = dailyProfile ? dailyProfile.pipeSpacing : cfg.pipeSpacing;
 
       if (s.phase !== 'paused') {
@@ -1030,6 +1212,10 @@ export function App() {
         if (s.levelBannerTimer > 0) {
           s.levelBannerTimer = Math.max(0, s.levelBannerTimer - dt);
           if (s.levelBannerTimer === 0) syncUi();
+        }
+        if (s.rankBannerTimer > 0) {
+          s.rankBannerTimer = Math.max(0, s.rankBannerTimer - dt);
+          if (s.rankBannerTimer === 0) syncUi();
         }
         if (s.maxHeartsBannerTimer > 0) {
           s.maxHeartsBannerTimer = Math.max(0, s.maxHeartsBannerTimer - dt);
@@ -1237,7 +1423,23 @@ export function App() {
                   s.totalHearts
                 );
 
-                if (s.heartsRemaining < effectiveMaxHearts) {
+                let promotedRank = false;
+                if (h.isGolden) {
+                  promotedRank = awardGoldenHearts(1);
+                  s.feedbacks.push({
+                    x: h.x,
+                    y: hy - 34,
+                    text: '+1 GOLDEN ♥',
+                    color: '#B45309',
+                    life: 1.25,
+                    maxLife: 1.25,
+                  });
+                }
+
+                if (
+                  cfg.heartsEnabled &&
+                  s.heartsRemaining < effectiveMaxHearts
+                ) {
                   s.heartsRemaining += 1;
                   s.feedbacks.push({
                     x: h.x,
@@ -1248,11 +1450,12 @@ export function App() {
                     maxLife: 0.95,
                   });
                 } else {
-                  incrementScore(2);
+                  const bonusPts = h.isGolden ? 3 : 2;
+                  incrementScore(bonusPts);
                   s.feedbacks.push({
                     x: h.x,
                     y: hy - 14,
-                    text: '+2 BONUS',
+                    text: `+${bonusPts} BONUS`,
                     color: '#F59E0B',
                     life: 0.95,
                     maxLife: 0.95,
@@ -1311,7 +1514,7 @@ export function App() {
                             : '#FFFFFF',
                     });
                   }
-                } else {
+                } else if (!promotedRank) {
                   soundEngine.play('heart');
                 }
 
@@ -1326,7 +1529,13 @@ export function App() {
                     size: 5 + Math.random() * 3,
                     life: 0.45,
                     maxLife: 0.45,
-                    color: i % 2 === 0 ? '#FF8096' : '#FFFFFF',
+                    color: h.isGolden
+                      ? i % 2 === 0
+                        ? '#FDE047'
+                        : '#FFFFFF'
+                      : i % 2 === 0
+                        ? '#FF8096'
+                        : '#FFFFFF',
                   });
                 }
                 scoreChanged = true;
@@ -1594,6 +1803,8 @@ export function App() {
 
   const baseModeCfg = getModeConfig(ui.mode, ui.difficulty);
   const dailyCourse = getDailyCourseProfile(ui.dailyStorage.dateKey);
+  const currentRankBadge = getRankBadgeFromGoldenHearts(ui.goldenHearts);
+  const currentRankCategory = RANK_CATEGORIES[currentRankBadge.category];
   const activeModeCfg =
     ui.mode === 'dailyChallenge'
       ? {
@@ -1602,7 +1813,11 @@ export function App() {
           pipeGap: dailyCourse.pipeGap,
           pipeSpacing: dailyCourse.pipeSpacing,
         }
-      : baseModeCfg;
+      : {
+          ...baseModeCfg,
+          pipeSpeed: baseModeCfg.pipeSpeed * currentRankBadge.speedScale,
+          pipeGap: Math.max(94, baseModeCfg.pipeGap + currentRankBadge.gapDelta),
+        };
   const dailyLeaderboard = buildDailyLeaderboard(ui.dailyStorage);
   const playerBestDailyRow = dailyLeaderboard.find((r) => r.isPlayerBest);
   const activeDifficultyCfg = DIFFICULTIES[ui.difficulty];
@@ -1657,6 +1872,17 @@ export function App() {
           <div className="pointer-events-none absolute top-3 left-3 sm:top-4 sm:left-4 z-10 max-w-[calc(50%-42px)] sm:max-w-[calc(50%-56px)]">
             <div className="inline-flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-2xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_4px_14px_rgba(15,39,68,0.12)]">
               <div className="flex items-center gap-1.5 min-w-0">
+                <span
+                  style={{
+                    backgroundColor: currentRankCategory.badgeBgColor,
+                    borderColor: `${currentRankCategory.primaryColor}B3`,
+                    color: currentRankCategory.darkColor,
+                  }}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[9.5px] sm:text-[10px] font-black shrink-0 whitespace-nowrap"
+                >
+                  <RankBadgeIcon badge={currentRankBadge} size={14} />
+                  <span>{currentRankBadge.shortLabel}</span>
+                </span>
                 <span className="px-1.5 py-0.5 rounded-md bg-[#15325B] text-white text-[10px] sm:text-[11px] font-black shrink-0 tabular-nums">
                   LV {ui.playerLevel}
                 </span>
@@ -1767,6 +1993,22 @@ export function App() {
           </div>
         )}
 
+      {/* Free Fire-style 3D Rank-Up Showcase */}
+      {(ui.phase === 'playing' ||
+        ui.phase === 'dying' ||
+        ui.phase === 'paused' ||
+        ui.phase === 'gameOver') &&
+        ui.rankBannerTimer > 0 &&
+        ui.bannerRank && (
+          <div className="pointer-events-none absolute top-[82px] sm:top-[92px] inset-x-3 flex justify-center z-40">
+            <RankUp3DShowcase
+              key={ui.rankShowcaseKey}
+              badge={ui.bannerRank}
+              prevBadge={ui.bannerPrevRank}
+            />
+          </div>
+        )}
+
       {/* Top-Right Tactile HUD Controls */}
       <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
         {ui.phase === 'ready' && <PWAInstallButton />}
@@ -1867,6 +2109,14 @@ export function App() {
           {/* Unified Compact Bottom Dock leaving middle sky completely open for the animated bird */}
           <div className="absolute bottom-[86px] sm:bottom-[92px] inset-x-3 sm:inset-x-4 flex flex-col items-center gap-1.5 z-10">
             <div className="w-full max-w-[420px] sm:max-w-[520px] rounded-2xl bg-white/94 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_8px_24px_rgba(15,39,68,0.15)] p-2.5 sm:p-3 flex flex-col gap-2">
+              <RankProgressCardButton
+                badge={currentRankBadge}
+                goldenHearts={ui.goldenHearts}
+                onClick={() => {
+                  soundEngine.play('swoosh');
+                  setShowRankLadder(true);
+                }}
+              />
               {/* Row 1: Birds & Maps 2-column symmetric selector */}
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -2026,7 +2276,7 @@ export function App() {
             <p className="pointer-events-none text-[10.5px] sm:text-[11.5px] font-bold text-[#15325B]/90 text-center max-w-[420px] sm:max-w-[520px] truncate px-2">
               {ui.mode === 'dailyChallenge'
                 ? `${dailyCourse.title} (${Math.round(dailyCourse.pipeSpeed)} px/s · ${Math.round(dailyCourse.pipeGap)}px gap) · ⚡/● 2♥ dmg · Reset ${dailyCountdown}`
-                : `${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap · ⚡/● deal 2♥ dmg · ${activeModeCfg.subtitle}`}
+                : `${currentRankBadge.label} · ${activeDifficultyCfg.label} · ${Math.round(activeModeCfg.pipeSpeed)} px/s · ${Math.round(activeModeCfg.pipeGap)}px gap · ⚡/● 2♥ dmg`}
             </p>
 
             <div className="pointer-events-none px-6 py-2.5 rounded-xl bg-[#15325B] text-white text-xs sm:text-[13px] font-extrabold tracking-widest shadow-[0_4px_0_#0A1B36]">
@@ -2200,6 +2450,42 @@ export function App() {
                 />
               </div>
             </div>
+
+            <div className="mt-2">
+              <RankProgressCardButton
+                badge={currentRankBadge}
+                goldenHearts={ui.goldenHearts}
+                earnedRun={ui.goldenHeartsEarnedRun}
+                onClick={() => {
+                  soundEngine.play('swoosh');
+                  setShowRankLadder(true);
+                }}
+              />
+            </div>
+
+            {ui.runUnlockedRank && (
+              <div
+                style={{
+                  backgroundColor:
+                    RANK_CATEGORIES[ui.runUnlockedRank.category].badgeBgColor,
+                  borderColor:
+                    RANK_CATEGORIES[ui.runUnlockedRank.category].primaryColor,
+                }}
+                className="mt-2 px-3 py-2 rounded-xl border-[1.5px] flex items-center gap-2"
+              >
+                <RankBadgeIcon badge={ui.runUnlockedRank} size={26} />
+                <span
+                  style={{
+                    color:
+                      RANK_CATEGORIES[ui.runUnlockedRank.category].darkColor,
+                  }}
+                  className="text-xs font-extrabold min-w-0 truncate"
+                >
+                  Rank Promoted: {ui.runUnlockedRank.label}! (
+                  {getRankDifficultySummary(ui.runUnlockedRank)})
+                </span>
+              </div>
+            )}
 
             {ui.runUnlockedMap && (
               <div className="mt-2.5 px-3 py-2 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] flex items-center justify-between gap-2">
@@ -2480,6 +2766,13 @@ export function App() {
             soundEngine.play('swoosh');
             setShowBirdsScreen(false);
           }}
+        />
+      )}
+
+      {showRankLadder && (
+        <RankLadderModal
+          goldenHearts={ui.goldenHearts}
+          onClose={() => setShowRankLadder(false)}
         />
       )}
     </div>

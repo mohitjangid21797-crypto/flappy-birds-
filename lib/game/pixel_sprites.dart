@@ -2200,12 +2200,55 @@ class FlappyScenePainter extends CustomPainter {
 
       canvas.save();
       canvas.translate(heart.x, y);
+
+      if (heart.isGolden) {
+        // Rare treasure aura, golden halo ring & 4-point orbiting diamond glints
+        final double glowPulse =
+            0.82 + 0.18 * math.sin(elapsedTime * 7.5 + heart.phase);
+        canvas.drawCircle(
+          Offset.zero,
+          29 * glowPulse,
+          Paint()..color = const Color(0xFFFDE047).withValues(alpha: 0.32),
+        );
+        canvas.drawCircle(
+          Offset.zero,
+          23 * glowPulse,
+          Paint()
+            ..color = const Color(0xFFFEF08A).withValues(alpha: 0.72)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+        for (int g = 0; g < 4; g++) {
+          final double ang = elapsedTime * 2.4 + heart.phase + g * (math.pi / 2);
+          final double gx = math.cos(ang) * 22.0;
+          final double gy = math.sin(ang) * 19.0;
+          final Path sparkle = Path()
+            ..moveTo(gx, gy - 4.2)
+            ..lineTo(gx + 1.5, gy - 1.5)
+            ..lineTo(gx + 4.2, gy)
+            ..lineTo(gx + 1.5, gy + 1.5)
+            ..lineTo(gx, gy + 4.2)
+            ..lineTo(gx - 1.5, gy + 1.5)
+            ..lineTo(gx - 4.2, gy)
+            ..lineTo(gx - 1.5, gy - 1.5)
+            ..close();
+          canvas.drawPath(
+            sparkle,
+            Paint()..color = Colors.white.withValues(alpha: 0.95),
+          );
+        }
+      }
+
       canvas.scale(pulse * spinX, pulse);
 
       canvas.drawCircle(
         Offset.zero,
         22,
-        Paint()..color = GameColors.heartBright.withValues(alpha: 0.28),
+        Paint()
+          ..color = (heart.isGolden
+                  ? const Color(0xFFFDE047)
+                  : GameColors.heartBright)
+              .withValues(alpha: heart.isGolden ? 0.44 : 0.28),
       );
 
       final Path path = Path()
@@ -2220,23 +2263,32 @@ class FlappyScenePainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..shader = const RadialGradient(
-            center: Alignment(-0.35, -0.4),
+          ..shader = RadialGradient(
+            center: const Alignment(-0.35, -0.4),
             radius: 0.95,
-            colors: [
-              Colors.white,
-              GameColors.heartBright,
-              GameColors.heartRed,
-              GameColors.heartDeep,
-            ],
-            stops: [0.0, 0.22, 0.62, 1.0],
+            colors: heart.isGolden
+                ? const <Color>[
+                    Colors.white,
+                    Color(0xFFFEF08A),
+                    Color(0xFFF59E0B),
+                    Color(0xFFB45309),
+                  ]
+                : const <Color>[
+                    Colors.white,
+                    GameColors.heartBright,
+                    GameColors.heartRed,
+                    GameColors.heartDeep,
+                  ],
+            stops: const <double>[0.0, 0.22, 0.62, 1.0],
           ).createShader(bounds),
       );
 
       canvas.drawPath(
         path,
         Paint()
-          ..color = const Color(0xFF4A0810)
+          ..color = heart.isGolden
+              ? const Color(0xFF78350F)
+              : const Color(0xFF4A0810)
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.0,
       );
@@ -2522,13 +2574,17 @@ class FlappyScenePainter extends CustomPainter {
     for (final FloatingFeedback fb in feedbacks) {
       final bool isDamagePopup =
           fb.text.startsWith('-') && fb.text.contains('♥');
+      final bool isGoldenPopup =
+          fb.text.contains('GOLDEN ♥') || fb.text.contains('RANK UP');
       final TextPainter tp = TextPainter(
         text: TextSpan(
           text: fb.text,
           style: TextStyle(
-            fontSize: isDamagePopup ? 19 : 18,
+            fontSize: (isDamagePopup || isGoldenPopup) ? 19 : 18,
             fontWeight: FontWeight.w900,
-            color: fb.color.withValues(alpha: fb.alpha),
+            color: isGoldenPopup
+                ? const Color(0xFF92400E).withValues(alpha: fb.alpha)
+                : fb.color.withValues(alpha: fb.alpha),
             shadows: [
               Shadow(
                 color: Colors.white.withValues(alpha: fb.alpha * 0.9),
@@ -2540,7 +2596,7 @@ class FlappyScenePainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
 
-      if (isDamagePopup) {
+      if (isDamagePopup || isGoldenPopup) {
         final Rect badgeRect = Rect.fromCenter(
           center: Offset(fb.x, fb.y),
           width: tp.width + 18,
@@ -2550,16 +2606,24 @@ class FlappyScenePainter extends CustomPainter {
             RRect.fromRectAndRadius(badgeRect, const Radius.circular(12));
         canvas.drawRRect(
           badgeRRect.shift(const Offset(0, 2)),
-          Paint()..color = const Color(0xFF0F172A).withValues(alpha: 0.25 * fb.alpha),
-        );
-        canvas.drawRRect(
-          badgeRRect,
-          Paint()..color = const Color(0xFFFFF1F2).withValues(alpha: 0.96 * fb.alpha),
+          Paint()
+            ..color = const Color(0xFF0F172A).withValues(alpha: 0.25 * fb.alpha),
         );
         canvas.drawRRect(
           badgeRRect,
           Paint()
-            ..color = GameColors.heartRed.withValues(alpha: fb.alpha)
+            ..color = (isGoldenPopup
+                    ? const Color(0xFFFEF3C7)
+                    : const Color(0xFFFFF1F2))
+                .withValues(alpha: 0.96 * fb.alpha),
+        );
+        canvas.drawRRect(
+          badgeRRect,
+          Paint()
+            ..color = (isGoldenPopup
+                    ? const Color(0xFFF59E0B)
+                    : GameColors.heartRed)
+                .withValues(alpha: fb.alpha)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.0,
         );
@@ -3061,4 +3125,212 @@ class BirdPreviewPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant BirdPreviewPainter oldDelegate) =>
       oldDelegate.skin != skin || oldDelegate.premiumSkin != premiumSkin;
+}
+
+class RankBadgePainter extends CustomPainter {
+  const RankBadgePainter({
+    required this.badge,
+    this.locked = false,
+    this.backFace = false,
+    this.shineProgress = -1.0,
+  });
+
+  final RankBadge badge;
+  final bool locked;
+  final bool backFace;
+  final double shineProgress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double w = size.width;
+    final double h = size.height;
+    final double cx = w * 0.5;
+    final double cy = h * 0.5;
+    final double s = math.min(w, h) / 48.0;
+
+    final Color primary =
+        locked ? const Color(0xFF94A3B8) : badge.category.primaryColor;
+    final Color dark =
+        locked ? const Color(0xFF475569) : badge.category.darkColor;
+    final Color hi =
+        locked ? const Color(0xFFE2E8F0) : badge.category.highlightColor;
+
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.scale(s);
+
+    // Tier wings / crown spikes for Gold+ tiers
+    if (badge.category.index >= RankCategory.gold.index) {
+      final Path leftWing = Path()
+        ..moveTo(-13, -6)
+        ..lineTo(-22, -13)
+        ..lineTo(-19, -2)
+        ..lineTo(-23, 2)
+        ..lineTo(-14, 5)
+        ..close();
+      final Path rightWing = Path()
+        ..moveTo(13, -6)
+        ..lineTo(22, -13)
+        ..lineTo(19, -2)
+        ..lineTo(23, 2)
+        ..lineTo(14, 5)
+        ..close();
+      final Paint wingPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[hi, primary],
+        ).createShader(const Rect.fromLTRB(-23, -14, 23, 6));
+      final Paint wingStroke = Paint()
+        ..color = dark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..strokeJoin = StrokeJoin.round;
+      canvas.drawPath(leftWing, wingPaint);
+      canvas.drawPath(rightWing, wingPaint);
+      canvas.drawPath(leftWing, wingStroke);
+      canvas.drawPath(rightWing, wingStroke);
+    }
+
+    // Top crown / crest spikes for Heroic & Grandmaster
+    if (badge.category == RankCategory.heroic ||
+        badge.category == RankCategory.grandmaster) {
+      final Path crown = Path()
+        ..moveTo(-9, -15)
+        ..lineTo(-11, -22)
+        ..lineTo(-4, -18)
+        ..lineTo(0, -24)
+        ..lineTo(4, -18)
+        ..lineTo(11, -22)
+        ..lineTo(9, -15)
+        ..close();
+      canvas.drawPath(crown, Paint()..color = hi);
+      canvas.drawPath(
+        crown,
+        Paint()
+          ..color = dark
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.3
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
+
+    // Outer hexagonal/pointed crest shield
+    final Path shield = Path()
+      ..moveTo(0, -18)
+      ..lineTo(14.5, -12)
+      ..lineTo(13.5, 4)
+      ..lineTo(0, 19)
+      ..lineTo(-13.5, 4)
+      ..lineTo(-14.5, -12)
+      ..close();
+
+    canvas.drawPath(
+      shield.shift(const Offset(0, 1.8)),
+      Paint()..color = const Color(0x380F172A),
+    );
+    canvas.drawPath(
+      shield,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: backFace
+              ? <Color>[dark, primary, hi]
+              : <Color>[hi, primary, dark],
+          stops: const <double>[0.0, 0.48, 1.0],
+        ).createShader(const Rect.fromLTRB(-15, -18, 15, 19)),
+    );
+    canvas.drawPath(
+      shield,
+      Paint()
+        ..color = dark
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeJoin = StrokeJoin.round,
+    );
+
+    // Inner faceted core bevel
+    final Path innerShield = Path()
+      ..moveTo(0, -13.5)
+      ..lineTo(10.5, -9)
+      ..lineTo(9.8, 2.5)
+      ..lineTo(0, 14)
+      ..lineTo(-9.8, 2.5)
+      ..lineTo(-10.5, -9)
+      ..close();
+    canvas.drawPath(
+      innerShield,
+      Paint()
+        ..color = Colors.white.withValues(alpha: locked ? 0.12 : 0.26)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+
+    if (backFace) {
+      // Embossed reverse emblem star when seen from behind during 3D spin
+      final Path star = Path();
+      for (int i = 0; i < 8; i++) {
+        final double r = i.isEven ? 7.5 : 3.2;
+        final double a = -math.pi / 2 + i * (math.pi / 4);
+        final Offset pt = Offset(math.cos(a) * r, math.sin(a) * r - 0.5);
+        if (i == 0) {
+          star.moveTo(pt.dx, pt.dy);
+        } else {
+          star.lineTo(pt.dx, pt.dy);
+        }
+      }
+      star.close();
+      canvas.drawPath(star, Paint()..color = hi.withValues(alpha: 0.9));
+    } else {
+      // Center subrank numeral or star/crown emblem
+      final TextPainter tp = TextPainter(
+        text: TextSpan(
+          text: badge.romanSubrank,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: badge.romanSubrank.length >= 3 ? 10.5 : 12.5,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.4,
+            shadows: <Shadow>[
+              Shadow(
+                color: dark.withValues(alpha: 0.9),
+                offset: const Offset(0, 1),
+                blurRadius: 2,
+              ),
+            ],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2 - 0.5));
+    }
+
+    // Diagonal metallic glint sweep clipped inside the shield
+    if (shineProgress >= 0.0 && shineProgress <= 1.0) {
+      canvas.save();
+      canvas.clipPath(shield);
+      final double sweepX = -26.0 + shineProgress * 52.0;
+      final Path glint = Path()
+        ..moveTo(sweepX - 6, -24)
+        ..lineTo(sweepX + 4, -24)
+        ..lineTo(sweepX - 8, 24)
+        ..lineTo(sweepX - 18, 24)
+        ..close();
+      canvas.drawPath(
+        glint,
+        Paint()..color = Colors.white.withValues(alpha: 0.62),
+      );
+      canvas.restore();
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant RankBadgePainter oldDelegate) =>
+      oldDelegate.badge.index != badge.index ||
+      oldDelegate.locked != locked ||
+      oldDelegate.backFace != backFace ||
+      oldDelegate.shineProgress != shineProgress;
 }

@@ -49,3 +49,7 @@ void writeWebSelectedPremiumBird(String skinId) {}
 String? readWebBirdUpgrades() => null;
 
 void writeWebBirdUpgrades(String json) {}
+
+int? readWebGoldenHearts() => null;
+
+void writeWebGoldenHearts(int hearts) {}
