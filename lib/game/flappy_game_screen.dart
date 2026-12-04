@@ -4349,7 +4349,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       },
                     ),
                   ),
-                ),
               ] else ...[
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 310),
