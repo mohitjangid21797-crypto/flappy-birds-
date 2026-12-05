@@ -343,10 +343,10 @@ void main() {
       );
     }
 
-    const MilestoneBannerEvent rankEv = MilestoneBannerEvent(
+    final MilestoneBannerEvent rankEv = MilestoneBannerEvent(
       kind: MilestoneBannerKind.rankUp,
       duration: 2.6,
-      rankBadge: RankBadge.silver,
+      rankBadge: RankBadge.values[1],
     );
     const MilestoneBannerEvent levelEv = MilestoneBannerEvent(
       kind: MilestoneBannerKind.levelUp,

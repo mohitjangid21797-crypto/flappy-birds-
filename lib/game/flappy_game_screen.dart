@@ -123,7 +123,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   double _invulnTimer = 0.0;
   int _goldenCoins = 0;
   int _goldenCoinsEarnedRun = 0;
-  int _coinsCollectedRun = 0;
 
   int get _playerLevel => math.max(
         _currentLevel,
@@ -973,7 +972,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   void _collectCoin(CoinPickup coin, double cy) {
     if (coin.collected) return;
     coin.collected = true;
-    _coinsCollectedRun += coin.value;
     _awardGoldenCoins(coin.value);
     _incrementScore(1);
     _feedbacks.add(
@@ -1533,7 +1531,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _invulnTimer = 0.0;
         _distanceMeters = 0;
         _runDistanceOffset = _worldScroll;
-        _coinsCollectedRun = 0;
         _goldenCoinsEarnedRun = 0;
         _diamondsEarnedRun = 0;
         _pillarsClearedRun = 0;
@@ -1634,7 +1631,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _invulnTimer = 0.0;
       _distanceMeters = 0;
       _runDistanceOffset = _worldScroll;
-      _coinsCollectedRun = 0;
       _goldenCoinsEarnedRun = 0;
       _diamondsEarnedRun = 0;
       _pillarsClearedRun = 0;
