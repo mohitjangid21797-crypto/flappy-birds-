@@ -136,7 +136,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   MilestoneBannerEvent? _activeMilestone;
   double _milestoneTimer = 0.0;
-  double _milestoneGraceTimer = 0.0;
   final List<MilestoneBannerEvent> _milestoneQueue = <MilestoneBannerEvent>[];
   final Set<String> _shownMilestoneKeys = <String>{};
   double _achievementBannerTimer = 0.0;
@@ -471,25 +470,17 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
     if (_phase == GamePhase.playing) {
       if (_activeMilestone != null) {
-        // Pause world & obstacles briefly for compact header milestone banner
         _milestoneTimer = math.max(0.0, _milestoneTimer - dt);
-        _wingPhase += dt * 11.5;
         if (_milestoneTimer <= 0.0) {
           _advanceMilestoneQueueOrResume();
         }
-        return;
       }
 
       if (_invulnTimer > 0) {
         _invulnTimer = math.max(0.0, _invulnTimer - dt);
       }
 
-      double effectiveGravity = _effectiveGravity;
-      if (_milestoneGraceTimer > 0) {
-        _milestoneGraceTimer = math.max(0.0, _milestoneGraceTimer - dt);
-        final double ramp = 0.42 + 0.58 * (1.0 - _milestoneGraceTimer / 0.65);
-        effectiveGravity *= ramp;
-      }
+      final double effectiveGravity = _effectiveGravity;
 
       final double speed = _currentSpeed;
       _worldScroll += speed * dt;
@@ -648,7 +639,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
       if (_activeMilestone == null && _milestoneQueue.isNotEmpty) {
         _advanceMilestoneQueueOrResume();
-        return;
       }
 
       if (_pipes.isEmpty) {
@@ -818,7 +808,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _shownMilestoneKeys.add(event.dedupeKey);
     _activeMilestone = event;
     _milestoneTimer = event.duration;
-    _birdVelocity = math.min(0.0, _birdVelocity);
     _flashAlpha = math.max(
       _flashAlpha,
       event.kind == MilestoneBannerKind.rankUp ? 0.34 : 0.28,
@@ -838,8 +827,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     }
     _activeMilestone = null;
     _milestoneTimer = 0.0;
-    _birdVelocity = math.min(0.0, _birdVelocity);
-    _milestoneGraceTimer = 0.65;
   }
 
   bool _awardGoldenCoins(int amount) {
@@ -1512,7 +1499,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       return;
     }
     if (_phase == GamePhase.paused || _phase == GamePhase.dying) return;
-    if (_phase == GamePhase.playing && _activeMilestone != null) return;
 
     if (_phase == GamePhase.gameOver) {
       if (_gameOverCooldown <= 0) {
@@ -1541,7 +1527,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _pipesSpawnedCount = 0;
         _activeMilestone = null;
         _milestoneTimer = 0.0;
-        _milestoneGraceTimer = 0.0;
         _milestoneQueue.clear();
         _isNewBest = false;
         _runUnlockedAchievements = <AchievementDef>[];
@@ -1640,7 +1625,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _pipesSpawnedCount = 0;
       _activeMilestone = null;
       _milestoneTimer = 0.0;
-      _milestoneGraceTimer = 0.0;
       _milestoneQueue.clear();
       _flapSquash = 0.0;
       _hatBounce = 0.0;
