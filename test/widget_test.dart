@@ -309,9 +309,8 @@ void main() {
     expect(RankBadge.promotedBetween(449, 450)?.label, 'Grandmaster');
     expect(RankBadge.nextAfter(RankBadge.values.last), isNull);
 
-    expect(GamePhysics.coinSpawnInterval, 2);
-    expect(GamePhysics.classicCoinPillars, 8);
-    expect(GamePhysics.coinMilestoneScore, 10);
+    expect(GamePhysics.goldenCoinSpawnInterval, 2);
+    expect(GamePhysics.classicGoldenCoinPillars, 8);
   });
 
   test('Free Fire rare Diamond logic scales scarcity and difficulty with level', () {
@@ -539,15 +538,9 @@ void main() {
     await tester.pump();
     expect(find.text('MILESTONES & REWARDS'), findsNothing);
 
-    // Jump straight to Store -> Birds tab from Home
-    final Finder birdsBtn = find.text('Open Bird Store →');
-    await tester.ensureVisible(birdsBtn);
-    await tester.tap(birdsBtn);
-    await pumpUiTransition();
-    expect(find.text('STORE'), findsOneWidget);
-    expect(find.text('ELITE BIRD SHOP'), findsOneWidget);
-    await tester.tap(find.text('Back'));
-    await pumpUiTransition();
+    // Confirm Bird Collection section is removed from Home
+    expect(find.text('BIRD COLLECTION'), findsNothing);
+    expect(find.text('Open Bird Store →'), findsNothing);
 
     // Change difficulty & return to Main Screen
     final Finder easyBtn = find.text('Easy');

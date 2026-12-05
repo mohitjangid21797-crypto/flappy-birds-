@@ -2962,11 +2962,6 @@ export function App() {
             soundEngine.play('swoosh');
             setShowHomeScreen(false);
           }}
-          onOpenBirds={() => {
-            soundEngine.play('swoosh');
-            setStoreInitialTab('birds');
-            setShowStoreScreen(true);
-          }}
           onOpenAchievements={() => {
             soundEngine.play('swoosh');
             setShowAchievementsModal(true);

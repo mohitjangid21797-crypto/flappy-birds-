@@ -660,7 +660,7 @@ class _Splash3DScenePainter extends CustomPainter {
       final double py = cy + (sy * h * 0.72) / depth;
       if (px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
       final double twinkle =
-          0.45 + 0.55 * Math.sin(elapsed * 2.4 + i * 0.85);
+          0.45 + 0.55 * math.sin(elapsed * 2.4 + i * 0.85);
       final double r = math.max(0.8, (1.4 + (i % 3) * 0.7) * (1.25 - depth * 0.75));
       starPaint.color = const Color(0xFFE0F2FE)
           .withValues(alpha: ((1.0 - depth) * 0.65 * twinkle).clamp(0.08, 0.85));

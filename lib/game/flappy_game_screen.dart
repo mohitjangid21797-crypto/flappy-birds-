@@ -117,7 +117,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   int _goldenCoins = 0;
   int _goldenCoinsEarnedRun = 0;
   int _coinsCollectedRun = 0;
-  int _coinSpawnsCount = 0;
 
   int get _playerLevel => math.max(
         _currentLevel,
@@ -143,7 +142,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   int _pillarsSinceLastCoin = 0;
   int _pillarsSinceLastDiamond = 0;
-  int _diamondSpawnsCount = 0;
 
   int? _pipesSpawnedVal;
   int get _pipesSpawnedCount => _pipesSpawnedVal ?? 0;
@@ -1101,7 +1099,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       if (_pillarsSinceLastCoin >= GamePhysics.goldenCoinSpawnInterval) {
         spawnedCoinOnPillar = true;
         _pillarsSinceLastCoin = 0;
-        _coinSpawnsCount += 1;
         final double verticalOffset =
             CoinProgression.coinVerticalOffsetForLevel(
           level,
@@ -1127,7 +1124,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       if (_pillarsSinceLastCoin >= GamePhysics.classicGoldenCoinPillars) {
         spawnedCoinOnPillar = true;
         _pillarsSinceLastCoin = 0;
-        _coinSpawnsCount += 1;
         final double rawCoinY = kind == ObstacleKind.skyDrone
             ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
             : gapY;
@@ -1155,7 +1151,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         final double dropChance =
             CoinProgression.diamondDropChanceForLevel(level);
         if (nextRand() < dropChance) {
-          _diamondSpawnsCount += 1;
           final int gemValue =
               nextRand() < CoinProgression.diamondJackpotChanceForLevel(level)
                   ? 2
@@ -1379,11 +1374,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _goldenCoinsEarnedRun = 0;
         _diamondsEarnedRun = 0;
         _pillarsClearedRun = 0;
-        _coinSpawnsCount = 0;
         _persistProgress(immediate: true);
         _pillarsSinceLastCoin = 0;
         _pillarsSinceLastDiamond = 0;
-        _diamondSpawnsCount = 0;
         _pipesSpawnedCount = 0;
         _levelUpHoldTimer = 0.0;
         _levelUpGraceTimer = 0.0;
@@ -1485,10 +1478,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _goldenCoinsEarnedRun = 0;
       _diamondsEarnedRun = 0;
       _pillarsClearedRun = 0;
-      _coinSpawnsCount = 0;
       _pillarsSinceLastCoin = 0;
       _pillarsSinceLastDiamond = 0;
-      _diamondSpawnsCount = 0;
       _pipesSpawnedCount = 0;
       _levelUpHoldTimer = 0.0;
       _levelUpGraceTimer = 0.0;
@@ -1535,7 +1526,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       PageRouteBuilder<StoreScreenResult>(
         transitionDuration: const Duration(milliseconds: 220),
         reverseTransitionDuration: const Duration(milliseconds: 190),
-        pageBuilder: (_, __, ___) => StoreScreen(
+        pageBuilder: (_, _, _) => StoreScreen(
           initialTab: initialTab,
           selectedMap: _selectedMap,
           selectedBird: _birdSkin,
@@ -1547,7 +1538,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           birdUpgrades: _birdUpgrades,
           sfx: _sfx,
         ),
-        transitionsBuilder: (_, Animation<double> anim, __, Widget child) {
+        transitionsBuilder: (_, Animation<double> anim, _, Widget child) {
           final Animation<double> curved = CurvedAnimation(
             parent: anim,
             curve: Curves.easeOutCubic,
@@ -2420,7 +2411,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         setState(() => _showHomeScreen = false);
         _focusNode.requestFocus();
       },
-      onOpenBirds: () => _openStoreScreen(initialTab: StoreTab.birds),
       onOpenAchievements: () {
         _sfx.play(GameSfx.swoosh);
         setState(() => _showAchievementsModal = true);
@@ -3789,7 +3779,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   : ListView.separated(
                       shrinkWrap: true,
                       itemCount: runs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
                       itemBuilder: (BuildContext context, int index) {
                         final DailyRunEntry run = runs[index];
                         final bool isBest =
@@ -4259,7 +4249,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: AchievementDef.all.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 6),
+                    separatorBuilder: (_, _) => const SizedBox(height: 6),
                     itemBuilder: (BuildContext context, int index) {
                       final AchievementDef ach = AchievementDef.all[index];
                       final bool earned =
@@ -4456,7 +4446,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       ),
                       Switch.adaptive(
                         value: _sfx.sfxEnabled,
-                        activeColor: const Color(0xFF0284C7),
+                        activeThumbColor: const Color(0xFF0284C7),
                         onChanged: (_) => _toggleSfxEnabled(),
                       ),
                     ],
@@ -4502,7 +4492,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       ),
                       Switch.adaptive(
                         value: _sfx.bgmEnabled,
-                        activeColor: const Color(0xFF0284C7),
+                        activeThumbColor: const Color(0xFF0284C7),
                         onChanged: (_) => _toggleBgmEnabled(),
                       ),
                     ],
@@ -4550,7 +4540,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       ),
                       Switch.adaptive(
                         value: !_sfx.muted,
-                        activeColor: const Color(0xFF10B981),
+                        activeThumbColor: const Color(0xFF10B981),
                         onChanged: (_) => _toggleMute(),
                       ),
                     ],
@@ -5125,14 +5115,12 @@ class _LevelProgressBadge extends StatelessWidget {
     required this.level,
     required this.totalPillars,
     required this.diamonds,
-    this.bestScore = 0,
     this.fullWidth = false,
   });
 
   final int level;
   final int totalPillars;
   final int diamonds;
-  final int bestScore;
   final bool fullWidth;
 
   @override
@@ -5192,7 +5180,7 @@ class _LevelProgressBadge extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    bestScore > 0 ? '$rankTitle · Best $bestScore' : rankTitle,
+                    rankTitle,
                     style: const TextStyle(
                       color: GameColors.brandNavy,
                       fontSize: 11,

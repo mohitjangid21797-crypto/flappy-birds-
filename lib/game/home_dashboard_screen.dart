@@ -32,7 +32,6 @@ class HomeDashboardView extends StatelessWidget {
     required this.difficulty,
     required this.graphicsQuality,
     required this.onBack,
-    required this.onOpenBirds,
     required this.onOpenAchievements,
     required this.onOpenRankLadder,
     required this.onToggleSfx,
@@ -63,7 +62,6 @@ class HomeDashboardView extends StatelessWidget {
   final DifficultyLevel difficulty;
   final GraphicsQuality graphicsQuality;
   final VoidCallback onBack;
-  final VoidCallback onOpenBirds;
   final VoidCallback onOpenAchievements;
   final VoidCallback onOpenRankLadder;
   final VoidCallback onToggleSfx;
@@ -481,134 +479,7 @@ class HomeDashboardView extends StatelessWidget {
                             ),
                             const SizedBox(height: 12),
 
-                            // C. Bird Collection Section (routes to Store -> Birds tab)
-                            _DashboardSectionCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'BIRD COLLECTION',
-                                              style: TextStyle(
-                                                color: Color(0xFF0284C7),
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w900,
-                                                letterSpacing: 1.0,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              '$totalUnlockedBirds of $totalBirdsCount unlocked · Unlock & upgrade birds in Store with Diamonds',
-                                              style: const TextStyle(
-                                                color: Color(0xFF64748B),
-                                                fontSize: 11.5,
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Material(
-                                        color: GameColors.accentSky,
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: InkWell(
-                                          onTap: onOpenBirds,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                          child: Container(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 44,
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                              vertical: 10,
-                                            ),
-                                            alignment: Alignment.center,
-                                            child: const Text(
-                                              'Open Bird Store →',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-                                  GridView.builder(
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    itemCount: BirdSkin.values.length +
-                                        PremiumBirdSkin.values.length,
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: wide ? 5 : 2,
-                                      crossAxisSpacing: 8,
-                                      mainAxisSpacing: 8,
-                                      childAspectRatio: wide ? 1.15 : 1.45,
-                                    ),
-                                    itemBuilder:
-                                        (BuildContext context, int index) {
-                                      if (index < BirdSkin.values.length) {
-                                        final BirdSkin b =
-                                            BirdSkin.values[index];
-                                        final bool unlocked =
-                                            CoinProgression.isBirdUnlocked(
-                                          b,
-                                          purchasedIds: purchasedBirds,
-                                        );
-                                        final bool equipped =
-                                            selectedPremiumSkin == null &&
-                                                selectedBird == b;
-                                        return _BirdMiniCard(
-                                          skin: b,
-                                          label: b.label,
-                                          rarity: b.rarity,
-                                          diamondPrice: b.diamondPrice,
-                                          unlocked: unlocked,
-                                          equipped: equipped,
-                                          onTap: onOpenBirds,
-                                        );
-                                      }
-                                      final PremiumBirdSkin prem =
-                                          PremiumBirdSkin.values[
-                                              index - BirdSkin.values.length];
-                                      final bool unlocked = CoinProgression
-                                          .isPremiumSkinUnlocked(
-                                        prem,
-                                        purchasedBirds,
-                                      );
-                                      final bool equipped =
-                                          selectedPremiumSkin == prem;
-                                      return _BirdMiniCard(
-                                        skin: selectedBird,
-                                        premiumSkin: prem,
-                                        label: prem.label,
-                                        rarity: prem.rarity,
-                                        diamondPrice: prem.diamondPrice,
-                                        unlocked: unlocked,
-                                        equipped: equipped,
-                                        onTap: onOpenBirds,
-                                      );
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-
-                            // D. Achievements & Rank Progression + E. Settings
+                            // C. Achievements & Rank Progression + D. Settings
                             if (wide)
                               Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1097,7 +968,7 @@ class HomeDashboardView extends StatelessWidget {
                 ),
                 Switch.adaptive(
                   value: sfxEnabled,
-                  activeColor: const Color(0xFF0284C7),
+                  activeThumbColor: const Color(0xFF0284C7),
                   onChanged: (_) => onToggleSfx(),
                 ),
               ],
@@ -1140,7 +1011,7 @@ class HomeDashboardView extends StatelessWidget {
                 ),
                 Switch.adaptive(
                   value: bgmEnabled,
-                  activeColor: const Color(0xFF0284C7),
+                  activeThumbColor: const Color(0xFF0284C7),
                   onChanged: (_) => onToggleBgm(),
                 ),
               ],
@@ -1185,7 +1056,7 @@ class HomeDashboardView extends StatelessWidget {
                 ),
                 Switch.adaptive(
                   value: !muted,
-                  activeColor: const Color(0xFF10B981),
+                  activeThumbColor: const Color(0xFF10B981),
                   onChanged: (_) => onToggleMuted(),
                 ),
               ],
@@ -1492,137 +1363,6 @@ class _ResourceTile extends StatelessWidget {
             const SizedBox(height: 3),
             child,
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BirdMiniCard extends StatelessWidget {
-  const _BirdMiniCard({
-    required this.skin,
-    required this.label,
-    required this.rarity,
-    required this.diamondPrice,
-    required this.unlocked,
-    required this.equipped,
-    required this.onTap,
-    this.premiumSkin,
-  });
-
-  final BirdSkin skin;
-  final PremiumBirdSkin? premiumSkin;
-  final String label;
-  final BirdRarity rarity;
-  final int diamondPrice;
-  final bool unlocked;
-  final bool equipped;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color bgColor = equipped
-        ? (premiumSkin != null
-            ? const Color(0xFFFFFBEB)
-            : const Color(0xFFEFF6FF))
-        : const Color(0xFFF8FAFC);
-    final Color borderColor = equipped
-        ? (premiumSkin != null
-            ? const Color(0xFFF59E0B)
-            : const Color(0xFF0EA5E9))
-        : GameColors.panelBorder.withValues(alpha: 0.12);
-
-    return Material(
-      color: bgColor,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: borderColor, width: equipped ? 1.5 : 1.0),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Opacity(
-                opacity: unlocked ? 1.0 : 0.55,
-                child: SizedBox(
-                  width: 50,
-                  height: 36,
-                  child: CustomPaint(
-                    painter: BirdPreviewPainter(
-                      skin: skin,
-                      premiumSkin: premiumSkin,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: GameColors.brandNavy,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                rarity.label,
-                style: TextStyle(
-                  color: rarity.color,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 3),
-              if (equipped)
-                const Text(
-                  'Equipped',
-                  style: TextStyle(
-                    color: Color(0xFF0284C7),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                  ),
-                )
-              else if (unlocked)
-                const Text(
-                  'Unlocked',
-                  style: TextStyle(
-                    color: Color(0xFF16A34A),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                  ),
-                )
-              else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.lock_rounded,
-                      size: 10,
-                      color: Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 2),
-                    Text(
-                      '$diamondPrice',
-                      style: const TextStyle(
-                        color: Color(0xFF475569),
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    const DiamondIcon(size: 10),
-                  ],
-                ),
-            ],
-          ),
         ),
       ),
     );

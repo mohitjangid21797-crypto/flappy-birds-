@@ -299,7 +299,7 @@ class PlayerProgressSnapshot {
     final Set<String> birdsSet = <String>{
       BirdSkin.skyCap.name,
       selectedBird,
-      if (selectedPremium != null) selectedPremium,
+      ?selectedPremium,
       ..._parseStringList(raw['purchasedBirds']),
     };
 

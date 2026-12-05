@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { drawCool3DBird } from '../game/renderer3d';
 import {
   ACHIEVEMENTS,
-  BIRD_RARITIES,
   BIRD_SKIN_ORDER,
   BIRD_SKINS,
   BirdSkin,
@@ -58,7 +57,6 @@ interface HomeDashboardProps {
   graphicsQuality: GraphicsQuality;
   difficulty: DifficultyLevel;
   onBack: () => void;
-  onOpenBirds: () => void;
   onOpenAchievements: () => void;
   onOpenRankLadder: () => void;
   onToggleSfx: () => void;
@@ -168,7 +166,6 @@ export function HomeDashboard({
   graphicsQuality,
   difficulty,
   onBack,
-  onOpenBirds,
   onOpenAchievements,
   onOpenRankLadder,
   onToggleSfx,
@@ -431,135 +428,7 @@ export function HomeDashboard({
             </div>
           </section>
 
-          {/* C. Bird Collection (routes directly to Store -> Birds tab) */}
-          <section className="rounded-2xl bg-white border border-[#1E3A5F]/12 shadow-[0_6px_18px_rgba(15,39,68,0.06)] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div>
-                <span className="text-[11px] font-black tracking-widest text-[#0284C7] uppercase">
-                  Bird Collection
-                </span>
-                <p className="text-xs font-bold text-[#64748B] tabular-nums">
-                  {totalUnlockedBirds} of {totalBirdsCount} unlocked · Unlock &amp; upgrade birds in Store with Diamonds
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenBirds}
-                className="px-3.5 py-2 min-h-[44px] rounded-xl bg-[#0EA5E9] hover:bg-[#0284C7] text-white text-xs font-black tracking-wide active:scale-[0.98] transition-transform cursor-pointer whitespace-nowrap"
-              >
-                Open Bird Store →
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-2">
-              {BIRD_SKIN_ORDER.map((birdKey) => {
-                const cfg = BIRD_SKINS[birdKey];
-                const rarityCfg = BIRD_RARITIES[cfg.rarity];
-                const unlocked = isBirdUnlocked(birdKey, purchasedBirds);
-                const equipped = !selectedPremiumSkin && selectedBird === birdKey;
-                return (
-                  <button
-                    key={birdKey}
-                    type="button"
-                    onClick={onOpenBirds}
-                    className={`p-2 rounded-xl border text-left transition-colors cursor-pointer flex flex-col items-center ${
-                      equipped
-                        ? 'bg-[#EFF6FF] border-[#0EA5E9]'
-                        : unlocked
-                          ? 'bg-[#F8FAFC] border-[#1E3A5F]/12 hover:bg-[#F1F5F9]'
-                          : 'bg-[#F8FAFC]/65 border-[#1E3A5F]/10 opacity-80 hover:opacity-100'
-                    }`}
-                  >
-                    <div className={unlocked ? '' : 'grayscale opacity-75'}>
-                      <DashboardBirdCanvas
-                        skin={birdKey}
-                        width={54}
-                        height={42}
-                        scale={0.62}
-                        animate={equipped}
-                      />
-                    </div>
-                    <div className="mt-1 w-full text-center text-[11px] font-black text-[#15325B] truncate">
-                      {cfg.label}
-                    </div>
-                    <div
-                      style={{ color: rarityCfg.color }}
-                      className="text-[9.5px] font-extrabold"
-                    >
-                      {rarityCfg.label}
-                    </div>
-                    <div className="mt-1 text-[10px] font-black tabular-nums">
-                      {equipped ? (
-                        <span className="text-[#0284C7]">Equipped</span>
-                      ) : unlocked ? (
-                        <span className="text-[#16A34A]">Unlocked</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-[#475569]">
-                          <span>Locked · {cfg.diamondPrice.toLocaleString()}</span>
-                          <DiamondIcon size={10} />
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-
-              {PREMIUM_BIRD_SKIN_ORDER.map((premKey) => {
-                const cfg = PREMIUM_BIRD_SKINS[premKey];
-                const rarityCfg = BIRD_RARITIES[cfg.rarity];
-                const unlocked = isPremiumSkinUnlocked(premKey, purchasedBirds);
-                const equipped = selectedPremiumSkin === premKey;
-                return (
-                  <button
-                    key={premKey}
-                    type="button"
-                    onClick={onOpenBirds}
-                    className={`p-2 rounded-xl border text-left transition-colors cursor-pointer flex flex-col items-center ${
-                      equipped
-                        ? 'bg-[#FFFBEB] border-[#F59E0B]'
-                        : unlocked
-                          ? 'bg-[#F8FAFC] border-[#1E3A5F]/12 hover:bg-[#F1F5F9]'
-                          : 'bg-[#F8FAFC]/65 border-[#1E3A5F]/10 opacity-80 hover:opacity-100'
-                    }`}
-                  >
-                    <div className={unlocked ? '' : 'grayscale opacity-75'}>
-                      <DashboardBirdCanvas
-                        skin={selectedBird}
-                        premiumSkin={premKey}
-                        width={54}
-                        height={42}
-                        scale={0.62}
-                        animate={equipped}
-                      />
-                    </div>
-                    <div className="mt-1 w-full text-center text-[11px] font-black text-[#15325B] truncate">
-                      {cfg.label}
-                    </div>
-                    <div
-                      style={{ color: rarityCfg.color }}
-                      className="text-[9.5px] font-extrabold"
-                    >
-                      {rarityCfg.label}
-                    </div>
-                    <div className="mt-1 text-[10px] font-black tabular-nums">
-                      {equipped ? (
-                        <span className="text-[#D97706]">Equipped</span>
-                      ) : unlocked ? (
-                        <span className="text-[#16A34A]">Unlocked</span>
-                      ) : (
-                        <span className="inline-flex items-center gap-0.5 text-[#475569]">
-                          <span>Locked · {cfg.diamondPrice.toLocaleString()}</span>
-                          <DiamondIcon size={10} />
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* D. Achievements & Rank Progression + E. Settings Side-by-Side */}
+          {/* C. Achievements & Rank Progression + D. Settings Side-by-Side */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* D. Achievements & 7-Rank Progression */}
             <section className="rounded-2xl bg-white border border-[#1E3A5F]/12 shadow-[0_6px_18px_rgba(15,39,68,0.06)] p-4 flex flex-col justify-between gap-3">
