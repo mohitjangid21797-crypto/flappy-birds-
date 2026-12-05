@@ -11,6 +11,7 @@ import 'package:flappy_birds_game/game/heart_icon.dart';
 import 'package:flappy_birds_game/game/progress_storage.dart';
 import 'package:flappy_birds_game/game/sfx.dart';
 import 'package:flappy_birds_game/game/sfx_stub.dart';
+import 'package:flappy_birds_game/game/ui_3d.dart';
 import 'package:flappy_birds_game/main.dart';
 
 void main() {
@@ -614,5 +615,63 @@ void main() {
     expect(find.text('TAP FLYING BIRD'), findsNothing);
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
     expect(find.byType(HeartIcon), findsNWidgets(3));
+  });
+
+  testWidgets('3D UI components render and TactileSwitch3D toggles cleanly',
+      (WidgetTester tester) async {
+    bool switchValue = false;
+    bool pressedTapped = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (BuildContext context, StateSetter setLocalState) {
+              return StaggeredEntrance3D(
+                durationMs: 180,
+                child: DimensionalCard3D(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AnimatedRankBadge3D(
+                        badge: RankBadge.platinum,
+                        size: 46,
+                      ),
+                      const SizedBox(height: 8),
+                      TactileSwitch3D(
+                        value: switchValue,
+                        semanticLabel: 'Audio Toggle',
+                        onChanged: (bool next) {
+                          setLocalState(() => switchValue = next);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      PressDepth3D(
+                        child: TextButton(
+                          onPressed: () => pressedTapped = true,
+                          child: const Text('Tap 3D'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.byType(AnimatedRankBadge3D), findsOneWidget);
+    expect(find.byType(DimensionalCard3D), findsOneWidget);
+
+    await tester.tap(find.byType(TactileSwitch3D));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(switchValue, isTrue);
+
+    await tester.tap(find.text('Tap 3D'));
+    await tester.pump();
+    expect(pressedTapped, isTrue);
   });
 }

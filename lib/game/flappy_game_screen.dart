@@ -16,6 +16,7 @@ import 'progress_storage.dart';
 import 'sfx.dart';
 import 'splash_screen.dart';
 import 'store_screen.dart';
+import 'ui_3d.dart';
 
 class FlappyGameScreen extends StatefulWidget {
   const FlappyGameScreen({
@@ -1653,6 +1654,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           purchasedBirds: _purchasedBirds,
           birdUpgrades: _birdUpgrades,
           sfx: _sfx,
+          graphicsQuality: _graphicsQuality,
         ),
         transitionsBuilder: (_, Animation<double> anim, _, Widget child) {
           final Animation<double> curved = CurvedAnimation(
@@ -1906,20 +1908,30 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                               vertical: veryNarrow ? 5 : 6,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.94),
+                                              gradient: const LinearGradient(
+                                                begin: Alignment.topCenter,
+                                                end: Alignment.bottomCenter,
+                                                colors: <Color>[
+                                                  Color(0xFAFFFFFF),
+                                                  Color(0xF0F1F5F9),
+                                                ],
+                                              ),
                                               borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  BorderRadius.circular(13),
                                               border: Border.all(
                                                 color: GameColors.panelBorder
-                                                    .withValues(alpha: 0.16),
-                                                width: 1.2,
+                                                    .withValues(alpha: 0.18),
+                                                width: 1.3,
                                               ),
                                               boxShadow: const [
                                                 BoxShadow(
-                                                  color: Color(0x1E0F2744),
-                                                  blurRadius: 10,
+                                                  color: Color(0x220F2744),
                                                   offset: Offset(0, 3),
+                                                ),
+                                                BoxShadow(
+                                                  color: Color(0x1E0F2744),
+                                                  blurRadius: 12,
+                                                  offset: Offset(0, 5),
                                                 ),
                                               ],
                                             ),
@@ -2100,21 +2112,31 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                                   vertical: veryNarrow ? 5 : 6,
                                                 ),
                                                 decoration: BoxDecoration(
-                                                  color: const Color(0xFFFFFBEB)
-                                                      .withValues(alpha: 0.96),
+                                                  gradient: const LinearGradient(
+                                                    begin: Alignment.topCenter,
+                                                    end: Alignment.bottomCenter,
+                                                    colors: <Color>[
+                                                      Color(0xFAFFFBEB),
+                                                      Color(0xF5FDE68A),
+                                                    ],
+                                                  ),
                                                   borderRadius:
-                                                      BorderRadius.circular(12),
+                                                      BorderRadius.circular(13),
                                                   border: Border.all(
                                                     color: const Color(
                                                             0xFFF59E0B)
-                                                        .withValues(alpha: 0.4),
-                                                    width: 1.3,
+                                                        .withValues(alpha: 0.55),
+                                                    width: 1.4,
                                                   ),
                                                   boxShadow: const [
                                                     BoxShadow(
+                                                      color: Color(0x40D97706),
+                                                      offset: Offset(0, 3),
+                                                    ),
+                                                    BoxShadow(
                                                       color: Color(0x220F2744),
                                                       blurRadius: 10,
-                                                      offset: Offset(0, 3),
+                                                      offset: Offset(0, 5),
                                                     ),
                                                   ],
                                                 ),
@@ -2233,23 +2255,43 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                                   vertical: 4,
                                                 ),
                                                 decoration: BoxDecoration(
-                                                  color: (_hearts <= 1
-                                                          ? const Color(
-                                                              0xFFFFF1F2)
-                                                          : Colors.white)
-                                                      .withValues(alpha: 0.94),
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment.topCenter,
+                                                    end: Alignment.bottomCenter,
+                                                    colors: _hearts <= 1
+                                                        ? const <Color>[
+                                                            Color(0xFAFFF1F2),
+                                                            Color(0xF5FFE4E6),
+                                                          ]
+                                                        : const <Color>[
+                                                            Color(0xFAFFFFFF),
+                                                            Color(0xF2F8FAFC),
+                                                          ],
+                                                  ),
                                                   borderRadius:
-                                                      BorderRadius.circular(10),
+                                                      BorderRadius.circular(11),
                                                   border: Border.all(
                                                     color: _hearts <= 1
                                                         ? const Color(
                                                                 0xFFE11D48)
                                                             .withValues(
-                                                                alpha: 0.55)
+                                                                alpha: 0.65)
                                                         : GameColors.panelBorder
                                                             .withValues(
-                                                                alpha: 0.14),
+                                                                alpha: 0.16),
+                                                    width: 1.2,
                                                   ),
+                                                  boxShadow: <BoxShadow>[
+                                                    BoxShadow(
+                                                      color: _hearts <= 1
+                                                          ? const Color(
+                                                              0x30E11D48)
+                                                          : const Color(
+                                                              0x1A0F2744),
+                                                      offset:
+                                                          const Offset(0, 2),
+                                                    ),
+                                                  ],
                                                 ),
                                                 child: Row(
                                                   mainAxisSize:
@@ -2280,18 +2322,34 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                                     vertical: 4,
                                                   ),
                                                   decoration: BoxDecoration(
-                                                    color: Colors.white
-                                                        .withValues(
-                                                            alpha: 0.90),
+                                                    gradient:
+                                                        const LinearGradient(
+                                                      begin:
+                                                          Alignment.topCenter,
+                                                      end: Alignment
+                                                          .bottomCenter,
+                                                      colors: <Color>[
+                                                        Color(0xFAFFFFFF),
+                                                        Color(0xF2EFF6FF),
+                                                      ],
+                                                    ),
                                                     borderRadius:
                                                         BorderRadius.circular(
-                                                            10),
+                                                            11),
                                                     border: Border.all(
-                                                      color: GameColors
-                                                          .panelBorder
+                                                      color: const Color(
+                                                              0xFF38BDF8)
                                                           .withValues(
-                                                              alpha: 0.14),
+                                                              alpha: 0.35),
+                                                      width: 1.2,
                                                     ),
+                                                    boxShadow: const <BoxShadow>[
+                                                      BoxShadow(
+                                                        color:
+                                                            Color(0x180F2744),
+                                                        offset: Offset(0, 2),
+                                                      ),
+                                                    ],
                                                   ),
                                                   child: Row(
                                                     mainAxisSize:
@@ -2667,259 +2725,264 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          TweenAnimationBuilder<double>(
-                            key: ValueKey<String>(_currentRankBadge.id),
-                            tween: Tween<double>(begin: 0.94, end: 1.0),
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutBack,
-                            builder: (BuildContext context, double scale,
-                                Widget? child) {
-                              return Transform.scale(scale: scale, child: child);
-                            },
-                            child: Material(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                onTap: () {
-                                  _sfx.play(GameSfx.swoosh);
-                                  setState(() => _showRankLadder = true);
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  constraints: BoxConstraints(
-                                    minHeight: compact ? 38 : 42,
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: compact ? 8 : 11,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Colors.white,
-                                        _currentRankBadge.category.badgeBgColor,
-                                      ],
+                          PressDepth3D(
+                            child: TweenAnimationBuilder<double>(
+                              key: ValueKey<String>(_currentRankBadge.id),
+                              tween: Tween<double>(begin: 0.94, end: 1.0),
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeOutBack,
+                              builder: (BuildContext context, double scale,
+                                  Widget? child) {
+                                return Transform.scale(
+                                    scale: scale, child: child);
+                              },
+                              child: Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(13),
+                                child: InkWell(
+                                  onTap: () {
+                                    _sfx.play(GameSfx.swoosh);
+                                    setState(() => _showRankLadder = true);
+                                  },
+                                  borderRadius: BorderRadius.circular(13),
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      minHeight: compact ? 38 : 42,
                                     ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: _currentRankBadge
-                                          .category.primaryColor,
-                                      width: 1.5,
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: compact ? 8 : 11,
+                                      vertical: 5,
                                     ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: _currentRankBadge
-                                            .category.darkColor
-                                            .withValues(alpha: 0.25),
-                                        offset: const Offset(0, 3),
-                                      ),
-                                      const BoxShadow(
-                                        color: Color(0x220F2744),
-                                        blurRadius: 10,
-                                        offset: Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      SizedBox(
-                                        width: compact ? 20 : 24,
-                                        height: compact ? 20 : 24,
-                                        child: CustomPaint(
-                                          painter: RankBadgePainter(
-                                            badge: _currentRankBadge,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'RANK',
-                                            style: TextStyle(
-                                              color: Color(0xFF64748B),
-                                              fontSize: 8.5,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.8,
-                                              height: 1.0,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 1),
-                                          Text(
-                                            _currentRankBadge.label,
-                                            style: TextStyle(
-                                              color: _currentRankBadge
-                                                  .category.darkColor,
-                                              fontSize: compact ? 11.5 : 13,
-                                              fontWeight: FontWeight.w900,
-                                              height: 1.05,
-                                            ),
-                                          ),
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.white,
+                                          _currentRankBadge
+                                              .category.badgeBgColor,
                                         ],
                                       ),
-                                    ],
+                                      borderRadius: BorderRadius.circular(13),
+                                      border: Border.all(
+                                        color: _currentRankBadge
+                                            .category.primaryColor,
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _currentRankBadge
+                                              .category.darkColor
+                                              .withValues(alpha: 0.25),
+                                          offset: const Offset(0, 3),
+                                        ),
+                                        const BoxShadow(
+                                          color: Color(0x220F2744),
+                                          blurRadius: 10,
+                                          offset: Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        AnimatedRankBadge3D(
+                                          badge: _currentRankBadge,
+                                          size: compact ? 22 : 26,
+                                          enableGlow: false,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            const Text(
+                                              'RANK',
+                                              style: TextStyle(
+                                                color: Color(0xFF64748B),
+                                                fontSize: 8.5,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 0.8,
+                                                height: 1.0,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 1),
+                                            Text(
+                                              _currentRankBadge.label,
+                                              style: TextStyle(
+                                                color: _currentRankBadge
+                                                    .category.darkColor,
+                                                fontSize: compact ? 11.5 : 13,
+                                                fontWeight: FontWeight.w900,
+                                                height: 1.05,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           SizedBox(width: compact ? 6 : 8),
-                          TweenAnimationBuilder<double>(
-                            key: ValueKey<int>(_playerLevel),
-                            tween: Tween<double>(begin: 0.94, end: 1.0),
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutBack,
-                            builder: (BuildContext context, double scale,
-                                Widget? child) {
-                              return Transform.scale(scale: scale, child: child);
-                            },
-                            child: Material(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                onTap: () {
-                                  _sfx.play(GameSfx.swoosh);
-                                  setState(() => _showLevelModal = true);
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  constraints: BoxConstraints(
-                                    minHeight: compact ? 38 : 42,
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: compact ? 8 : 11,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Color(0xFF1E3A8A),
-                                        Color(0xFF0F172A),
+                          PressDepth3D(
+                            child: TweenAnimationBuilder<double>(
+                              key: ValueKey<int>(_playerLevel),
+                              tween: Tween<double>(begin: 0.94, end: 1.0),
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeOutBack,
+                              builder: (BuildContext context, double scale,
+                                  Widget? child) {
+                                return Transform.scale(
+                                    scale: scale, child: child);
+                              },
+                              child: Material(
+                                color: Colors.transparent,
+                                borderRadius: BorderRadius.circular(13),
+                                child: InkWell(
+                                  onTap: () {
+                                    _sfx.play(GameSfx.swoosh);
+                                    setState(() => _showLevelModal = true);
+                                  },
+                                  borderRadius: BorderRadius.circular(13),
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      minHeight: compact ? 38 : 42,
+                                    ),
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: compact ? 8 : 11,
+                                      vertical: 5,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Color(0xFF1E3A8A),
+                                          Color(0xFF0F172A),
+                                        ],
+                                      ),
+                                      borderRadius: BorderRadius.circular(13),
+                                      border: Border.all(
+                                        color: const Color(0xFF38BDF8)
+                                            .withValues(alpha: 0.65),
+                                        width: 1.3,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0xFF0A1124),
+                                          offset: Offset(0, 3),
+                                        ),
+                                        BoxShadow(
+                                          color: Color(0x2E0F2744),
+                                          blurRadius: 10,
+                                          offset: Offset(0, 4),
+                                        ),
                                       ],
                                     ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: const Color(0xFF38BDF8)
-                                          .withValues(alpha: 0.6),
-                                      width: 1.3,
-                                    ),
-                                    boxShadow: const [
-                                      BoxShadow(
-                                        color: Color(0xFF0A1124),
-                                        offset: Offset(0, 3),
-                                      ),
-                                      BoxShadow(
-                                        color: Color(0x2E0F2744),
-                                        blurRadius: 10,
-                                        offset: Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: compact ? 22 : 25,
-                                        height: compact ? 22 : 25,
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Color(0xFFFEF08A),
-                                              Color(0xFFF59E0B),
-                                              Color(0xFFB45309),
-                                            ],
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: compact ? 22 : 25,
+                                          height: compact ? 22 : 25,
+                                          decoration: BoxDecoration(
+                                            gradient: const LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Color(0xFFFEF08A),
+                                                Color(0xFFF59E0B),
+                                                Color(0xFFB45309),
+                                              ],
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(7),
+                                            border: Border.all(
+                                              color: const Color(0xFF78350F),
+                                            ),
                                           ),
-                                          borderRadius:
-                                              BorderRadius.circular(7),
-                                          border: Border.all(
-                                            color: const Color(0xFF78350F),
-                                          ),
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          '$_playerLevel',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w900,
-                                            shadows: [
-                                              Shadow(
-                                                color: Color(0xB3451A03),
-                                                offset: Offset(0, 1),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      SizedBox(
-                                        width: compact ? 44 : 60,
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
-                                              children: [
-                                                Text(
-                                                  'LV $_playerLevel',
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize:
-                                                        compact ? 10.5 : 11.5,
-                                                    fontWeight: FontWeight.w900,
-                                                    height: 1.0,
-                                                  ),
+                                          alignment: Alignment.center,
+                                          child: Text(
+                                            '$_playerLevel',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w900,
+                                              shadows: [
+                                                Shadow(
+                                                  color: Color(0xB3451A03),
+                                                  offset: Offset(0, 1),
                                                 ),
-                                                if (!compact)
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        SizedBox(
+                                          width: compact ? 44 : 60,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
                                                   Text(
-                                                    '${(levelProgress * 100).round()}%',
-                                                    style: const TextStyle(
-                                                      color: Color(0xFFBAE6FD),
-                                                      fontSize: 9,
+                                                    'LV $_playerLevel',
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontSize:
+                                                          compact ? 10.5 : 11.5,
                                                       fontWeight:
-                                                          FontWeight.w800,
+                                                          FontWeight.w900,
                                                       height: 1.0,
                                                     ),
                                                   ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 4),
-                                            ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                              child: LinearProgressIndicator(
-                                                value: math.max(
-                                                  0.08,
-                                                  levelProgress,
-                                                ),
-                                                minHeight: 4.5,
-                                                backgroundColor: Colors.white
-                                                    .withValues(alpha: 0.16),
-                                                valueColor:
-                                                    const AlwaysStoppedAnimation<
-                                                        Color>(
-                                                  Color(0xFF38BDF8),
+                                                  if (!compact)
+                                                    Text(
+                                                      '${(levelProgress * 100).round()}%',
+                                                      style: const TextStyle(
+                                                        color:
+                                                            Color(0xFFBAE6FD),
+                                                        fontSize: 9,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        height: 1.0,
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(4),
+                                                child: LinearProgressIndicator(
+                                                  value: math.max(
+                                                    0.08,
+                                                    levelProgress,
+                                                  ),
+                                                  minHeight: 4.5,
+                                                  backgroundColor: Colors.white
+                                                      .withValues(alpha: 0.16),
+                                                  valueColor:
+                                                      const AlwaysStoppedAnimation<
+                                                          Color>(
+                                                    Color(0xFF38BDF8),
+                                                  ),
                                                 ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2939,209 +3002,220 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           // Gold Coins Pill
-                          Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              onTap: () {
-                                _sfx.play(GameSfx.swoosh);
-                                setState(() => _showCoinsModal = true);
-                              },
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                constraints: BoxConstraints(
-                                  minHeight: compact ? 38 : 42,
-                                ),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: compact ? 8 : 11,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFFFFFBEB),
-                                      Color(0xFFFEF3C7),
-                                      Color(0xFFFDE68A),
-                                    ],
+                          PressDepth3D(
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(13),
+                              child: InkWell(
+                                onTap: () {
+                                  _sfx.play(GameSfx.swoosh);
+                                  setState(() => _showCoinsModal = true);
+                                },
+                                borderRadius: BorderRadius.circular(13),
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    minHeight: compact ? 38 : 42,
                                   ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: const Color(0xFFF59E0B),
-                                    width: 1.5,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 8 : 11,
+                                    vertical: 5,
                                   ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0xFFD97706),
-                                      offset: Offset(0, 3),
-                                    ),
-                                    BoxShadow(
-                                      color: Color(0x28B45309),
-                                      blurRadius: 10,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    CoinIcon(size: compact ? 16 : 18),
-                                    const SizedBox(width: 5),
-                                    Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (!compact)
-                                          const Text(
-                                            'COINS',
-                                            style: TextStyle(
-                                              color: Color(0xFFB45309),
-                                              fontSize: 8.5,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.7,
-                                              height: 1.0,
-                                            ),
-                                          ),
-                                        TweenAnimationBuilder<double>(
-                                          tween: Tween<double>(
-                                            begin: _goldenCoins.toDouble(),
-                                            end: _goldenCoins.toDouble(),
-                                          ),
-                                          duration:
-                                              const Duration(milliseconds: 260),
-                                          curve: Curves.easeOutCubic,
-                                          builder: (BuildContext context,
-                                              double val, Widget? _) {
-                                            return Text(
-                                              '${val.round()}',
-                                              style: TextStyle(
-                                                color: const Color(0xFF78350F),
-                                                fontSize:
-                                                    compact ? 12 : 13,
-                                                fontWeight: FontWeight.w900,
-                                                height: 1.1,
-                                              ),
-                                            );
-                                          },
-                                        ),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0xFFFFFBEB),
+                                        Color(0xFFFEF3C7),
+                                        Color(0xFFFDE68A),
                                       ],
                                     ),
-                                  ],
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(
+                                      color: const Color(0xFFF59E0B),
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0xFFD97706),
+                                        offset: Offset(0, 3),
+                                      ),
+                                      BoxShadow(
+                                        color: Color(0x28B45309),
+                                        blurRadius: 10,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CoinIcon(size: compact ? 16 : 18),
+                                      const SizedBox(width: 5),
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (!compact)
+                                            const Text(
+                                              'COINS',
+                                              style: TextStyle(
+                                                color: Color(0xFFB45309),
+                                                fontSize: 8.5,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 0.7,
+                                                height: 1.0,
+                                              ),
+                                            ),
+                                          TweenAnimationBuilder<double>(
+                                            tween: Tween<double>(
+                                              begin: _goldenCoins.toDouble(),
+                                              end: _goldenCoins.toDouble(),
+                                            ),
+                                            duration: const Duration(
+                                                milliseconds: 260),
+                                            curve: Curves.easeOutCubic,
+                                            builder: (BuildContext context,
+                                                double val, Widget? _) {
+                                              return Text(
+                                                '${val.round()}',
+                                                style: TextStyle(
+                                                  color:
+                                                      const Color(0xFF78350F),
+                                                  fontSize: compact ? 12 : 13,
+                                                  fontWeight: FontWeight.w900,
+                                                  height: 1.1,
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                           SizedBox(width: compact ? 6 : 8),
                           // Diamonds Pill (Opens Store)
-                          Material(
-                            color: Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              onTap: () =>
-                                  _openStoreScreen(initialTab: StoreTab.maps),
-                              borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                constraints: BoxConstraints(
-                                  minHeight: compact ? 38 : 42,
-                                ),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: compact ? 8 : 11,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFFF0F9FF),
-                                      Color(0xFFE0F2FE),
-                                      Color(0xFFBAE6FD),
-                                    ],
+                          PressDepth3D(
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(13),
+                              child: InkWell(
+                                onTap: () => _openStoreScreen(
+                                    initialTab: StoreTab.maps),
+                                borderRadius: BorderRadius.circular(13),
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    minHeight: compact ? 38 : 42,
                                   ),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: const Color(0xFF0284C7),
-                                    width: 1.5,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 8 : 11,
+                                    vertical: 5,
                                   ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0xFF0369A1),
-                                      offset: Offset(0, 3),
-                                    ),
-                                    BoxShadow(
-                                      color: Color(0x2E0284C7),
-                                      blurRadius: 10,
-                                      offset: Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    DiamondIcon(size: compact ? 16 : 18),
-                                    const SizedBox(width: 5),
-                                    Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (!compact)
-                                          const Text(
-                                            'DIAMONDS',
-                                            style: TextStyle(
-                                              color: Color(0xFF0369A1),
-                                              fontSize: 8.5,
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.7,
-                                              height: 1.0,
-                                            ),
-                                          ),
-                                        TweenAnimationBuilder<double>(
-                                          tween: Tween<double>(
-                                            begin: _diamonds.toDouble(),
-                                            end: _diamonds.toDouble(),
-                                          ),
-                                          duration:
-                                              const Duration(milliseconds: 260),
-                                          curve: Curves.easeOutCubic,
-                                          builder: (BuildContext context,
-                                              double val, Widget? _) {
-                                            return Text(
-                                              '${val.round()}',
-                                              style: TextStyle(
-                                                color: const Color(0xFF0C4A6E),
-                                                fontSize:
-                                                    compact ? 12 : 13,
-                                                fontWeight: FontWeight.w900,
-                                                height: 1.1,
-                                              ),
-                                            );
-                                          },
-                                        ),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0xFFF0F9FF),
+                                        Color(0xFFE0F2FE),
+                                        Color(0xFFBAE6FD),
                                       ],
                                     ),
-                                    const SizedBox(width: 5),
-                                    Container(
-                                      width: 16,
-                                      height: 16,
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF0284C7),
-                                        shape: BoxShape.circle,
+                                    borderRadius: BorderRadius.circular(13),
+                                    border: Border.all(
+                                      color: const Color(0xFF0284C7),
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0xFF0369A1),
+                                        offset: Offset(0, 3),
                                       ),
-                                      alignment: Alignment.center,
-                                      child: const Text(
-                                        '+',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w900,
-                                          height: 1.0,
+                                      BoxShadow(
+                                        color: Color(0x2E0284C7),
+                                        blurRadius: 10,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      DiamondIcon(size: compact ? 16 : 18),
+                                      const SizedBox(width: 5),
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          if (!compact)
+                                            const Text(
+                                              'DIAMONDS',
+                                              style: TextStyle(
+                                                color: Color(0xFF0369A1),
+                                                fontSize: 8.5,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 0.7,
+                                                height: 1.0,
+                                              ),
+                                            ),
+                                          TweenAnimationBuilder<double>(
+                                            tween: Tween<double>(
+                                              begin: _diamonds.toDouble(),
+                                              end: _diamonds.toDouble(),
+                                            ),
+                                            duration: const Duration(
+                                                milliseconds: 260),
+                                            curve: Curves.easeOutCubic,
+                                            builder: (BuildContext context,
+                                                double val, Widget? _) {
+                                              return Text(
+                                                '${val.round()}',
+                                                style: TextStyle(
+                                                  color:
+                                                      const Color(0xFF0C4A6E),
+                                                  fontSize: compact ? 12 : 13,
+                                                  fontWeight: FontWeight.w900,
+                                                  height: 1.1,
+                                                ),
+                                              );
+                                            },
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Container(
+                                        width: 16,
+                                        height: 16,
+                                        decoration: const BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: <Color>[
+                                              Color(0xFF38BDF8),
+                                              Color(0xFF0284C7),
+                                            ],
+                                          ),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: const Text(
+                                          '+',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w900,
+                                            height: 1.0,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -3163,57 +3237,69 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             ),
           );
 
+          final double logoFloatY =
+              reduceMotion ? 0.0 : math.sin(_elapsedTime * 2.2) * 3.0;
           final Widget logoBlock = IgnorePointer(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: compact ? 42 : 54,
-                    height: compact ? 42 : 54,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(compact ? 11 : 14),
-                      border: Border.all(
-                        color: Colors.white,
-                        width: 2,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x380E2544),
-                          blurRadius: 12,
-                          offset: Offset(0, 4),
+            child: Transform.translate(
+              offset: Offset(0, logoFloatY),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: compact ? 44 : 56,
+                      height: compact ? 44 : 56,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(compact ? 12 : 15),
+                        border: Border.all(
+                          color: Colors.white,
+                          width: 2.2,
                         ),
-                      ],
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(compact ? 9 : 12),
-                      child: Image.asset(
-                        'assets/images/app_logo.png',
-                        width: compact ? 38 : 50,
-                        height: compact ? 38 : 50,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const ColoredBox(
-                          color: GameColors.skyTop,
-                          child: Icon(
-                            Icons.flutter_dash,
-                            color: Colors.white,
-                            size: 26,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF38BDF8).withValues(
+                              alpha: 0.25 + playPulse * 0.2,
+                            ),
+                            blurRadius: 16,
+                            spreadRadius: 1,
+                          ),
+                          const BoxShadow(
+                            color: Color(0x420E2544),
+                            blurRadius: 12,
+                            offset: Offset(0, 5),
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(compact ? 10 : 13),
+                        child: Image.asset(
+                          'assets/images/app_logo.png',
+                          width: compact ? 40 : 52,
+                          height: compact ? 40 : 52,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const ColoredBox(
+                            color: GameColors.skyTop,
+                            child: Icon(
+                              Icons.flutter_dash,
+                              color: Colors.white,
+                              size: 26,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  _OutlinedText(
-                    text: 'TAP FLYING BIRD',
-                    fontSize: compact ? 26 : 40,
-                    strokeWidth: compact ? 5.5 : 7,
-                    fillColor: GameColors.scoreRed,
-                    strokeColor: Colors.white,
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    _OutlinedText(
+                      text: 'TAP FLYING BIRD',
+                      fontSize: compact ? 26 : 40,
+                      strokeWidth: compact ? 5.5 : 7,
+                      fillColor: GameColors.scoreRed,
+                      strokeColor: Colors.white,
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -3226,23 +3312,14 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
+                  DimensionalCard3D(
                     padding: EdgeInsets.all(tight ? 10 : 14),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.95),
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(
-                        color: GameColors.panelBorder.withValues(alpha: 0.14),
-                        width: 1.2,
-                      ),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x280F2744),
-                          blurRadius: 28,
-                          offset: Offset(0, 10),
-                        ),
-                      ],
-                    ),
+                    borderRadius: 23,
+                    topColor: Colors.white.withValues(alpha: 0.97),
+                    bottomColor: const Color(0xF5F6FAFF),
+                    elevationOffset: 5,
+                    glowColor: const Color(0x2E0F2744),
+                    graphicsQuality: _graphicsQuality,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3262,66 +3339,82 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         ),
                         if (_mode == GameMode.dailyChallenge) ...[
                           SizedBox(height: tight ? 6 : 8),
-                          Material(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(
-                              onTap: () {
-                                _sfx.play(GameSfx.swoosh);
-                                setState(() {
-                                  _showDailyBoard = true;
-                                });
-                              },
+                          PressDepth3D(
+                            child: Material(
+                              color: Colors.transparent,
                               borderRadius: BorderRadius.circular(12),
-                              child: Container(
-                                width: double.infinity,
-                                constraints:
-                                    const BoxConstraints(minHeight: 38),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: GameColors.accentGold
-                                        .withValues(alpha: 0.6),
+                              child: InkWell(
+                                onTap: () {
+                                  _sfx.play(GameSfx.swoosh);
+                                  setState(() {
+                                    _showDailyBoard = true;
+                                  });
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  width: double.infinity,
+                                  constraints:
+                                      const BoxConstraints(minHeight: 38),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 7,
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Text(
-                                      'Daily Runs',
-                                      style: TextStyle(
-                                        color: Color(0xFF92400E),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                      ),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: <Color>[
+                                        Color(0xFFFFFBEB),
+                                        Color(0xFFFEF3C7),
+                                      ],
                                     ),
-                                    if (_dailyStorage.bestScore > 0) ...[
-                                      const SizedBox(width: 8),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: GameColors.accentGold,
-                                          borderRadius:
-                                              BorderRadius.circular(6),
-                                        ),
-                                        child: Text(
-                                          'Best ${_dailyStorage.bestScore}',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                        ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: GameColors.accentGold
+                                          .withValues(alpha: 0.7),
+                                    ),
+                                    boxShadow: const <BoxShadow>[
+                                      BoxShadow(
+                                        color: Color(0x30D97706),
+                                        offset: Offset(0, 2),
                                       ),
                                     ],
-                                  ],
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      const Text(
+                                        'Daily Runs',
+                                        style: TextStyle(
+                                          color: Color(0xFF92400E),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      if (_dailyStorage.bestScore > 0) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: GameColors.accentGold,
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            'Best ${_dailyStorage.bestScore}',
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -3330,89 +3423,98 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         SizedBox(height: tight ? 8 : 10),
 
                         // 3. Full-width Prominent Animated 3D PLAY Button
-                        Material(
-                          color: Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
-                          child: InkWell(
-                            onTap: _flap,
+                        PressDepth3D(
+                          pressedScale: 0.975,
+                          pressedOffsetY: 3.0,
+                          child: Material(
+                            color: Colors.transparent,
                             borderRadius: BorderRadius.circular(16),
-                            child: Container(
-                              width: double.infinity,
-                              height: tight ? 52 : 56,
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [
-                                    Color(0xFF38BDF8),
-                                    Color(0xFF0284C7),
+                            child: InkWell(
+                              onTap: _flap,
+                              borderRadius: BorderRadius.circular(16),
+                              child: Container(
+                                width: double.infinity,
+                                height: tight ? 52 : 56,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Color(0xFF60D5FA),
+                                      Color(0xFF38BDF8),
+                                      Color(0xFF0284C7),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.35),
+                                    width: 1.2,
+                                  ),
+                                  boxShadow: [
+                                    const BoxShadow(
+                                      color: Color(0xFF0369A1),
+                                      offset: Offset(0, 5),
+                                    ),
+                                    BoxShadow(
+                                      color: const Color(0xFF38BDF8).withValues(
+                                        alpha: 0.25 + playPulse * 0.24,
+                                      ),
+                                      blurRadius: 16 + playPulse * 8,
+                                      offset: const Offset(0, 5),
+                                    ),
                                   ],
                                 ),
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  const BoxShadow(
-                                    color: Color(0xFF0369A1),
-                                    offset: Offset(0, 5),
-                                  ),
-                                  BoxShadow(
-                                    color: const Color(0xFF38BDF8).withValues(
-                                      alpha: 0.22 + playPulse * 0.22,
-                                    ),
-                                    blurRadius: 14 + playPulse * 8,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(16),
-                                child: Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    if (!reduceMotion)
-                                      Positioned.fill(
-                                        child: IgnorePointer(
-                                          child: DecoratedBox(
-                                            decoration: BoxDecoration(
-                                              gradient: LinearGradient(
-                                                begin: Alignment(
-                                                    playSheenX - 0.55, -0.8),
-                                                end: Alignment(
-                                                    playSheenX + 0.55, 0.8),
-                                                colors: [
-                                                  Colors.white
-                                                      .withValues(alpha: 0.0),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.22),
-                                                  Colors.white
-                                                      .withValues(alpha: 0.0),
-                                                ],
-                                                stops: const [0.0, 0.5, 1.0],
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Stack(
+                                    alignment: Alignment.center,
+                                    children: [
+                                      if (!reduceMotion)
+                                        Positioned.fill(
+                                          child: IgnorePointer(
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                gradient: LinearGradient(
+                                                  begin: Alignment(
+                                                      playSheenX - 0.55, -0.8),
+                                                  end: Alignment(
+                                                      playSheenX + 0.55, 0.8),
+                                                  colors: [
+                                                    Colors.white
+                                                        .withValues(alpha: 0.0),
+                                                    Colors.white
+                                                        .withValues(alpha: 0.26),
+                                                    Colors.white
+                                                        .withValues(alpha: 0.0),
+                                                  ],
+                                                  stops: const [0.0, 0.5, 1.0],
+                                                ),
                                               ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.play_arrow_rounded,
-                                          color: Colors.white,
-                                          size: 28,
-                                        ),
-                                        SizedBox(width: 4),
-                                        Text(
-                                          'PLAY',
-                                          style: TextStyle(
+                                      const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.play_arrow_rounded,
                                             color: Colors.white,
-                                            fontSize: 18,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 1.5,
+                                            size: 28,
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'PLAY',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 18,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 1.5,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -3424,66 +3526,81 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         Row(
                           children: [
                             Expanded(
-                              child: Material(
-                                color: const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(13),
-                                child: InkWell(
-                                  onTap: () => _openStoreScreen(
-                                    initialTab: StoreTab.maps,
-                                  ),
-                                  borderRadius: BorderRadius.circular(13),
-                                  child: Container(
-                                    constraints: BoxConstraints(
-                                      minHeight: tight ? 44 : 48,
+                              child: PressDepth3D(
+                                child: Material(
+                                  color: Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    onTap: () => _openStoreScreen(
+                                      initialTab: StoreTab.maps,
                                     ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(13),
-                                      border: Border.all(
-                                        color: GameColors.panelBorder
-                                            .withValues(alpha: 0.15),
-                                        width: 1.2,
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Container(
+                                      constraints: BoxConstraints(
+                                        minHeight: tight ? 44 : 48,
                                       ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Color(0xFFCBD5E1),
-                                          offset: Offset(0, 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: <Color>[
+                                            Colors.white,
+                                            Color(0xFFF1F5F9),
+                                          ],
                                         ),
-                                      ],
-                                    ),
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          const Icon(
-                                            Icons.storefront_rounded,
-                                            size: 19,
-                                            color: Color(0xFF0284C7),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: const Color(0xFF38BDF8)
+                                              .withValues(alpha: 0.35),
+                                          width: 1.3,
+                                        ),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0xFFCBD5E1),
+                                            offset: Offset(0, 3),
                                           ),
-                                          const SizedBox(width: 6),
-                                          const Text(
-                                            'Store',
-                                            style: TextStyle(
-                                              color: GameColors.brandNavy,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            '($unlockedMapsCount/${GameMap.values.length})',
-                                            style: const TextStyle(
-                                              color: Color(0xFF64748B),
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                          BoxShadow(
+                                            color: Color(0x160F2744),
+                                            blurRadius: 8,
+                                            offset: Offset(0, 4),
                                           ),
                                         ],
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            const Icon(
+                                              Icons.storefront_rounded,
+                                              size: 19,
+                                              color: Color(0xFF0284C7),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            const Text(
+                                              'Store',
+                                              style: TextStyle(
+                                                color: GameColors.brandNavy,
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              '($unlockedMapsCount/${GameMap.values.length})',
+                                              style: const TextStyle(
+                                                color: Color(0xFF64748B),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -3492,58 +3609,73 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Material(
-                                color: const Color(0xFFF8FAFC),
-                                borderRadius: BorderRadius.circular(13),
-                                child: InkWell(
-                                  onTap: () {
-                                    _sfx.play(GameSfx.swoosh);
-                                    setState(() {
-                                      _showHomeScreen = true;
-                                    });
-                                  },
-                                  borderRadius: BorderRadius.circular(13),
-                                  child: Container(
-                                    constraints: BoxConstraints(
-                                      minHeight: tight ? 44 : 48,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 8,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(13),
-                                      border: Border.all(
-                                        color: GameColors.panelBorder
-                                            .withValues(alpha: 0.15),
-                                        width: 1.2,
+                              child: PressDepth3D(
+                                child: Material(
+                                  color: Colors.transparent,
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: InkWell(
+                                    onTap: () {
+                                      _sfx.play(GameSfx.swoosh);
+                                      setState(() {
+                                        _showHomeScreen = true;
+                                      });
+                                    },
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Container(
+                                      constraints: BoxConstraints(
+                                        minHeight: tight ? 44 : 48,
                                       ),
-                                      boxShadow: const [
-                                        BoxShadow(
-                                          color: Color(0xFFCBD5E1),
-                                          offset: Offset(0, 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: <Color>[
+                                            Colors.white,
+                                            Color(0xFFF1F5F9),
+                                          ],
                                         ),
-                                      ],
-                                    ),
-                                    child: const Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          Icons.home_rounded,
-                                          size: 20,
-                                          color: Color(0xFF0284C7),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(
+                                          color: const Color(0xFF38BDF8)
+                                              .withValues(alpha: 0.35),
+                                          width: 1.3,
                                         ),
-                                        SizedBox(width: 6),
-                                        Text(
-                                          'Home',
-                                          style: TextStyle(
-                                            color: GameColors.brandNavy,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w900,
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0xFFCBD5E1),
+                                            offset: Offset(0, 3),
                                           ),
-                                        ),
-                                      ],
+                                          BoxShadow(
+                                            color: Color(0x160F2744),
+                                            blurRadius: 8,
+                                            offset: Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: const Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.home_rounded,
+                                            size: 20,
+                                            color: Color(0xFF0284C7),
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Home',
+                                            style: TextStyle(
+                                              color: GameColors.brandNavy,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -3675,34 +3807,44 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Material(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(14),
-                      child: InkWell(
-                        onTap: _startNewRunImmediately,
+                    child: PressDepth3D(
+                      child: Material(
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          height: 48,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color:
-                                  GameColors.panelBorder.withValues(alpha: 0.14),
-                            ),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0xFFCBD5E1),
-                                offset: Offset(0, 4),
+                        child: InkWell(
+                          onTap: _startNewRunImmediately,
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            height: 48,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.white,
+                                  Color(0xFFF1F5F9),
+                                ],
                               ),
-                            ],
-                          ),
-                          child: const Text(
-                            'Home',
-                            style: TextStyle(
-                              color: GameColors.brandNavy,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w900,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: GameColors.panelBorder
+                                    .withValues(alpha: 0.16),
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0xFFCBD5E1),
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: const Text(
+                              'Home',
+                              style: TextStyle(
+                                color: GameColors.brandNavy,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
                         ),
@@ -3712,45 +3854,62 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                 ],
               ),
               const SizedBox(height: 12),
-              Material(
-                color: const Color(0xFFE0F2FE),
-                borderRadius: BorderRadius.circular(14),
-                child: InkWell(
-                  onTap: () {
-                    _sfx.play(GameSfx.swoosh);
-                    setState(() {
-                      _showSettingsModal = true;
-                    });
-                  },
+              PressDepth3D(
+                child: Material(
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    width: double.infinity,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: const Color(0xFF38BDF8).withValues(alpha: 0.6),
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.settings_rounded,
-                          size: 18,
-                          color: Color(0xFF0369A1),
+                  child: InkWell(
+                    onTap: () {
+                      _sfx.play(GameSfx.swoosh);
+                      setState(() {
+                        _showSettingsModal = true;
+                      });
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      width: double.infinity,
+                      height: 44,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: <Color>[
+                            Color(0xFFF0F9FF),
+                            Color(0xFFE0F2FE),
+                          ],
                         ),
-                        SizedBox(width: 6),
-                        Text(
-                          'Settings & Audio',
-                          style: TextStyle(
-                            color: Color(0xFF0369A1),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w900,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color:
+                              const Color(0xFF38BDF8).withValues(alpha: 0.65),
+                        ),
+                        boxShadow: const <BoxShadow>[
+                          BoxShadow(
+                            color: Color(0x300284C7),
+                            offset: Offset(0, 3),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.settings_rounded,
+                            size: 18,
+                            color: Color(0xFF0369A1),
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            'Settings & Audio',
+                            style: TextStyle(
+                              color: Color(0xFF0369A1),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -3863,27 +4022,38 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         ),
                         const SizedBox(height: 8),
                         Container(
-                          width: 68,
-                          height: 68,
-                          padding: const EdgeInsets.all(8),
+                          width: 72,
+                          height: 72,
+                          padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: rankBadge.category.badgeBgColor,
+                            gradient: RadialGradient(
+                              colors: <Color>[
+                                Colors.white,
+                                rankBadge.category.badgeBgColor,
+                              ],
+                            ),
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: rankBadge.category.primaryColor,
-                              width: 2,
+                              width: 2.2,
                             ),
                             boxShadow: [
                               BoxShadow(
                                 color: rankBadge.category.primaryColor
-                                    .withValues(alpha: 0.25),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
+                                    .withValues(alpha: 0.30),
+                                offset: const Offset(0, 3),
+                              ),
+                              BoxShadow(
+                                color: rankBadge.category.primaryColor
+                                    .withValues(alpha: 0.26),
+                                blurRadius: 16,
+                                offset: const Offset(0, 6),
                               ),
                             ],
                           ),
-                          child: CustomPaint(
-                            painter: RankBadgePainter(badge: rankBadge),
+                          child: AnimatedRankBadge3D(
+                            badge: rankBadge,
+                            size: 56,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -4167,12 +4337,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     ),
                     child: Row(
                       children: [
-                        SizedBox(
-                          width: 26,
-                          height: 26,
-                          child: CustomPaint(
-                            painter: RankBadgePainter(badge: _runUnlockedRank!),
-                          ),
+                        AnimatedRankBadge3D(
+                          badge: _runUnlockedRank!,
+                          size: 28,
+                          enableGlow: false,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -4561,12 +4729,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: CustomPaint(
-                      painter: RankBadgePainter(badge: current),
-                    ),
+                  AnimatedRankBadge3D(
+                    badge: current,
+                    size: 46,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -4704,15 +4869,12 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                               ),
                               child: Row(
                                 children: [
-                                  SizedBox(
-                                    width: 30,
-                                    height: 30,
-                                    child: CustomPaint(
-                                      painter: RankBadgePainter(
-                                        badge: b,
-                                        locked: !unlocked,
-                                      ),
-                                    ),
+                                  AnimatedRankBadge3D(
+                                    badge: b,
+                                    size: 32,
+                                    locked: !unlocked,
+                                    enableGlow: isCurrent,
+                                    phaseOffset: index * 0.14,
                                   ),
                                   const SizedBox(width: 9),
                                   Expanded(
@@ -5095,33 +5257,50 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Material(
-                      color: const Color(0xFFE0F2FE),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: () {
-                          _sfx.play(GameSfx.swoosh);
-                          setState(() {
-                            _showLevelModal = false;
-                            _showAchievementsModal = true;
-                          });
-                        },
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          height: 42,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFF38BDF8),
+                    PressDepth3D(
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(13),
+                        child: InkWell(
+                          onTap: () {
+                            _sfx.play(GameSfx.swoosh);
+                            setState(() {
+                              _showLevelModal = false;
+                              _showAchievementsModal = true;
+                            });
+                          },
+                          borderRadius: BorderRadius.circular(13),
+                          child: Container(
+                            height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Color(0xFFF0F9FF),
+                                  Color(0xFFE0F2FE),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(
+                                color: const Color(0xFF38BDF8),
+                                width: 1.2,
+                              ),
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x300284C7),
+                                  offset: Offset(0, 3),
+                                ),
+                              ],
                             ),
-                          ),
-                          child: const Text(
-                            'View Career Achievements →',
-                            style: TextStyle(
-                              color: Color(0xFF0369A1),
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w900,
+                            child: const Text(
+                              'View Career Achievements →',
+                              style: TextStyle(
+                                color: Color(0xFF0369A1),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
                         ),
@@ -5258,12 +5437,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         children: [
                           Row(
                             children: [
-                              SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: CustomPaint(
-                                  painter: RankBadgePainter(badge: current),
-                                ),
+                              AnimatedRankBadge3D(
+                                badge: current,
+                                size: 30,
+                                enableGlow: false,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
@@ -5572,22 +5749,45 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                         ],
                       ),
                     ),
-                    Material(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: () {
-                          _sfx.play(GameSfx.swoosh);
-                          setState(() => _showSettingsModal = false);
-                        },
+                    PressDepth3D(
+                      child: Material(
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
-                        child: const SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: Icon(
-                            Icons.close_rounded,
-                            color: GameColors.brandNavy,
-                            size: 20,
+                        child: InkWell(
+                          onTap: () {
+                            _sfx.play(GameSfx.swoosh);
+                            setState(() => _showSettingsModal = false);
+                          },
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            width: 40,
+                            height: 40,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  Colors.white,
+                                  Color(0xFFF1F5F9),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: GameColors.panelBorder
+                                    .withValues(alpha: 0.14),
+                              ),
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x180F2744),
+                                  offset: Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.close_rounded,
+                              color: GameColors.brandNavy,
+                              size: 20,
+                            ),
                           ),
                         ),
                       ),
@@ -5601,7 +5801,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[Colors.white, Color(0xFFF8FAFC)],
+                    ),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: GameColors.panelBorder.withValues(alpha: 0.12),
@@ -5632,9 +5836,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           ],
                         ),
                       ),
-                      Switch.adaptive(
+                      TactileSwitch3D(
                         value: _sfx.sfxEnabled,
-                        activeThumbColor: const Color(0xFF0284C7),
+                        semanticLabel: 'Sound Effects',
                         onChanged: (_) => _toggleSfxEnabled(),
                       ),
                     ],
@@ -5647,7 +5851,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[Colors.white, Color(0xFFF8FAFC)],
+                    ),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: GameColors.panelBorder.withValues(alpha: 0.12),
@@ -5678,9 +5886,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           ],
                         ),
                       ),
-                      Switch.adaptive(
+                      TactileSwitch3D(
                         value: _sfx.bgmEnabled,
-                        activeThumbColor: const Color(0xFF0284C7),
+                        semanticLabel: 'Background Music',
                         onChanged: (_) => _toggleBgmEnabled(),
                       ),
                     ],
@@ -5693,7 +5901,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8FAFC),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: <Color>[Colors.white, Color(0xFFF8FAFC)],
+                    ),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: GameColors.panelBorder.withValues(alpha: 0.12),
@@ -5726,9 +5938,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           ],
                         ),
                       ),
-                      Switch.adaptive(
+                      TactileSwitch3D(
                         value: !_sfx.muted,
-                        activeThumbColor: const Color(0xFF10B981),
+                        activeColor: const Color(0xFF059669),
+                        activeGlowColor: const Color(0xFF34D399),
+                        semanticLabel: 'Master Audio',
                         onChanged: (_) => _toggleMute(),
                       ),
                     ],
@@ -5810,28 +6024,14 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   ),
                 ),
                 const SizedBox(height: 16),
-                Material(
+                _TactileButton(
+                  label: 'Done',
                   color: GameColors.brandNavy,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    onTap: () {
-                      _sfx.play(GameSfx.swoosh);
-                      setState(() => _showSettingsModal = false);
-                    },
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      height: 46,
-                      alignment: Alignment.center,
-                      child: const Text(
-                        'Done',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
+                  shadowColor: const Color(0xFF09172B),
+                  onPressed: () {
+                    _sfx.play(GameSfx.swoosh);
+                    setState(() => _showSettingsModal = false);
+                  },
                 ),
               ],
             ),
@@ -5961,26 +6161,37 @@ class _HudIconButtonState extends State<_HudIconButton>
       child: Tooltip(
         message: widget.tooltip,
         child: Material(
-          color: Colors.white.withValues(alpha: 0.94),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(
-              color: GameColors.panelBorder.withValues(alpha: 0.2),
-              width: 1.5,
-            ),
-          ),
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(13),
           child: InkWell(
             onTap: _handleTap,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(13),
             child: Container(
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    Color(0xFAFFFFFF),
+                    Color(0xF0EFF6FF),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: GameColors.panelBorder.withValues(alpha: 0.22),
+                  width: 1.5,
+                ),
                 boxShadow: const [
                   BoxShadow(
-                    color: Color(0x1E0F2744),
+                    color: Color(0x280F2744),
                     offset: Offset(0, 3),
+                  ),
+                  BoxShadow(
+                    color: Color(0x180F2744),
+                    blurRadius: 10,
+                    offset: Offset(0, 5),
                   ),
                 ],
               ),
@@ -6015,24 +6226,52 @@ class _ModeSelector extends StatelessWidget {
       final Color activeColor = mode == GameMode.dailyChallenge
           ? GameColors.accentGold
           : GameColors.accentSky;
-      return Material(
-        color: active ? activeColor : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          onTap: () => onSelected(mode),
-          borderRadius: BorderRadius.circular(8),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Text(
-              mode.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: active ? Colors.white : GameColors.brandNavy,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
+      final Color activeTopColor = mode == GameMode.dailyChallenge
+          ? const Color(0xFFFBBF24)
+          : const Color(0xFF38BDF8);
+      final Color lipColor = mode == GameMode.dailyChallenge
+          ? const Color(0xFFB45309)
+          : const Color(0xFF0369A1);
+      return PressDepth3D(
+        pressedScale: 0.96,
+        pressedOffsetY: 1.5,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          child: InkWell(
+            onTap: () => onSelected(mode),
+            borderRadius: BorderRadius.circular(9),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 36),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                gradient: active
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[activeTopColor, activeColor],
+                      )
+                    : null,
+                borderRadius: BorderRadius.circular(9),
+                boxShadow: active
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: lipColor,
+                          offset: const Offset(0, 2),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                mode.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: active ? Colors.white : GameColors.brandNavy,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
@@ -6044,10 +6283,10 @@ class _ModeSelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFFE9EFF6),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: GameColors.panelBorder.withValues(alpha: 0.1),
+          color: GameColors.panelBorder.withValues(alpha: 0.12),
         ),
       ),
       child: compact
@@ -6097,10 +6336,10 @@ class _DifficultySelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFFE9EFF6),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: GameColors.panelBorder.withValues(alpha: 0.1),
+          color: GameColors.panelBorder.withValues(alpha: 0.12),
         ),
       ),
       child: Row(
@@ -6112,27 +6351,54 @@ class _DifficultySelector extends StatelessWidget {
                 builder: (BuildContext context) {
                   final DifficultyLevel diff = DifficultyLevel.values[i];
                   final bool active = diff == selected;
-                  return Material(
-                    color: active ? diff.accentColor : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      onTap: () => onSelected(diff),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          diff.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: active ? Colors.white : GameColors.brandNavy,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
+                  return PressDepth3D(
+                    pressedScale: 0.96,
+                    pressedOffsetY: 1.5,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      child: InkWell(
+                        onTap: () => onSelected(diff),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 36),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: active
+                                ? LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: <Color>[
+                                      diff.accentColor.withValues(alpha: 0.85),
+                                      diff.accentColor,
+                                    ],
+                                  )
+                                : null,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: active
+                                ? <BoxShadow>[
+                                    BoxShadow(
+                                      color: diff.accentColor
+                                          .withValues(alpha: 0.36),
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Text(
+                            diff.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color:
+                                  active ? Colors.white : GameColors.brandNavy,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -6162,10 +6428,10 @@ class _GraphicsQualitySelector extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(12),
+        color: const Color(0xFFE9EFF6),
+        borderRadius: BorderRadius.circular(13),
         border: Border.all(
-          color: GameColors.panelBorder.withValues(alpha: 0.1),
+          color: GameColors.panelBorder.withValues(alpha: 0.12),
         ),
       ),
       child: Row(
@@ -6177,27 +6443,53 @@ class _GraphicsQualitySelector extends StatelessWidget {
                 builder: (BuildContext context) {
                   final GraphicsQuality quality = GraphicsQuality.values[i];
                   final bool active = quality == selected;
-                  return Material(
-                    color: active ? const Color(0xFF0284C7) : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
-                    child: InkWell(
-                      onTap: () => onSelected(quality),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 36),
-                        alignment: Alignment.center,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        child: Text(
-                          quality.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: active ? Colors.white : GameColors.brandNavy,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
+                  return PressDepth3D(
+                    pressedScale: 0.96,
+                    pressedOffsetY: 1.5,
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(9),
+                      child: InkWell(
+                        onTap: () => onSelected(quality),
+                        borderRadius: BorderRadius.circular(9),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 36),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: active
+                                ? const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: <Color>[
+                                      Color(0xFF38BDF8),
+                                      Color(0xFF0284C7),
+                                    ],
+                                  )
+                                : null,
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: active
+                                ? const <BoxShadow>[
+                                    BoxShadow(
+                                      color: Color(0xFF0369A1),
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                          child: Text(
+                            quality.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color:
+                                  active ? Colors.white : GameColors.brandNavy,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -6224,26 +6516,17 @@ class _Modern3DCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: width),
-      child: Container(
-        width: double.infinity,
+    return StaggeredEntrance3D(
+      durationMs: 200,
+      offsetY: 12,
+      child: DimensionalCard3D(
+        maxWidth: width,
         padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: GameColors.panelSurface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: GameColors.panelBorder.withValues(alpha: 0.14),
-            width: 1.5,
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x300F2744),
-              blurRadius: 28,
-              offset: Offset(0, 14),
-            ),
-          ],
-        ),
+        borderRadius: 22,
+        topColor: Colors.white,
+        bottomColor: const Color(0xFFF6FAFF),
+        elevationOffset: 5,
+        glowColor: const Color(0x300F2744),
         child: child,
       ),
     );
@@ -6265,31 +6548,48 @@ class _TactileButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onPressed,
+    final Color topColor = Color.lerp(color, Colors.white, 0.20) ?? color;
+    return PressDepth3D(
+      child: Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: shadowColor,
-                offset: const Offset(0, 4),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: 48,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[topColor, color],
               ),
-            ],
-          ),
-          child: Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15.5,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.28),
+                width: 1.1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: shadowColor,
+                  offset: const Offset(0, 4),
+                ),
+                BoxShadow(
+                  color: color.withValues(alpha: 0.22),
+                  blurRadius: 10,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.5,
+              ),
             ),
           ),
         ),
@@ -6493,33 +6793,46 @@ class _RankProgressButton extends StatelessWidget {
     final RankBadge? next = RankBadge.nextAfter(badge);
     final double progress = RankBadge.progressInRank(goldenCoins);
 
-    return Material(
-      color: badge.category.badgeBgColor,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: badge.category.primaryColor.withValues(alpha: 0.55),
-              width: 1.2,
+    return PressDepth3D(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(13),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(13),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[
+                  Colors.white,
+                  badge.category.badgeBgColor,
+                ],
+              ),
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(
+                color: badge.category.primaryColor.withValues(alpha: 0.55),
+                width: 1.2,
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: badge.category.primaryColor.withValues(alpha: 0.2),
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  SizedBox(
-                    width: 26,
-                    height: 26,
-                    child: CustomPaint(
-                      painter: RankBadgePainter(badge: badge),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    AnimatedRankBadge3D(
+                      badge: badge,
+                      size: 28,
+                      enableGlow: false,
                     ),
-                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Column(
@@ -6616,6 +6929,7 @@ class _RankProgressButton extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

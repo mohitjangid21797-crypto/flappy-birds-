@@ -6,6 +6,7 @@ import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
 import 'pixel_sprites.dart';
+import 'ui_3d.dart';
 
 class BirdShop extends StatelessWidget {
   const BirdShop({
@@ -55,23 +56,13 @@ class BirdShop extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
+        DimensionalCard3D(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: GameColors.panelBorder.withValues(alpha: 0.14),
-              width: 1.2,
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x120F2744),
-                blurRadius: 12,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
+          borderRadius: 18,
+          topColor: Colors.white,
+          bottomColor: const Color(0xFFF5FAFF),
+          lipColor: const Color(0x1E0F2744),
+          elevationOffset: 3,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -81,14 +72,37 @@ class BirdShop extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'ELITE BIRD SHOP',
-                          style: TextStyle(
-                            color: GameColors.brandNavy,
-                            fontSize: 15,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.4,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xFF38BDF8),
+                                    Color(0xFF0284C7),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            const Flexible(
+                              child: Text(
+                                'ELITE BIRD SHOP',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: GameColors.brandNavy,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -109,19 +123,34 @@ class BirdShop extends StatelessWidget {
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE0F2FE),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: const Color(0xFF0284C7).withValues(alpha: 0.35),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFFF0F9FF),
+                          Color(0xFFE0F2FE),
+                          Color(0xFFBAE6FD),
+                        ],
                       ),
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(
+                        color: const Color(0xFF0284C7).withValues(alpha: 0.45),
+                        width: 1.2,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x240284C7),
+                          offset: Offset(0, 2),
+                        ),
+                      ],
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const DiamondIcon(size: 14),
                         const SizedBox(width: 4),
-                        Text(
-                          '$diamonds',
+                        AnimatedMetricText(
+                          value: diamonds,
                           style: const TextStyle(
                             color: Color(0xFF0369A1),
                             fontSize: 13.5,
@@ -136,12 +165,15 @@ class BirdShop extends StatelessWidget {
               if (shopFeedback != null) ...[
                 const SizedBox(height: 8),
                 Container(
-                  padding: const EdgeInsets.only(top: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
-                    border: Border(
-                      top: BorderSide(
-                        color: GameColors.panelBorder.withValues(alpha: 0.10),
-                      ),
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: const Color(0xFF10B981).withValues(alpha: 0.4),
                     ),
                   ),
                   child: Text(
@@ -284,7 +316,13 @@ class _PremiumSkinCard extends StatelessWidget {
         duration: const Duration(milliseconds: 250),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: equipped
+                ? <Color>[Colors.white, const Color(0xFFF0F9FF)]
+                : <Color>[Colors.white, const Color(0xFFF8FBFF)],
+          ),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: isJustUnlocked
@@ -293,16 +331,24 @@ class _PremiumSkinCard extends StatelessWidget {
                     ? GameColors.accentSky
                     : (owned
                         ? const Color(0xFF10B981).withValues(alpha: 0.6)
-                        : GameColors.panelBorder.withValues(alpha: 0.14))),
+                        : GameColors.panelBorder.withValues(alpha: 0.16))),
             width: isJustUnlocked || equipped ? 2.2 : 1.2,
           ),
           boxShadow: [
             BoxShadow(
               color: isJustUnlocked
+                  ? const Color(0xFF0284C7).withValues(alpha: 0.35)
+                  : (equipped
+                      ? GameColors.accentSky.withValues(alpha: 0.25)
+                      : const Color(0x1C0F2744)),
+              offset: const Offset(0, 3),
+            ),
+            BoxShadow(
+              color: isJustUnlocked
                   ? const Color(0x380284C7)
                   : const Color(0x140F2744),
-              blurRadius: isJustUnlocked ? 18 : 14,
-              offset: const Offset(0, 4),
+              blurRadius: isJustUnlocked ? 20 : 16,
+              offset: const Offset(0, 6),
             ),
           ],
         ),
@@ -311,59 +357,94 @@ class _PremiumSkinCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Tooltip(
-                  message: 'Inspect ${skin.label} in 3D',
-                  child: Material(
-                    color: skin.accentGlow.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      onTap: onInspect,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        width: 68,
-                        height: 54,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: skin.primaryMid.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            AnimatedBirdPreview(
-                              skin: BirdSkin.skyCap,
-                              premiumSkin: skin,
-                              phaseOffset: skin.index * 0.9,
+                PressDepth3D(
+                  child: Tooltip(
+                    message: 'Inspect ${skin.label} in 3D',
+                    child: Material(
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(13),
+                      child: InkWell(
+                        onTap: onInspect,
+                        borderRadius: BorderRadius.circular(13),
+                        child: Container(
+                          width: 72,
+                          height: 58,
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              colors: [
+                                skin.accentGlow.withValues(alpha: 0.28),
+                                skin.accentGlow.withValues(alpha: 0.08),
+                              ],
                             ),
-                            if (onInspect != null)
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: skin.primaryMid.withValues(alpha: 0.42),
+                              width: 1.3,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: skin.primaryMid.withValues(alpha: 0.18),
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
                               Positioned(
-                                right: 3,
-                                bottom: 3,
+                                bottom: 6,
+                                left: 14,
+                                right: 14,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 1,
-                                  ),
+                                  height: 6,
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.92),
-                                    borderRadius: BorderRadius.circular(4),
-                                    border: Border.all(
-                                      color: GameColors.panelBorder
-                                          .withValues(alpha: 0.18),
-                                    ),
-                                  ),
-                                  child: const Text(
-                                    '3D',
-                                    style: TextStyle(
-                                      color: GameColors.brandNavy,
-                                      fontSize: 8,
-                                      fontWeight: FontWeight.w900,
-                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                    color: GameColors.brandNavy
+                                        .withValues(alpha: 0.14),
                                   ),
                                 ),
                               ),
-                          ],
+                              AnimatedBirdPreview(
+                                skin: BirdSkin.skyCap,
+                                premiumSkin: skin,
+                                phaseOffset: skin.index * 0.9,
+                              ),
+                              if (onInspect != null)
+                                Positioned(
+                                  right: 3,
+                                  bottom: 3,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.94),
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                        color: GameColors.panelBorder
+                                            .withValues(alpha: 0.20),
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0x1A0F2744),
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Text(
+                                      '3D',
+                                      style: TextStyle(
+                                        color: GameColors.brandNavy,
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -545,52 +626,81 @@ class _PremiumSkinCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Material(
-                color: canAfford
-                    ? const Color(0xFF0284C7)
-                    : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  onTap: onPurchase,
+              PressDepth3D(
+                child: Material(
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: canAfford
-                          ? null
-                          : Border.all(
-                              color:
-                                  GameColors.panelBorder.withValues(alpha: 0.14),
-                            ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            canAfford
-                                ? 'Unlock · ${skin.diamondPrice}'
-                                : 'Need $deficit more ($diamonds/${skin.diamondPrice})',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color:
-                                  canAfford ? Colors.white : const Color(0xFF64748B),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
+                  child: InkWell(
+                    onTap: onPurchase,
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 44),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: canAfford
+                            ? const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0xFF38BDF8),
+                                  Color(0xFF0284C7),
+                                ],
+                              )
+                            : const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Color(0xFFF8FAFC),
+                                  Color(0xFFF1F5F9),
+                                ],
+                              ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: canAfford
+                            ? Border.all(
+                                color: const Color(0xFF7DD3FC)
+                                    .withValues(alpha: 0.7),
+                              )
+                            : Border.all(
+                                color: GameColors.panelBorder
+                                    .withValues(alpha: 0.16),
+                              ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: canAfford
+                                ? const Color(0xFF0369A1)
+                                : const Color(0xFFCBD5E1),
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              canAfford
+                                  ? 'Unlock · ${skin.diamondPrice}'
+                                  : 'Need $deficit more ($diamonds/${skin.diamondPrice})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: canAfford
+                                    ? Colors.white
+                                    : const Color(0xFF64748B),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        const DiamondIcon(size: 12),
-                      ],
+                          const SizedBox(width: 4),
+                          const DiamondIcon(size: 12),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -599,25 +709,55 @@ class _PremiumSkinCard extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: Material(
-                      color: equipped ? GameColors.brandNavy : GameColors.accentSky,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: onEquip,
+                    child: PressDepth3D(
+                      child: Material(
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 10,
-                          ),
-                          child: Text(
-                            equipped ? 'Equipped · Fly' : 'Equip Bird',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
+                        child: InkWell(
+                          onTap: onEquip,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: equipped
+                                  ? const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0xFF1E3A8A),
+                                        GameColors.brandNavy,
+                                      ],
+                                    )
+                                  : const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0xFF38BDF8),
+                                        GameColors.accentSky,
+                                      ],
+                                    ),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: equipped
+                                      ? const Color(0xFF0A1628)
+                                      : GameColors.accentSkyDark,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Text(
+                              equipped ? 'Equipped · Fly' : 'Equip Bird',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
                         ),
@@ -626,60 +766,91 @@ class _PremiumSkinCard extends StatelessWidget {
                   ),
                   if (onUpgrade != null) ...[
                     const SizedBox(width: 8),
-                    Material(
-                      color: isMaxUpgrade
-                          ? const Color(0xFFECFDF5)
-                          : (canUpgrade
-                              ? const Color(0xFF0284C7)
-                              : const Color(0xFFF1F5F9)),
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: isMaxUpgrade ? null : onUpgrade,
+                    PressDepth3D(
+                      enabled: !isMaxUpgrade,
+                      child: Material(
+                        color: Colors.transparent,
                         borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: isMaxUpgrade
-                                ? Border.all(color: const Color(0xFF10B981))
-                                : (canUpgrade
-                                    ? null
-                                    : Border.all(
-                                        color: GameColors.panelBorder
-                                            .withValues(alpha: 0.14),
-                                      )),
-                          ),
-                          child: isMaxUpgrade
-                              ? const Text(
-                                  'MAX Lv5',
-                                  style: TextStyle(
-                                    color: Color(0xFF15803D),
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                )
-                              : Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'Up +1 · $upgradeCost',
-                                      style: TextStyle(
+                        child: InkWell(
+                          onTap: isMaxUpgrade ? null : onUpgrade,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 44),
+                            alignment: Alignment.center,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: isMaxUpgrade
+                                  ? const LinearGradient(
+                                      colors: [
+                                        Color(0xFFECFDF5),
+                                        Color(0xFFD1FAE5),
+                                      ],
+                                    )
+                                  : (canUpgrade
+                                      ? const LinearGradient(
+                                          begin: Alignment.topCenter,
+                                          end: Alignment.bottomCenter,
+                                          colors: [
+                                            Color(0xFF38BDF8),
+                                            Color(0xFF0284C7),
+                                          ],
+                                        )
+                                      : const LinearGradient(
+                                          colors: [
+                                            Color(0xFFF8FAFC),
+                                            Color(0xFFF1F5F9),
+                                          ],
+                                        )),
+                              borderRadius: BorderRadius.circular(12),
+                              border: isMaxUpgrade
+                                  ? Border.all(color: const Color(0xFF10B981))
+                                  : (canUpgrade
+                                      ? null
+                                      : Border.all(
+                                          color: GameColors.panelBorder
+                                              .withValues(alpha: 0.14),
+                                        )),
+                              boxShadow: isMaxUpgrade
+                                  ? null
+                                  : [
+                                      BoxShadow(
                                         color: canUpgrade
-                                            ? Colors.white
-                                            : const Color(0xFF64748B),
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w900,
+                                            ? const Color(0xFF0369A1)
+                                            : const Color(0xFFCBD5E1),
+                                        offset: const Offset(0, 3),
                                       ),
+                                    ],
+                            ),
+                            child: isMaxUpgrade
+                                ? const Text(
+                                    'MAX Lv5',
+                                    style: TextStyle(
+                                      color: Color(0xFF15803D),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
                                     ),
-                                    const SizedBox(width: 3),
-                                    const DiamondIcon(size: 11),
-                                  ],
-                                ),
+                                  )
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Up +1 · $upgradeCost',
+                                        style: TextStyle(
+                                          color: canUpgrade
+                                              ? Colors.white
+                                              : const Color(0xFF64748B),
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      const DiamondIcon(size: 11),
+                                    ],
+                                  ),
+                          ),
                         ),
                       ),
                     ),
@@ -720,13 +891,31 @@ class _ShopStatBar extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: value,
-              minHeight: 6,
-              backgroundColor: const Color(0xFFE2E8F0),
-              valueColor: AlwaysStoppedAnimation<Color>(color),
+          child: Container(
+            height: 7,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE2E8F0),
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: GameColors.panelBorder.withValues(alpha: 0.08),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: value.clamp(0.05, 1.0),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color.lerp(color, Colors.white, 0.32)!,
+                        color,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
