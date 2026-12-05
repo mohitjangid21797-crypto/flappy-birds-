@@ -8,11 +8,14 @@ import 'game_config.dart';
 import 'game_state.dart';
 import 'heart_icon.dart';
 import 'pixel_sprites.dart';
+import 'progress_storage.dart';
 import 'ui_3d.dart';
 
 class HomeDashboardView extends StatelessWidget {
   const HomeDashboardView({
     super.key,
+    this.playerName = PlayerProgressSnapshot.defaultPlayerName,
+    this.onUpdatePlayerName,
     required this.playerLevel,
     required this.highestLevel,
     required this.bestScore,
@@ -45,6 +48,8 @@ class HomeDashboardView extends StatelessWidget {
     required this.onSelectGraphicsQuality,
   });
 
+  final String playerName;
+  final ValueChanged<String>? onUpdatePlayerName;
   final int playerLevel;
   final int highestLevel;
   final int bestScore;
@@ -301,6 +306,7 @@ class HomeDashboardView extends StatelessWidget {
                                       children: [
                                         Expanded(
                                           child: _buildProfileIdentity(
+                                            context: context,
                                             activeBird: activeBird,
                                             upgradeLv: upgradeLv,
                                             isHomeMatch: isHomeMatch,
@@ -320,6 +326,7 @@ class HomeDashboardView extends StatelessWidget {
                                     )
                                   else ...[
                                     _buildProfileIdentity(
+                                      context: context,
                                       activeBird: activeBird,
                                       upgradeLv: upgradeLv,
                                       isHomeMatch: isHomeMatch,
@@ -644,7 +651,223 @@ class HomeDashboardView extends StatelessWidget {
     );
   }
 
+  Future<void> _showEditProfileDialog(
+    BuildContext context,
+    String currentName,
+  ) async {
+    final TextEditingController controller =
+        TextEditingController(text: currentName);
+    String? errorMessage;
+
+    await showDialog<void>(
+      context: context,
+      barrierColor: GameColors.brandNavy.withValues(alpha: 0.45),
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (BuildContext ctx, StateSetter setLocalState) {
+            void trySave() {
+              final String trimmed =
+                  controller.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+              if (trimmed.isEmpty) {
+                setLocalState(() {
+                  errorMessage = 'Username cannot be empty.';
+                });
+                return;
+              }
+              final String validName = PlayerProgressSnapshot.sanitizePlayerName(
+                trimmed,
+                fallback: currentName,
+              );
+              onUpdatePlayerName?.call(validName);
+              Navigator.of(dialogContext).pop();
+            }
+
+            return Dialog(
+              backgroundColor: Colors.transparent,
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 24,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: DimensionalCard3D(
+                  padding: const EdgeInsets.all(18),
+                  borderRadius: 22,
+                  elevationOffset: 6,
+                  graphicsQuality: graphicsQuality,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 36,
+                            height: 36,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE0F2FE),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                color: const Color(0xFF38BDF8)
+                                    .withValues(alpha: 0.45),
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.edit_rounded,
+                              color: Color(0xFF0284C7),
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'PLAYER PROFILE',
+                                  style: TextStyle(
+                                    color: Color(0xFF0284C7),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.0,
+                                  ),
+                                ),
+                                Text(
+                                  'Edit Profile',
+                                  style: TextStyle(
+                                    color: GameColors.brandNavy,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Username',
+                        style: TextStyle(
+                          color: GameColors.brandNavy,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: controller,
+                        autofocus: true,
+                        maxLength: PlayerProgressSnapshot.maxPlayerNameLength,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => trySave(),
+                        onChanged: (_) {
+                          if (errorMessage != null) {
+                            setLocalState(() => errorMessage = null);
+                          }
+                        },
+                        style: const TextStyle(
+                          color: GameColors.brandNavy,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: 'Enter player name',
+                          errorText: errorMessage,
+                          filled: true,
+                          fillColor: const Color(0xFFF8FAFC),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 11,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: GameColors.panelBorder
+                                  .withValues(alpha: 0.18),
+                            ),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(
+                              color: GameColors.panelBorder
+                                  .withValues(alpha: 0.18),
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF0284C7),
+                              width: 1.8,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextButton(
+                              onPressed: () =>
+                                  Navigator.of(dialogContext).pop(),
+                              style: TextButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                backgroundColor: const Color(0xFFF1F5F9),
+                                foregroundColor: GameColors.brandNavy,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Cancel',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: trySave,
+                              style: ElevatedButton.styleFrom(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                backgroundColor: const Color(0xFF0284C7),
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              child: const Text(
+                                'Save',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    controller.dispose();
+  }
+
   Widget _buildProfileIdentity({
+    required BuildContext context,
     required ActiveBirdProfile activeBird,
     required int upgradeLv,
     required bool isHomeMatch,
@@ -654,6 +877,9 @@ class HomeDashboardView extends StatelessWidget {
     required int remainingPillars,
     required double levelProgress,
   }) {
+    final String resolvedName = PlayerProgressSnapshot.sanitizePlayerName(
+      playerName,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -723,14 +949,61 @@ class HomeDashboardView extends StatelessWidget {
                 runSpacing: 4,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  const Text(
-                    'You',
-                    style: TextStyle(
+                  Text(
+                    resolvedName,
+                    style: const TextStyle(
                       color: GameColors.brandNavy,
                       fontSize: 18,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
+                  if (onUpdatePlayerName != null)
+                    PressDepth3D(
+                      pressedScale: 0.95,
+                      pressedOffsetY: 1.5,
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(8),
+                        child: InkWell(
+                          onTap: () =>
+                              _showEditProfileDialog(context, resolvedName),
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFE0F2FE),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: const Color(0xFF38BDF8)
+                                    .withValues(alpha: 0.55),
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.edit_rounded,
+                                  size: 12.5,
+                                  color: Color(0xFF0284C7),
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Edit Profile',
+                                  style: TextStyle(
+                                    color: Color(0xFF0369A1),
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 7,

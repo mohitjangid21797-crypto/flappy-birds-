@@ -365,4 +365,8 @@ class SoundController {
   String? loadAchievementsJson() => readWebAchievements();
 
   void saveAchievementsJson(String json) => writeWebAchievements(json);
+
+  String? loadPlayerName() => readWebPlayerName();
+
+  void savePlayerName(String name) => writeWebPlayerName(name);
 }

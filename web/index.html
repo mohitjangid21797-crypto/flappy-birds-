@@ -862,6 +862,24 @@
           window.localStorage.setItem('flappy_graphics_quality', String(quality));
         } catch (e) {}
       };
+
+      window.flappyGetPlayerName = function () {
+        try {
+          return window.localStorage.getItem('flappy_player_name') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetPlayerName = function (name) {
+        try {
+          if (!name) {
+            window.localStorage.removeItem('flappy_player_name');
+          } else {
+            window.localStorage.setItem('flappy_player_name', String(name));
+          }
+        } catch (e) {}
+      };
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

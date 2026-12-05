@@ -304,3 +304,9 @@ int? readWebLastHeartsRemaining() =>
 
 void writeWebLastHeartsRemaining(int hearts) =>
     _NativeLocalStorage.writeInt('flappy_last_hearts_remaining', hearts);
+
+String? readWebPlayerName() =>
+    _NativeLocalStorage.readString('flappy_player_name');
+
+void writeWebPlayerName(String name) =>
+    _NativeLocalStorage.writeString('flappy_player_name', name);

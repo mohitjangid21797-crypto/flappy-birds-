@@ -1,5 +1,5 @@
 {
-  "name": "Flappy Birds Game",
-  "description": "React rewrite of the flappy_birds_game Flutter application preserving its Material counter interface and state logic.",
+  "name": "Tap Flying Bird",
+  "description": "Tap Flying Bird — 3D animated daytime arcade game with collectible shield hearts and 3D obstacles by 2130 Group.",
   "requestFramePermissions": []
 }

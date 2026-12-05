@@ -587,3 +587,211 @@ class CoinProgression {
     return newly;
   }
 }
+
+enum MilestoneBannerKind {
+  rankUp,
+  levelUp,
+}
+
+class MilestoneBannerEvent {
+  const MilestoneBannerEvent({
+    required this.kind,
+    required this.duration,
+    this.level,
+    this.prevLevel,
+    this.rankBadge,
+    this.prevRankBadge,
+  });
+
+  final MilestoneBannerKind kind;
+  final double duration;
+  final int? level;
+  final int? prevLevel;
+  final RankBadge? rankBadge;
+  final RankBadge? prevRankBadge;
+
+  String get dedupeKey => switch (kind) {
+        MilestoneBannerKind.rankUp => 'rank:${rankBadge?.id ?? 'unknown'}',
+        MilestoneBannerKind.levelUp => 'level:${level ?? 0}',
+      };
+}
+
+class CoinPlacementCandidate {
+  const CoinPlacementCandidate({
+    required this.x,
+    required this.baseY,
+  });
+
+  final double x;
+  final double baseY;
+}
+
+class CoinSpacingHelper {
+  static double minHorizontalGapForSpeed(double speed) {
+    return math.max(92.0, math.min(156.0, speed * 0.42));
+  }
+
+  static double minClusterStepXForSpeed(double speed) {
+    return math.max(66.0, math.min(96.0, speed * 0.28));
+  }
+
+  static bool isInsidePlayableBounds(
+    double y,
+    double groundTop, {
+    double margin = 58.0,
+    double bobAmplitude = 0.0,
+  }) {
+    final double safeMargin = margin + bobAmplitude * 0.5;
+    return y >= safeMargin && y <= groundTop - safeMargin;
+  }
+
+  static bool hasSafeClearance({
+    required double x,
+    required double y,
+    required List<CoinPickup> existingCoins,
+    required List<DiamondPickup> existingDiamonds,
+    double minHorizontalGap = 92.0,
+    double minVerticalGap = 44.0,
+    double minEuclidean = 72.0,
+  }) {
+    for (final CoinPickup c in existingCoins) {
+      if (c.collected) continue;
+      final double dx = (x - c.x).abs();
+      final double dy = (y - c.baseY).abs();
+      if (dx < minHorizontalGap && dy < minVerticalGap) {
+        return false;
+      }
+      if (dx * dx + dy * dy < minEuclidean * minEuclidean) {
+        return false;
+      }
+    }
+    for (final DiamondPickup d in existingDiamonds) {
+      if (d.collected) continue;
+      final double dx = (x - d.x).abs();
+      final double dy = (y - d.baseY).abs();
+      if (dx < 84.0 && dy < 48.0) {
+        return false;
+      }
+      if (dx * dx + dy * dy < 68.0 * 68.0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static double clampSafeYForPipe(
+    double candidateY, {
+    required PipePair pipe,
+    required double groundTop,
+    required double bobAmplitude,
+  }) {
+    final double safeMinPlay = 58.0 + bobAmplitude;
+    final double safeMaxPlay = math.max(safeMinPlay, groundTop - 58.0 - bobAmplitude);
+
+    if (pipe.kind == ObstacleKind.skyDrone) {
+      final double droneRange = pipe.hoverAmplitude + PipePair.skyDroneHitRadius + 30.0 + bobAmplitude;
+      final double center = pipe.baseGapCenterY;
+      if ((candidateY - center).abs() < droneRange) {
+        final double above = center - droneRange;
+        final double below = center + droneRange;
+        if (above >= safeMinPlay &&
+            (below > safeMaxPlay || (candidateY - above).abs() <= (below - candidateY).abs())) {
+          return above.clamp(safeMinPlay, safeMaxPlay);
+        }
+        return below.clamp(safeMinPlay, safeMaxPlay);
+      }
+      return candidateY.clamp(safeMinPlay, safeMaxPlay);
+    }
+
+    final double halfGap = math.max(36.0, (pipe.gapHeight - pipe.gapPulseAmplitude) / 2);
+    final double padding = 28.0 + bobAmplitude * 0.6;
+    final double gapLo =
+        (pipe.baseGapCenterY - halfGap + pipe.hoverAmplitude + padding)
+            .clamp(safeMinPlay, safeMaxPlay);
+    final double gapHi =
+        (pipe.baseGapCenterY + halfGap - pipe.hoverAmplitude - padding)
+            .clamp(safeMinPlay, safeMaxPlay);
+    if (gapLo <= gapHi) {
+      return candidateY.clamp(gapLo, gapHi);
+    }
+    return pipe.baseGapCenterY.clamp(safeMinPlay, safeMaxPlay);
+  }
+
+  static List<CoinPlacementCandidate> generateSpawnCandidates({
+    required PipePair pipe,
+    required double? prevGapY,
+    required double pipeSpacing,
+    required double speed,
+    required double groundTop,
+    required int level,
+    required int spawnIndex,
+    required bool allowCluster,
+    required double bobAmplitude,
+    required double randValue,
+  }) {
+    final double pipeCenterX = pipe.x + GamePhysics.pipeWidth / 2;
+    final double safeMinPlay = 58.0 + bobAmplitude;
+    final double safeMaxPlay = math.max(safeMinPlay, groundTop - 58.0 - bobAmplitude);
+    final double baseOffset = CoinProgression.coinVerticalOffsetForLevel(level, spawnIndex);
+    final double anchorY = clampSafeYForPipe(
+      pipe.kind == ObstacleKind.skyDrone
+          ? (pipe.baseGapCenterY > groundTop * 0.5
+              ? pipe.baseGapCenterY - 82.0
+              : pipe.baseGapCenterY + 82.0)
+          : pipe.baseGapCenterY + baseOffset,
+      pipe: pipe,
+      groundTop: groundTop,
+      bobAmplitude: bobAmplitude,
+    );
+
+    if (allowCluster) {
+      final int count = randValue < 0.42 ? 3 : 2;
+      final double stepX = minClusterStepXForSpeed(speed);
+      final double corridorCenter = prevGapY != null
+          ? (prevGapY + pipe.baseGapCenterY) * 0.5
+          : anchorY;
+      final double leadStartX = pipeCenterX - pipeSpacing * 0.52;
+      final List<CoinPlacementCandidate> cluster = <CoinPlacementCandidate>[];
+      for (int i = 0; i < count; i++) {
+        final double t = count == 1 ? 0.5 : i / (count - 1);
+        final double cx = leadStartX + i * stepX;
+        final double arcOffset = math.sin(t * math.pi) * (spawnIndex.isEven ? -22.0 : 22.0);
+        final double lerpedY = corridorCenter + (anchorY - corridorCenter) * t + arcOffset;
+        final bool nearPipe =
+            cx >= pipe.x - 26.0 && cx <= pipe.x + GamePhysics.pipeWidth + 26.0;
+        final double cy = nearPipe
+            ? clampSafeYForPipe(
+                lerpedY,
+                pipe: pipe,
+                groundTop: groundTop,
+                bobAmplitude: bobAmplitude,
+              )
+            : lerpedY.clamp(safeMinPlay, safeMaxPlay);
+        cluster.add(CoinPlacementCandidate(x: cx, baseY: cy));
+      }
+      return cluster;
+    }
+
+    // Alternate between centered pillar gates and safe mid-corridor flight paths
+    final bool placeInApproach = prevGapY != null && spawnIndex % 3 == 0;
+    if (placeInApproach) {
+      final double midX = pipeCenterX - pipeSpacing * 0.48;
+      final double rawMidY =
+          (prevGapY + anchorY) * 0.5 + baseOffset * 0.5;
+      return <CoinPlacementCandidate>[
+        CoinPlacementCandidate(
+          x: midX,
+          baseY: rawMidY.clamp(safeMinPlay, safeMaxPlay),
+        ),
+      ];
+    }
+
+    return <CoinPlacementCandidate>[
+      CoinPlacementCandidate(
+        x: pipeCenterX,
+        baseY: anchorY,
+      ),
+    ];
+  }
+}
+

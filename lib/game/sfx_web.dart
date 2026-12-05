@@ -50,6 +50,12 @@ external String? _jsGetUnifiedSave();
 @JS('flappySetUnifiedSave')
 external void _jsSetUnifiedSave(String json);
 
+@JS('flappyGetPlayerName')
+external String? _jsGetPlayerName();
+
+@JS('flappySetPlayerName')
+external void _jsSetPlayerName(String name);
+
 @JS('flappyGetBestScore')
 external int? _jsGetBestScore();
 
@@ -619,5 +625,21 @@ int? readWebLastHeartsRemaining() {
 void writeWebLastHeartsRemaining(int hearts) {
   try {
     _jsSetLastHeartsRemaining(hearts);
+  } catch (_) {}
+}
+
+String? readWebPlayerName() {
+  try {
+    final String? val = _jsGetPlayerName();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebPlayerName(String name) {
+  try {
+    _jsSetPlayerName(name);
   } catch (_) {}
 }

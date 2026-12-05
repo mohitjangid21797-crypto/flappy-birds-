@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'package:flappy_birds_game/game/daily_challenge.dart';
 import 'package:flappy_birds_game/game/diamond_icon.dart';
 import 'package:flappy_birds_game/game/game_config.dart';
 import 'package:flappy_birds_game/game/game_state.dart';
@@ -232,8 +231,13 @@ void main() {
     expect(GamePhysics.obstacleHeartDamage(ObstacleKind.skyDrone), 2);
   });
 
-  test('Difficulty levels adjust pipe speed and gap size', () {
-    const GameMode mode = GameMode.coinRun;
+  test('Difficulty levels adjust pipe speed and gap size for Classic and Speed Up', () {
+    expect(GameMode.values.length, 2);
+    expect(GameMode.values.map((GameMode m) => m.label).toList(), <String>[
+      'Classic',
+      'Speed Up',
+    ]);
+    const GameMode mode = GameMode.classic;
     expect(
       mode.pipeSpeedFor(DifficultyLevel.easy),
       lessThan(mode.pipeSpeedFor(DifficultyLevel.normal)),
@@ -252,35 +256,106 @@ void main() {
     );
   });
 
-  test('Daily Challenge assigns fixed 24h seed and records personal Golden Coin runs', () {
-    final DailyCourseProfile p1 =
-        DailyChallengeService.getCourseProfile('2026-12-01');
-    final DailyCourseProfile p2 =
-        DailyChallengeService.getCourseProfile('2026-12-01');
-    final DailyCourseProfile otherDay =
-        DailyChallengeService.getCourseProfile('2026-12-02');
-
-    expect(p1.seed, p2.seed);
-    expect(p1.pipeSpeed, p2.pipeSpeed);
-    expect(p1.pipeGap, p2.pipeGap);
-    expect(p1.seed, isNot(otherDay.seed));
-
-    final SeededRng rngA = SeededRng(p1.seed);
-    final SeededRng rngB = SeededRng(p1.seed);
-    expect(rngA.nextDouble(), closeTo(rngB.nextDouble(), 1e-12));
-    expect(rngA.nextDouble(), closeTo(rngB.nextDouble(), 1e-12));
-
-    final result = DailyChallengeService.recordRun(
-      current: DailyChallengeStorage.empty('2026-12-01'),
-      score: 25,
-      coinsCollected: 4,
-      skin: BirdSkin.skyCap,
-      dateKey: '2026-12-01',
+  test('CoinSpacingHelper enforces safe spacing, bounds, obstacle avoidance, and cluster separation', () {
+    final PipePair pipe = PipePair(
+      x: 420,
+      baseGapCenterY: 260,
+      gapHeight: 168,
+      kind: ObstacleKind.emeraldCylinder,
+      hoverAmplitude: 0,
+      hoverSpeed: 0,
+      phase: 0,
+      gapPulseAmplitude: 0,
+      gapPulseSpeed: 0,
     );
-    expect(result.isNewDailyBest, isTrue);
-    expect(result.storage.bestScore, 25);
-    expect(result.storage.runs.first.coinsCollected, 4);
-    expect(GameMode.dailyChallenge.coinsEnabled, isTrue);
+
+    final List<CoinPlacementCandidate> single =
+        CoinSpacingHelper.generateSpawnCandidates(
+      pipe: pipe,
+      prevGapY: 240,
+      pipeSpacing: 260,
+      speed: 230,
+      groundTop: 540,
+      level: 2,
+      spawnIndex: 3,
+      allowCluster: false,
+      bobAmplitude: 6,
+      randValue: 0.5,
+    );
+    expect(single.length, 1);
+    expect(
+      CoinSpacingHelper.isInsidePlayableBounds(
+        single.first.baseY,
+        540,
+        bobAmplitude: 6,
+      ),
+      isTrue,
+    );
+
+    final List<CoinPickup> existing = <CoinPickup>[
+      CoinPickup(
+        x: single.first.x,
+        baseY: single.first.baseY,
+        phase: 0,
+      ),
+    ];
+    expect(
+      CoinSpacingHelper.hasSafeClearance(
+        x: single.first.x + 8,
+        y: single.first.baseY + 4,
+        existingCoins: existing,
+        existingDiamonds: const <DiamondPickup>[],
+        minHorizontalGap: CoinSpacingHelper.minHorizontalGapForSpeed(230),
+      ),
+      isFalse,
+    );
+    expect(
+      CoinSpacingHelper.hasSafeClearance(
+        x: single.first.x + 140,
+        y: single.first.baseY,
+        existingCoins: existing,
+        existingDiamonds: const <DiamondPickup>[],
+        minHorizontalGap: CoinSpacingHelper.minHorizontalGapForSpeed(230),
+      ),
+      isTrue,
+    );
+
+    final List<CoinPlacementCandidate> cluster =
+        CoinSpacingHelper.generateSpawnCandidates(
+      pipe: pipe,
+      prevGapY: 240,
+      pipeSpacing: 264,
+      speed: 260,
+      groundTop: 540,
+      level: 4,
+      spawnIndex: 6,
+      allowCluster: true,
+      bobAmplitude: 8,
+      randValue: 0.2,
+    );
+    expect(cluster.length, 3);
+    for (int i = 1; i < cluster.length; i++) {
+      expect(
+        (cluster[i].x - cluster[i - 1].x).abs(),
+        greaterThanOrEqualTo(
+          CoinSpacingHelper.minClusterStepXForSpeed(260) - 0.1,
+        ),
+      );
+    }
+
+    const MilestoneBannerEvent rankEv = MilestoneBannerEvent(
+      kind: MilestoneBannerKind.rankUp,
+      duration: 2.6,
+      rankBadge: RankBadge.silver,
+    );
+    const MilestoneBannerEvent levelEv = MilestoneBannerEvent(
+      kind: MilestoneBannerKind.levelUp,
+      duration: 2.0,
+      level: 2,
+      prevLevel: 1,
+    );
+    expect(rankEv.dedupeKey, 'rank:silver');
+    expect(levelEv.dedupeKey, 'level:2');
   });
 
   test('Rank system has strictly 7 ranks (Bronze..Grandmaster) without Roman numerals', () {
@@ -320,7 +395,7 @@ void main() {
     expect(RankBadge.nextAfter(RankBadge.values.last), isNull);
 
     expect(GamePhysics.goldenCoinSpawnInterval, 2);
-    expect(GamePhysics.classicGoldenCoinPillars, 8);
+    expect(GamePhysics.classicGoldenCoinPillars, 3);
   });
 
   test('Free Fire rare Diamond logic scales scarcity and difficulty with level', () {
@@ -369,6 +444,7 @@ void main() {
       expect(initial.goldenCoins, 0);
 
       final PlayerProgressSnapshot afterRun = initial.copyWith(
+        playerName: '  Sky   AcePilotExceedingLength  ',
         totalPillars: 125,
         currentLevel: 3,
         highestLevel: 3,
@@ -390,10 +466,15 @@ void main() {
         bgmEnabled: false,
         graphicsQuality: 'low',
       );
-      store1.saveSnapshot(afterRun, immediate: true);
+      expect(afterRun.playerName.length, lessThanOrEqualTo(18));
+      final PlayerProgressSnapshot namedRun = afterRun.copyWith(
+        playerName: '  Sky Wing  ',
+      );
+      expect(namedRun.playerName, 'Sky Wing');
+      store1.saveSnapshot(namedRun, immediate: true);
 
       store1.saveSnapshot(
-        afterRun.copyWith(diamonds: 65),
+        namedRun.copyWith(diamonds: 65),
         immediate: true,
       );
       setNativeStorageDirForTesting(tmpDir.path);
@@ -402,6 +483,7 @@ void main() {
       final ProgressStorageService store2 = ProgressStorageService(sfx2);
       final PlayerProgressSnapshot restored = store2.load('2026-12-04');
 
+      expect(restored.playerName, 'Sky Wing');
       expect(restored.currentLevel, 3);
       expect(restored.highestLevel, 3);
       expect(restored.bestScore, 44);
@@ -440,6 +522,7 @@ void main() {
       final ProgressStorageService store3 =
           ProgressStorageService(SoundController());
       final PlayerProgressSnapshot recovered = store3.load('2026-12-04');
+      expect(recovered.playerName, 'Sky Wing');
       expect(recovered.currentLevel, 3);
       expect(recovered.bestScore, 44);
       expect(recovered.totalDistance, 740);
@@ -486,10 +569,11 @@ void main() {
     expect(find.text('LV 1'), findsOneWidget);
     expect(find.text('COINS'), findsOneWidget);
     expect(find.text('DIAMONDS'), findsOneWidget);
-    expect(find.text('Coin Run'), findsOneWidget);
     expect(find.text('Classic'), findsOneWidget);
     expect(find.text('Speed Up'), findsOneWidget);
-    expect(find.text('Daily Challenge'), findsOneWidget);
+    expect(find.text('Coin Run'), findsNothing);
+    expect(find.text('Daily Challenge'), findsNothing);
+    expect(find.text('Daily Runs'), findsNothing);
     expect(find.text('PLAY'), findsOneWidget);
     expect(find.text('Store'), findsOneWidget);
     expect(find.text('Home'), findsOneWidget);
@@ -595,6 +679,21 @@ void main() {
     expect(find.text('BIRD COLLECTION'), findsNothing);
     expect(find.text('Open Bird Store →'), findsNothing);
 
+    // 4b. Test Editable Player Profile dialog on Home dashboard
+    expect(find.text('Player'), findsOneWidget);
+    expect(find.text('Edit Profile'), findsOneWidget);
+    await tester.tap(find.text('Edit Profile'));
+    await pumpUiTransition();
+    expect(find.text('Username'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.tap(find.text('Save'));
+    await tester.pump();
+    expect(find.text('Username cannot be empty.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '  Ace Pilot  ');
+    await tester.tap(find.text('Save'));
+    await pumpUiTransition();
+    expect(find.text('Ace Pilot'), findsOneWidget);
+
     // Change difficulty & return to Main Screen
     final Finder easyBtn = find.text('Easy');
     await tester.ensureVisible(easyBtn);
@@ -603,11 +702,11 @@ void main() {
     await tester.tap(find.text('Back'));
     await pumpUiTransition();
 
-    // 5. Select Daily Challenge mode & start gameplay
+    // 5. Select Speed Up mode & start gameplay (username shown in Ready lobby)
+    expect(find.textContaining('Ace Pilot'), findsOneWidget);
     expect(find.byType(HeartIcon), findsNothing);
-    await tester.tap(find.text('Daily Challenge'));
+    await tester.tap(find.text('Speed Up'));
     await tester.pump();
-    expect(find.text('Daily Runs'), findsOneWidget);
 
     await tester.tapAt(const Offset(120, 200));
     await tester.pump(const Duration(milliseconds: 50));

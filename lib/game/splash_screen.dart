@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'daily_challenge.dart';
 import 'game_config.dart';
 import 'progress_storage.dart';
 import 'sfx.dart';
@@ -14,15 +13,11 @@ class SplashBootPayload {
     required this.sfx,
     required this.progressStorage,
     required this.snapshot,
-    required this.dailyDateKey,
-    required this.dailyStorage,
   });
 
   final SoundController sfx;
   final ProgressStorageService progressStorage;
   final PlayerProgressSnapshot snapshot;
-  final String dailyDateKey;
-  final DailyChallengeStorage dailyStorage;
 }
 
 class SplashScreen extends StatefulWidget {
@@ -88,12 +83,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _runInitialization() async {
-    final String todayKey = DailyChallengeService.getDailyDateKey();
     PlayerProgressSnapshot snapshot;
     try {
-      snapshot = _storage.load(todayKey);
+      snapshot = _storage.load();
     } catch (_) {
-      snapshot = PlayerProgressSnapshot.defaults(todayKey);
+      snapshot = PlayerProgressSnapshot.defaults();
     }
 
     _sfx.muted = snapshot.muted;
@@ -147,8 +141,6 @@ class _SplashScreenState extends State<SplashScreen>
       sfx: _sfx,
       progressStorage: _storage,
       snapshot: snapshot,
-      dailyDateKey: todayKey,
-      dailyStorage: snapshot.dailyStorage,
     );
     _initDone = true;
     setState(() {

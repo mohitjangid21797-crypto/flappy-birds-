@@ -277,73 +277,49 @@ class RankBadge {
 }
 
 enum GameMode {
-  coinRun,
   classic,
   speedUp,
-  dailyChallenge,
 }
 
 extension GameModeConfig on GameMode {
   String get label => switch (this) {
-        GameMode.coinRun => 'Coin Run',
         GameMode.classic => 'Classic',
         GameMode.speedUp => 'Speed Up',
-        GameMode.dailyChallenge => 'Daily Challenge',
       };
 
   String get subtitle => switch (this) {
-        GameMode.coinRun =>
-          '3D moving gates & collectible Golden Coins for rank progression',
         GameMode.classic =>
-          'Pure arcade run through 3D sky pillars with milestone coins',
-        GameMode.speedUp => 'Speed ramps up every point + bonus Golden Coins',
-        GameMode.dailyChallenge =>
-          'Fixed 24h seeded course — beat your daily best',
+          'Balanced 3D sky pillars with well-spaced Golden Coins',
+        GameMode.speedUp =>
+          'Speed ramps up every point + dynamic Golden Coin arcs',
       };
 
   double get pipeSpeed => switch (this) {
-        GameMode.coinRun => 215.0,
         GameMode.classic => 220.0,
-        GameMode.speedUp => 210.0,
-        GameMode.dailyChallenge => 220.0,
+        GameMode.speedUp => 212.0,
       };
 
   double get pipeGap => switch (this) {
-        GameMode.coinRun => 156.0,
-        GameMode.classic => 148.0,
+        GameMode.classic => 152.0,
         GameMode.speedUp => 152.0,
-        GameMode.dailyChallenge => 148.0,
       };
 
   double pipeSpeedFor(DifficultyLevel difficulty) =>
-      this == GameMode.dailyChallenge
-          ? pipeSpeed
-          : pipeSpeed + difficulty.speedDelta;
+      pipeSpeed + difficulty.speedDelta;
 
   double pipeGapFor(DifficultyLevel difficulty) =>
-      this == GameMode.dailyChallenge
-          ? pipeGap
-          : pipeGap + difficulty.gapDelta;
+      pipeGap + difficulty.gapDelta;
 
   double get pipeSpacing => switch (this) {
-        GameMode.coinRun => 268.0,
-        GameMode.classic => 256.0,
-        GameMode.speedUp => 262.0,
-        GameMode.dailyChallenge => 256.0,
+        GameMode.classic => 260.0,
+        GameMode.speedUp => 264.0,
       };
 
-  bool get coinsEnabled => switch (this) {
-        GameMode.coinRun => true,
-        GameMode.classic => false,
-        GameMode.speedUp => true,
-        GameMode.dailyChallenge => true,
-      };
+  bool get coinsEnabled => true;
 
   bool get accelerates => switch (this) {
-        GameMode.coinRun => false,
         GameMode.classic => false,
         GameMode.speedUp => true,
-        GameMode.dailyChallenge => false,
       };
 }
 
@@ -2256,7 +2232,7 @@ class GamePhysics {
   static const double pipeCapHeight = 28.0;
   static const double obstacle3dDepth = 12.0;
   static const int goldenCoinSpawnInterval = 2;
-  static const int classicGoldenCoinPillars = 8;
+  static const int classicGoldenCoinPillars = 3;
   static const int maxLifelineHearts = 3;
 
   static int obstacleHeartDamage(ObstacleKind kind) {

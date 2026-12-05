@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'coin_icon.dart';
-import 'daily_challenge.dart';
 import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
@@ -47,8 +46,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   GamePhase _phase = GamePhase.ready;
 
   GameMode? _selectedMode;
-  GameMode get _mode => _selectedMode ?? GameMode.coinRun;
+  GameMode get _mode => _selectedMode ?? GameMode.classic;
   set _mode(GameMode value) => _selectedMode = value;
+
+  String _playerName = PlayerProgressSnapshot.defaultPlayerName;
 
   BirdSkin? _selectedSkin;
   BirdSkin get _birdSkin => _selectedSkin ?? BirdSkin.skyCap;
@@ -131,49 +132,34 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   RankBadge get _currentRankBadge => RankBadge.fromGoldenCoins(_goldenCoins);
 
-  static const double _levelShowcaseDuration = 2.2;
-  static const double _rankShowcaseDuration = 3.6;
+  static const double _levelBannerDuration = 2.0;
+  static const double _rankBannerDuration = 2.6;
 
-  double _levelUpHoldTimer = 0.0;
-  double _levelUpGraceTimer = 0.0;
-  double _levelBannerTimer = 0.0;
-  int _bannerLevel = 1;
-  int? _bannerPrevLevel;
+  MilestoneBannerEvent? _activeMilestone;
+  double _milestoneTimer = 0.0;
+  double _milestoneGraceTimer = 0.0;
+  final List<MilestoneBannerEvent> _milestoneQueue = <MilestoneBannerEvent>[];
+  final Set<String> _shownMilestoneKeys = <String>{};
+  double _achievementBannerTimer = 0.0;
   String? _bannerAchievementText;
-  double _rankBannerTimer = 0.0;
-  RankBadge? _bannerRank;
-  RankBadge? _bannerPrevRank;
   RankBadge? _runUnlockedRank;
   List<AchievementDef> _runUnlockedAchievements = <AchievementDef>[];
 
   int _pillarsSinceLastCoin = 0;
   int _pillarsSinceLastDiamond = 0;
+  int _coinClusterCooldownPillars = 0;
 
   int? _pipesSpawnedVal;
   int get _pipesSpawnedCount => _pipesSpawnedVal ?? 0;
   set _pipesSpawnedCount(int value) => _pipesSpawnedVal = value;
 
   bool _isNewBest = false;
-  bool _isNewDailyBest = false;
   bool _showHomeScreen = false;
-  bool _showDailyBoard = false;
   bool _showRankLadder = false;
   bool _showLevelModal = false;
   bool _showCoinsModal = false;
   bool _showAchievementsModal = false;
   bool _showSettingsModal = false;
-
-  DailyChallengeStorage? _dailyStorageVal;
-  DailyChallengeStorage get _dailyStorage =>
-      _dailyStorageVal ??= DailyChallengeStorage.empty(
-        DailyChallengeService.getDailyDateKey(),
-      );
-  set _dailyStorage(DailyChallengeStorage value) => _dailyStorageVal = value;
-
-  SeededRng? _dailyRngVal;
-  SeededRng get _dailyRng =>
-      _dailyRngVal ??= SeededRng(DailyChallengeService.getCourseProfile().seed);
-  set _dailyRng(SeededRng value) => _dailyRngVal = value;
 
   double _gameOverCooldown = 0.0;
   double _flashAlpha = 0.0;
@@ -208,6 +194,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     return PlayerProgressSnapshot(
       version: PlayerProgressSnapshot.saveVersion,
       updatedAt: DateTime.now().toUtc().toIso8601String(),
+      playerName: _playerName,
       currentLevel: resolvedLv,
       highestLevel: math.max(_highestLevel, resolvedLv),
       bestScore: _bestScore,
@@ -232,7 +219,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       sfxEnabled: _sfx.sfxEnabled,
       bgmEnabled: _sfx.bgmEnabled,
       graphicsQuality: _graphicsQuality.name,
-      dailyStorage: _dailyStorage,
     );
   }
 
@@ -258,11 +244,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final SplashBootPayload? boot = widget.bootPayload;
-    final String todayKey =
-        boot?.dailyDateKey ?? DailyChallengeService.getDailyDateKey();
     final PlayerProgressSnapshot snap =
-        boot?.snapshot ?? _progressStorage.load(todayKey);
+        boot?.snapshot ?? _progressStorage.load();
 
+    _playerName = snap.playerName;
     _bestScore = snap.bestScore;
     _bestDistance = snap.bestDistance;
     _totalDistance = snap.totalDistance;
@@ -323,10 +308,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       (GraphicsQuality q) => q.name == snap.graphicsQuality,
       orElse: () => GraphicsQuality.high,
     );
-    _dailyStorage = snap.dailyStorage;
 
     _sfx.setSkinPitch(_activeBirdProfile.pitchScale);
-    _dailyRng = SeededRng(DailyChallengeService.getCourseProfile(todayKey).seed);
     _sfx.init();
     _cloudsList = _createDefaultClouds();
     _ticker = createTicker(_onTick)..start();
@@ -367,30 +350,24 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   double get _birdX => (_viewport.width * 0.26).clamp(84.0, 220.0);
 
-  DailyCourseProfile get _dailyCourse =>
-      DailyChallengeService.getCourseProfile(_dailyStorage.dateKey);
-
   bool get _isHomeMatch =>
       CoinProgression.isHomeTurfMatch(_birdSkin, _selectedMap);
 
   double get _effectiveGravity =>
       GamePhysics.gravity *
       _activeBirdProfile.gravityScale *
-      (_mode == GameMode.dailyChallenge ? 1.0 : _selectedMap.gravityScale);
+      _selectedMap.gravityScale;
 
   double get _effectiveHitRadius =>
       GamePhysics.birdHitRadius * _activeBirdProfile.hitRadiusScale;
 
-  double get _baseSpeed => _mode == GameMode.dailyChallenge
-      ? _dailyCourse.pipeSpeed
-      : _mode.pipeSpeedFor(_difficulty) *
-          _activeBirdProfile.speedScale *
-          _selectedMap.speedScale *
-          _currentRankBadge.speedScale;
+  double get _baseSpeed =>
+      _mode.pipeSpeedFor(_difficulty) *
+      _activeBirdProfile.speedScale *
+      _selectedMap.speedScale *
+      _currentRankBadge.speedScale;
 
-  double get _pipeSpacing => _mode == GameMode.dailyChallenge
-      ? _dailyCourse.pipeSpacing
-      : _mode.pipeSpacing;
+  double get _pipeSpacing => _mode.pipeSpacing;
 
   double get _currentSpeed {
     if (!_mode.accelerates) return _baseSpeed;
@@ -431,12 +408,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _scorePop = math.max(0.0, _scorePop - dt * 4.5);
     }
 
-    if (_levelBannerTimer > 0) {
-      _levelBannerTimer = math.max(0.0, _levelBannerTimer - dt);
-    }
-
-    if (_rankBannerTimer > 0) {
-      _rankBannerTimer = math.max(0.0, _rankBannerTimer - dt);
+    if (_achievementBannerTimer > 0) {
+      _achievementBannerTimer = math.max(0.0, _achievementBannerTimer - dt);
     }
 
     if (_flashAlpha > 0) {
@@ -498,13 +471,12 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     }
 
     if (_phase == GamePhase.playing) {
-      if (_levelUpHoldTimer > 0) {
-        // Pause physics & obstacles smoothly during 3D Level-Up celebration
-        _levelUpHoldTimer = math.max(0.0, _levelUpHoldTimer - dt);
-        _wingPhase += dt * 12.0;
-        if (_levelUpHoldTimer == 0.0) {
-          _birdVelocity = math.min(0.0, _birdVelocity);
-          _levelUpGraceTimer = 0.65;
+      if (_activeMilestone != null) {
+        // Pause world & obstacles briefly for compact header milestone banner
+        _milestoneTimer = math.max(0.0, _milestoneTimer - dt);
+        _wingPhase += dt * 11.5;
+        if (_milestoneTimer <= 0.0) {
+          _advanceMilestoneQueueOrResume();
         }
         return;
       }
@@ -514,9 +486,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       }
 
       double effectiveGravity = _effectiveGravity;
-      if (_levelUpGraceTimer > 0) {
-        _levelUpGraceTimer = math.max(0.0, _levelUpGraceTimer - dt);
-        final double ramp = 0.42 + 0.58 * (1.0 - _levelUpGraceTimer / 0.65);
+      if (_milestoneGraceTimer > 0) {
+        _milestoneGraceTimer = math.max(0.0, _milestoneGraceTimer - dt);
+        final double ramp = 0.42 + 0.58 * (1.0 - _milestoneGraceTimer / 0.65);
         effectiveGravity *= ramp;
       }
 
@@ -675,6 +647,11 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       }
       _diamondPickups.removeWhere((d) => d.collected || d.x < -40);
 
+      if (_activeMilestone == null && _milestoneQueue.isNotEmpty) {
+        _advanceMilestoneQueueOrResume();
+        return;
+      }
+
       if (_pipes.isEmpty) {
         _spawnPipe(math.max(_viewport.width + 60, _birdX + 340));
       } else {
@@ -754,18 +731,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   void _finalizeGameOver() {
     _phase = GamePhase.gameOver;
     _gameOverCooldown = 0.35;
-    if (_mode == GameMode.dailyChallenge) {
-      final String todayKey = DailyChallengeService.getDailyDateKey();
-      final result = DailyChallengeService.recordRun(
-        current: _dailyStorage,
-        score: _score,
-        coinsCollected: _coinsCollectedRun,
-        skin: _birdSkin,
-        dateKey: todayKey,
-      );
-      _dailyStorage = result.storage;
-      _isNewDailyBest = result.isNewDailyBest;
-    }
+    _activeMilestone = null;
+    _milestoneTimer = 0.0;
+    _milestoneQueue.clear();
     _checkAndAwardAchievements();
     _persistProgress(immediate: true);
     _progressStorage.flush();
@@ -820,7 +788,59 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _persistProgress(immediate: true);
     }
     _bannerAchievementText = '${newly.first.title} (+$rewardSum Gems)';
-    _levelBannerTimer = math.max(_levelBannerTimer, 3.0);
+    _achievementBannerTimer = math.max(_achievementBannerTimer, 3.0);
+  }
+
+  void _enqueueMilestone(MilestoneBannerEvent event) {
+    if (_shownMilestoneKeys.contains(event.dedupeKey)) {
+      return;
+    }
+    if (_activeMilestone?.dedupeKey == event.dedupeKey ||
+        _milestoneQueue.any(
+          (MilestoneBannerEvent e) => e.dedupeKey == event.dedupeKey,
+        )) {
+      return;
+    }
+    if (event.kind == MilestoneBannerKind.rankUp) {
+      final int insertIndex = _milestoneQueue.indexWhere(
+        (MilestoneBannerEvent e) => e.kind != MilestoneBannerKind.rankUp,
+      );
+      if (insertIndex == -1) {
+        _milestoneQueue.add(event);
+      } else {
+        _milestoneQueue.insert(insertIndex, event);
+      }
+    } else {
+      _milestoneQueue.add(event);
+    }
+  }
+
+  void _activateMilestone(MilestoneBannerEvent event) {
+    _shownMilestoneKeys.add(event.dedupeKey);
+    _activeMilestone = event;
+    _milestoneTimer = event.duration;
+    _birdVelocity = math.min(0.0, _birdVelocity);
+    _flashAlpha = math.max(
+      _flashAlpha,
+      event.kind == MilestoneBannerKind.rankUp ? 0.34 : 0.28,
+    );
+    _sfx.play(
+      event.kind == MilestoneBannerKind.rankUp
+          ? GameSfx.rankUp
+          : GameSfx.levelUp,
+    );
+  }
+
+  void _advanceMilestoneQueueOrResume() {
+    if (_milestoneQueue.isNotEmpty) {
+      final MilestoneBannerEvent next = _milestoneQueue.removeAt(0);
+      _activateMilestone(next);
+      return;
+    }
+    _activeMilestone = null;
+    _milestoneTimer = 0.0;
+    _birdVelocity = math.min(0.0, _birdVelocity);
+    _milestoneGraceTimer = 0.65;
   }
 
   bool _awardGoldenCoins(int amount) {
@@ -833,34 +853,37 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     final RankBadge? promoted =
         RankBadge.promotedBetween(prevCoins, _goldenCoins);
     if (promoted != null) {
-      _bannerPrevRank = prevRank;
-      _bannerRank = promoted;
       _runUnlockedRank = promoted;
-      _rankBannerTimer = _rankShowcaseDuration;
-      _flashAlpha = math.max(_flashAlpha, 0.42);
-      _sfx.play(GameSfx.rankUp);
+      _enqueueMilestone(
+        MilestoneBannerEvent(
+          kind: MilestoneBannerKind.rankUp,
+          duration: _rankBannerDuration,
+          rankBadge: promoted,
+          prevRankBadge: prevRank,
+        ),
+      );
       _feedbacks.add(
         FloatingFeedback(
           x: _birdX,
           y: _birdY - 58,
           text: 'RANK UP! ${promoted.label}',
           color: promoted.category.primaryColor,
-          life: 1.65,
-          maxLife: 1.65,
+          life: 1.5,
+          maxLife: 1.5,
         ),
       );
-      for (int i = 0; i < 24; i++) {
-        final double a = (math.pi * 2 / 24) * i;
-        final double spd = 110 + _rng.nextDouble() * 135;
+      for (int i = 0; i < 20; i++) {
+        final double a = (math.pi * 2 / 20) * i;
+        final double spd = 110 + _rng.nextDouble() * 130;
         _particles.add(
           FlapParticle(
             x: _birdX,
             y: _birdY,
             vx: math.cos(a) * spd,
             vy: math.sin(a) * spd - 45,
-            size: 6 + _rng.nextDouble() * 3.5,
-            life: 0.78,
-            maxLife: 0.78,
+            size: 5.5 + _rng.nextDouble() * 3.0,
+            life: 0.72,
+            maxLife: 0.72,
             color: i % 3 == 0
                 ? promoted.category.primaryColor
                 : (i % 3 == 1 ? const Color(0xFFFDE047) : Colors.white),
@@ -900,35 +923,36 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       final int newLevel = _playerLevel;
       if (newLevel > prevLevel) {
         _lifelinesToReachLevel = _totalLifelinesUsed;
-        _bannerPrevLevel = prevLevel;
-        _bannerLevel = newLevel;
-        _bannerAchievementText = null;
-        _levelUpHoldTimer = _levelShowcaseDuration;
-        _levelBannerTimer = _levelShowcaseDuration;
-        _flashAlpha = math.max(_flashAlpha, 0.38);
-        _sfx.play(GameSfx.levelUp);
+        _enqueueMilestone(
+          MilestoneBannerEvent(
+            kind: MilestoneBannerKind.levelUp,
+            duration: _levelBannerDuration,
+            level: newLevel,
+            prevLevel: prevLevel,
+          ),
+        );
         _feedbacks.add(
           FloatingFeedback(
             x: _birdX,
             y: _birdY - 40,
             text: 'LEVEL UP! LV $newLevel',
             color: GameColors.accentGold,
-            life: 1.5,
-            maxLife: 1.5,
+            life: 1.4,
+            maxLife: 1.4,
           ),
         );
-        for (int i = 0; i < 24; i++) {
-          final double a = (math.pi * 2 / 24) * i;
-          final double spd = 105 + _rng.nextDouble() * 125;
+        for (int i = 0; i < 20; i++) {
+          final double a = (math.pi * 2 / 20) * i;
+          final double spd = 105 + _rng.nextDouble() * 120;
           _particles.add(
             FlapParticle(
               x: _birdX,
               y: _birdY,
               vx: math.cos(a) * spd,
               vy: math.sin(a) * spd - 45,
-              size: 6.0 + _rng.nextDouble() * 3.5,
-              life: 0.72,
-              maxLife: 0.72,
+              size: 5.5 + _rng.nextDouble() * 3.0,
+              life: 0.68,
+              maxLife: 0.68,
               color: i % 3 == 0
                   ? GameColors.accentGold
                   : (i % 3 == 1 ? GameColors.accentSky : Colors.white),
@@ -947,9 +971,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   }
 
   void _collectCoin(CoinPickup coin, double cy) {
+    if (coin.collected) return;
     coin.collected = true;
     _coinsCollectedRun += coin.value;
-    final bool promotedRank = _awardGoldenCoins(coin.value);
+    _awardGoldenCoins(coin.value);
     _incrementScore(1);
     _feedbacks.add(
       FloatingFeedback(
@@ -961,9 +986,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         maxLife: 1.05,
       ),
     );
-    if (!promotedRank) {
-      _sfx.play(GameSfx.coin);
-    }
+    _sfx.play(GameSfx.coin);
     _persistProgress(immediate: true);
     _checkAndAwardAchievements();
 
@@ -1034,24 +1057,18 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   void _spawnPipe(double x) {
     _pipesSpawnedCount += 1;
-    final bool isDaily = _mode == GameMode.dailyChallenge;
     final RankBadge rank = _currentRankBadge;
-    double nextRand() => isDaily ? _dailyRng.nextDouble() : _rng.nextDouble();
+    double nextRand() => _rng.nextDouble();
 
     final List<ObstacleKind> rotation = _selectedMap.obstacleMix;
     ObstacleKind kind;
     if (_pipesSpawnedCount == 1) {
       kind = rotation.first;
     } else {
-      kind = isDaily
-          ? rotation[(nextRand() * rotation.length)
-              .floor()
-              .clamp(0, rotation.length - 1)]
-          : rotation[(_pipesSpawnedCount - 2) % rotation.length];
+      kind = rotation[(_pipesSpawnedCount - 2) % rotation.length];
     }
 
-    if (!isDaily &&
-        _pipesSpawnedCount > 1 &&
+    if (_pipesSpawnedCount > 1 &&
         (kind == ObstacleKind.emeraldCylinder ||
             kind == ObstacleKind.beaconTower) &&
         rank.hazardChance > 0 &&
@@ -1066,7 +1083,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       }
     }
 
-    final double motionScale = isDaily ? 1.0 : rank.motionScale;
+    final double motionScale = rank.motionScale;
     final double hoverAmplitude = switch (kind) {
       ObstacleKind.hoverPropellerGate => 20.0,
       ObstacleKind.crystalSpire => 12.0,
@@ -1083,9 +1100,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     final double gapPulseSpeed =
         kind == ObstacleKind.teslaCoil ? 2.6 * motionScale : 0.0;
 
-    final double baseGap = isDaily
-        ? _dailyCourse.pipeGap
-        : _mode.pipeGapFor(_difficulty) + _selectedMap.gapDelta + rank.gapDelta;
+    final double baseGap =
+        _mode.pipeGapFor(_difficulty) + _selectedMap.gapDelta + rank.gapDelta;
     final double gap = math.max(
       94.0,
       kind == ObstacleKind.teslaCoil ? baseGap + 18.0 : baseGap,
@@ -1096,6 +1112,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     final double minY = margin;
     final double maxY = math.max(minY + 10.0, _groundTop - margin);
 
+    final double? prevGapYForCorridor = _lastGapY;
     double gapY;
     if (_lastGapY == null) {
       gapY = minY + nextRand() * (maxY - minY);
@@ -1108,66 +1125,92 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _lastGapY = gapY;
 
     final double phase = nextRand() * math.pi * 2;
-    _pipes.add(
-      PipePair(
-        x: x,
-        baseGapCenterY: gapY,
-        gapHeight: gap,
-        kind: kind,
-        hoverAmplitude: hoverAmplitude,
-        hoverSpeed: hoverSpeed,
-        phase: phase,
-        gapPulseAmplitude: gapPulseAmplitude,
-        gapPulseSpeed: gapPulseSpeed,
-      ),
+    final PipePair spawnedPipe = PipePair(
+      x: x,
+      baseGapCenterY: gapY,
+      gapHeight: gap,
+      kind: kind,
+      hoverAmplitude: hoverAmplitude,
+      hoverSpeed: hoverSpeed,
+      phase: phase,
+      gapPulseAmplitude: gapPulseAmplitude,
+      gapPulseSpeed: gapPulseSpeed,
     );
+    _pipes.add(spawnedPipe);
 
     final int level = _playerLevel;
+    final double speed = _currentSpeed;
+    final double bobAmp = CoinProgression.coinBobAmplitudeForLevel(level);
+    final double collectRadius = CoinProgression.coinCollectRadiusForLevel(level);
+    final double minHorizGap = CoinSpacingHelper.minHorizontalGapForSpeed(speed);
+    final int interval = _mode == GameMode.classic
+        ? GamePhysics.classicGoldenCoinPillars
+        : GamePhysics.goldenCoinSpawnInterval;
+    if (_coinClusterCooldownPillars > 0) {
+      _coinClusterCooldownPillars -= 1;
+    }
+
     bool spawnedCoinOnPillar = false;
-    if (_mode.coinsEnabled) {
-      _pillarsSinceLastCoin += 1;
-      if (_pillarsSinceLastCoin >= GamePhysics.goldenCoinSpawnInterval) {
-        spawnedCoinOnPillar = true;
-        _pillarsSinceLastCoin = 0;
-        final double verticalOffset =
-            CoinProgression.coinVerticalOffsetForLevel(
-          level,
-          _pipesSpawnedCount,
+    _pillarsSinceLastCoin += 1;
+    if (_pillarsSinceLastCoin >= interval) {
+      final bool allowCluster = _coinClusterCooldownPillars == 0 &&
+          (_mode == GameMode.speedUp || _pipesSpawnedCount >= 6) &&
+          nextRand() < (level >= 3 ? 0.34 : 0.24);
+      final List<CoinPlacementCandidate> candidates =
+          CoinSpacingHelper.generateSpawnCandidates(
+        pipe: spawnedPipe,
+        prevGapY: prevGapYForCorridor,
+        pipeSpacing: _pipeSpacing,
+        speed: speed,
+        groundTop: _groundTop,
+        level: level,
+        spawnIndex: _pipesSpawnedCount,
+        allowCluster: allowCluster,
+        bobAmplitude: bobAmp,
+        randValue: nextRand(),
+      );
+
+      int placedCount = 0;
+      for (final CoinPlacementCandidate cand in candidates) {
+        if (!CoinSpacingHelper.isInsidePlayableBounds(
+          cand.baseY,
+          _groundTop,
+          bobAmplitude: bobAmp,
+        )) {
+          continue;
+        }
+        final bool clear = CoinSpacingHelper.hasSafeClearance(
+          x: cand.x,
+          y: cand.baseY,
+          existingCoins: _coins,
+          existingDiamonds: _diamondPickups,
+          minHorizontalGap: allowCluster
+              ? CoinSpacingHelper.minClusterStepXForSpeed(speed) - 4.0
+              : minHorizGap,
+          minVerticalGap: allowCluster ? 16.0 : 44.0,
+          minEuclidean: allowCluster ? 60.0 : 76.0,
         );
-        final double rawCoinY = kind == ObstacleKind.skyDrone
-            ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
-            : gapY + verticalOffset;
-        final double coinY = rawCoinY.clamp(58.0, _groundTop - 58.0);
+        if (!clear) continue;
+
         _coins.add(
           CoinPickup(
-            x: x + GamePhysics.pipeWidth / 2,
-            baseY: coinY,
+            x: cand.x,
+            baseY: cand.baseY,
             phase: nextRand() * math.pi * 2,
-            bobAmplitude: CoinProgression.coinBobAmplitudeForLevel(level),
+            bobAmplitude: bobAmp,
             bobSpeed: CoinProgression.coinBobSpeedForLevel(level),
-            collectRadius: CoinProgression.coinCollectRadiusForLevel(level),
+            collectRadius: collectRadius,
           ),
         );
+        placedCount += 1;
       }
-    } else {
-      _pillarsSinceLastCoin += 1;
-      if (_pillarsSinceLastCoin >= GamePhysics.classicGoldenCoinPillars) {
+
+      if (placedCount > 0) {
         spawnedCoinOnPillar = true;
         _pillarsSinceLastCoin = 0;
-        final double rawCoinY = kind == ObstacleKind.skyDrone
-            ? (gapY > _groundTop * 0.5 ? gapY - 76.0 : gapY + 76.0)
-            : gapY;
-        final double coinY = rawCoinY.clamp(58.0, _groundTop - 58.0);
-        _coins.add(
-          CoinPickup(
-            x: x + GamePhysics.pipeWidth / 2,
-            baseY: coinY,
-            phase: nextRand() * math.pi * 2,
-            bobAmplitude: CoinProgression.coinBobAmplitudeForLevel(level),
-            bobSpeed: CoinProgression.coinBobSpeedForLevel(level),
-            collectRadius: CoinProgression.coinCollectRadiusForLevel(level),
-          ),
-        );
+        if (placedCount > 1) {
+          _coinClusterCooldownPillars = 3;
+        }
       }
     }
 
@@ -1190,22 +1233,38 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
             level,
             _pipesSpawnedCount,
           );
+          final double gemBobAmp =
+              CoinProgression.diamondBobAmplitudeForLevel(level);
           final double rawGemY = kind == ObstacleKind.skyDrone
               ? (gapY > _groundTop * 0.5 ? gapY - 80.0 : gapY + 80.0)
               : gapY + vertOffset;
-          final double gemY = rawGemY.clamp(58.0, _groundTop - 58.0);
-          _diamondPickups.add(
-            DiamondPickup(
-              x: x + GamePhysics.pipeWidth / 2,
-              baseY: gemY,
-              phase: nextRand() * math.pi * 2,
-              bobAmplitude: CoinProgression.diamondBobAmplitudeForLevel(level),
-              bobSpeed: CoinProgression.diamondBobSpeedForLevel(level),
-              collectRadius:
-                  CoinProgression.diamondCollectRadiusForLevel(level),
-              value: gemValue,
-            ),
+          final double gemY = CoinSpacingHelper.clampSafeYForPipe(
+            rawGemY,
+            pipe: spawnedPipe,
+            groundTop: _groundTop,
+            bobAmplitude: gemBobAmp,
           );
+          final double gemX = x + GamePhysics.pipeWidth / 2;
+          if (CoinSpacingHelper.hasSafeClearance(
+            x: gemX,
+            y: gemY,
+            existingCoins: _coins,
+            existingDiamonds: _diamondPickups,
+            minHorizontalGap: minHorizGap,
+          )) {
+            _diamondPickups.add(
+              DiamondPickup(
+                x: gemX,
+                baseY: gemY,
+                phase: nextRand() * math.pi * 2,
+                bobAmplitude: gemBobAmp,
+                bobSpeed: CoinProgression.diamondBobSpeedForLevel(level),
+                collectRadius:
+                    CoinProgression.diamondCollectRadiusForLevel(level),
+                value: gemValue,
+              ),
+            );
+          }
         }
       }
     }
@@ -1447,7 +1506,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   void _flap() {
     if (_showHomeScreen ||
-        _showDailyBoard ||
         _showRankLadder ||
         _showLevelModal ||
         _showCoinsModal ||
@@ -1456,7 +1514,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       return;
     }
     if (_phase == GamePhase.paused || _phase == GamePhase.dying) return;
-    if (_phase == GamePhase.playing && _levelUpHoldTimer > 0) return;
+    if (_phase == GamePhase.playing && _activeMilestone != null) return;
 
     if (_phase == GamePhase.gameOver) {
       if (_gameOverCooldown <= 0) {
@@ -1469,14 +1527,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
     setState(() {
       if (_phase == GamePhase.ready) {
-        final String todayKey = DailyChallengeService.getDailyDateKey();
-        if (_dailyStorage.dateKey != todayKey) {
-          _dailyStorage = DailyChallengeStorage.empty(todayKey);
-        }
-        if (_mode == GameMode.dailyChallenge) {
-          _dailyRng =
-              SeededRng(DailyChallengeService.getCourseProfile(todayKey).seed);
-        }
         _phase = GamePhase.playing;
         _score = 0;
         _hearts = GamePhysics.maxLifelineHearts;
@@ -1490,19 +1540,17 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         _persistProgress(immediate: true);
         _pillarsSinceLastCoin = 0;
         _pillarsSinceLastDiamond = 0;
+        _coinClusterCooldownPillars = 0;
         _pipesSpawnedCount = 0;
-        _levelUpHoldTimer = 0.0;
-        _levelUpGraceTimer = 0.0;
+        _activeMilestone = null;
+        _milestoneTimer = 0.0;
+        _milestoneGraceTimer = 0.0;
+        _milestoneQueue.clear();
         _isNewBest = false;
-        _isNewDailyBest = false;
         _runUnlockedAchievements = <AchievementDef>[];
         _bannerAchievementText = null;
-        _bannerPrevLevel = null;
+        _achievementBannerTimer = 0.0;
         _runUnlockedRank = null;
-        _bannerRank = null;
-        _bannerPrevRank = null;
-        _levelBannerTimer = 0.0;
-        _rankBannerTimer = 0.0;
         _pipes.clear();
         _coins.clear();
         _diamondPickups.clear();
@@ -1573,13 +1621,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   void _startNewRunImmediately() {
     _sfx.stopBgm();
     _sfx.play(GameSfx.swoosh);
-    final String todayKey = DailyChallengeService.getDailyDateKey();
     setState(() {
-      if (_dailyStorage.dateKey != todayKey) {
-        _dailyStorage = DailyChallengeStorage.empty(todayKey);
-      }
       _showHomeScreen = false;
-      _showDailyBoard = false;
       _showRankLadder = false;
       _showLevelModal = false;
       _showCoinsModal = false;
@@ -1597,22 +1640,20 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _pillarsClearedRun = 0;
       _pillarsSinceLastCoin = 0;
       _pillarsSinceLastDiamond = 0;
+      _coinClusterCooldownPillars = 0;
       _pipesSpawnedCount = 0;
-      _levelUpHoldTimer = 0.0;
-      _levelUpGraceTimer = 0.0;
+      _activeMilestone = null;
+      _milestoneTimer = 0.0;
+      _milestoneGraceTimer = 0.0;
+      _milestoneQueue.clear();
       _flapSquash = 0.0;
       _hatBounce = 0.0;
       _scorePop = 0.0;
       _isNewBest = false;
-      _isNewDailyBest = false;
       _runUnlockedAchievements = <AchievementDef>[];
       _bannerAchievementText = null;
-      _bannerPrevLevel = null;
+      _achievementBannerTimer = 0.0;
       _runUnlockedRank = null;
-      _bannerRank = null;
-      _bannerPrevRank = null;
-      _levelBannerTimer = 0.0;
-      _rankBannerTimer = 0.0;
       _pipes.clear();
       _coins.clear();
       _diamondPickups.clear();
@@ -1799,10 +1840,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       }
       if (_showRankLadder) {
         setState(() => _showRankLadder = false);
-        return KeyEventResult.handled;
-      }
-      if (_showDailyBoard) {
-        setState(() => _showDailyBoard = false);
         return KeyEventResult.handled;
       }
       if (_phase == GamePhase.playing || _phase == GamePhase.paused) {
@@ -2022,11 +2059,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                                   const SizedBox(width: 8),
                                                   Flexible(
                                                     child: Text(
-                                                      _mode ==
-                                                              GameMode
-                                                                  .dailyChallenge
-                                                          ? '${_mode.label} · ${_dailyCourse.title} · ${_selectedMap.label}'
-                                                          : '${_mode.label} · ${_difficulty.label} · #${_selectedMap.stageNumber} ${_selectedMap.label}',
+                                                      '$_playerName · ${_mode.label} · ${_difficulty.label} · #${_selectedMap.stageNumber} ${_selectedMap.label}',
                                                       overflow:
                                                           TextOverflow.ellipsis,
                                                       style: const TextStyle(
@@ -2484,8 +2517,9 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                 if ((_phase == GamePhase.playing ||
                         _phase == GamePhase.dying ||
                         _phase == GamePhase.paused) &&
-                    _levelBannerTimer > 0 &&
-                    _bannerAchievementText != null)
+                    _achievementBannerTimer > 0 &&
+                    _bannerAchievementText != null &&
+                    _activeMilestone == null)
                   Positioned(
                     top: _viewport.width < 720 ? 104 : 92,
                     left: 12,
@@ -2544,42 +2578,20 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     ),
                   ),
 
-                if (_phase == GamePhase.playing && _levelUpHoldTimer > 0)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Container(
-                        color: const Color(0xFF0F172A).withValues(alpha: 0.36),
-                        alignment: Alignment.center,
-                        child: _LevelUp3DShowcase(
-                          level: _bannerLevel,
-                          prevLevel: _bannerPrevLevel,
-                          progress: (1.0 -
-                                  (_levelUpHoldTimer / _levelShowcaseDuration))
-                              .clamp(0.0, 1.0),
-                        ),
-                      ),
-                    ),
-                  ),
-
-                if ((_phase == GamePhase.playing ||
-                        _phase == GamePhase.dying ||
-                        _phase == GamePhase.paused ||
-                        _phase == GamePhase.gameOver) &&
-                    _rankBannerTimer > 0 &&
-                    _bannerRank != null &&
-                    !(_phase == GamePhase.playing && _levelUpHoldTimer > 0))
+                if (_phase == GamePhase.playing && _activeMilestone != null)
                   Positioned(
-                    top: _viewport.width < 720 ? 112 : 96,
-                    left: 0,
-                    right: 0,
+                    top: _viewport.width < 720 ? 96 : 82,
+                    left: 12,
+                    right: 12,
                     child: SafeArea(
+                      bottom: false,
                       child: IgnorePointer(
                         child: Center(
-                          child: _RankUp3DShowcase(
-                            badge: _bannerRank!,
-                            prevBadge: _bannerPrevRank,
+                          child: _CompactHeaderMilestoneBanner(
+                            event: _activeMilestone!,
                             progress: (1.0 -
-                                    (_rankBannerTimer / _rankShowcaseDuration))
+                                    (_milestoneTimer /
+                                        math.max(0.1, _activeMilestone!.duration)))
                                 .clamp(0.0, 1.0),
                           ),
                         ),
@@ -2626,7 +2638,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     ),
                   ),
                 ),
-                if (_showDailyBoard) _buildDailyBoardOverlay(),
                 if (_showRankLadder) _buildRankLadderOverlay(),
                 if (_showLevelModal) _buildLevelProgressOverlay(),
                 if (_showCoinsModal) _buildCoinsRewardsOverlay(),
@@ -2642,6 +2653,18 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   Widget _buildHomeDashboardOverlay() {
     return HomeDashboardView(
+      playerName: _playerName,
+      onUpdatePlayerName: (String nextName) {
+        final String sanitized = PlayerProgressSnapshot.sanitizePlayerName(
+          nextName,
+          fallback: _playerName,
+        );
+        setState(() {
+          _playerName = sanitized;
+        });
+        _persistProgress(immediate: true);
+        _progressStorage.flush();
+      },
       playerLevel: _playerLevel,
       highestLevel: _highestLevel,
       bestScore: _bestScore,
@@ -3337,89 +3360,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                             _focusNode.requestFocus();
                           },
                         ),
-                        if (_mode == GameMode.dailyChallenge) ...[
-                          SizedBox(height: tight ? 6 : 8),
-                          PressDepth3D(
-                            child: Material(
-                              color: Colors.transparent,
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                onTap: () {
-                                  _sfx.play(GameSfx.swoosh);
-                                  setState(() {
-                                    _showDailyBoard = true;
-                                  });
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  width: double.infinity,
-                                  constraints:
-                                      const BoxConstraints(minHeight: 38),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: <Color>[
-                                        Color(0xFFFFFBEB),
-                                        Color(0xFFFEF3C7),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: GameColors.accentGold
-                                          .withValues(alpha: 0.7),
-                                    ),
-                                    boxShadow: const <BoxShadow>[
-                                      BoxShadow(
-                                        color: Color(0x30D97706),
-                                        offset: Offset(0, 2),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Text(
-                                        'Daily Runs',
-                                        style: TextStyle(
-                                          color: Color(0xFF92400E),
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      if (_dailyStorage.bestScore > 0) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: GameColors.accentGold,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            'Best ${_dailyStorage.bestScore}',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 10,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
                         SizedBox(height: tight ? 8 : 10),
 
                         // 3. Full-width Prominent Animated 3D PLAY Button
@@ -3689,9 +3629,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   const SizedBox(height: 6),
                   IgnorePointer(
                     child: Text(
-                      _mode == GameMode.dailyChallenge
-                          ? '${_dailyCourse.title} (${_dailyCourse.pipeSpeed.round()} px/s · ${_dailyCourse.pipeGap.round()}px gap) · Tap Play, Sky, or Space'
-                          : '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_activeBirdProfile.label} · Tap Play, Sky, or Space',
+                      '$_playerName · #${_selectedMap.stageNumber} ${_selectedMap.label} · ${_activeBirdProfile.label} · Tap Play, Sky, or Space',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -3950,9 +3888,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   children: [
                     Flexible(
                       child: Text(
-                        _mode == GameMode.dailyChallenge
-                            ? '${_mode.label} · ${_dailyCourse.title} · ${_activeBirdProfile.label}'
-                            : '${_mode.label} · ${_difficulty.label} · ${_activeBirdProfile.label}',
+                        '$_playerName · ${_mode.label} · ${_difficulty.label} · ${_activeBirdProfile.label}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: GameColors.accentSky,
@@ -4202,105 +4138,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                   ],
                 ),
                 const SizedBox(height: 12),
-                if (_mode == GameMode.dailyChallenge) ...[
-                  Container(
-                    width: double.infinity,
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFFBEB),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: GameColors.accentGold.withValues(alpha: 0.65),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      '${_dailyCourse.title} (${_dailyCourse.dateKey})',
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Color(0xFF92400E),
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                  if (_isNewDailyBest) ...[
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 5,
-                                        vertical: 1.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: GameColors.accentGold,
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: const Text(
-                                        'DAILY BEST',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                "Today's Best: ${_dailyStorage.bestScore} · ${_dailyStorage.attempts} runs",
-                                style: const TextStyle(
-                                  color: Color(0xFF78350F),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        TextButton(
-                          onPressed: () {
-                            _sfx.play(GameSfx.swoosh);
-                            setState(() {
-                              _showDailyBoard = true;
-                            });
-                          },
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            backgroundColor: GameColors.brandNavy,
-                            foregroundColor: Colors.white,
-                          ),
-                          child: const Text(
-                            'Daily Runs',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 _LevelProgressBadge(
                   level: _playerLevel,
                   totalPillars: _totalPillars,
@@ -4442,271 +4279,6 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
           ),
         ],
       ),
-      ),
-    );
-  }
-
-  Widget _buildDailyBoardOverlay() {
-    final DailyCourseProfile course = _dailyCourse;
-    final List<DailyRunEntry> runs =
-        List<DailyRunEntry>.from(_dailyStorage.runs)
-          ..sort((DailyRunEntry a, DailyRunEntry b) {
-            final int byScore = b.score.compareTo(a.score);
-            return byScore != 0
-                ? byScore
-                : b.timestampMs.compareTo(a.timestampMs);
-          });
-    int bestCoins = 0;
-    for (final DailyRunEntry run in runs) {
-      if (run.coinsCollected > bestCoins) {
-        bestCoins = run.coinsCollected;
-      }
-    }
-
-    return Container(
-      color: GameColors.brandNavy.withValues(alpha: 0.45),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(16),
-      child: SingleChildScrollView(
-        child: _Modern3DCard(
-          width: 380,
-          child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'DAILY CHALLENGE · ${course.dateKey}',
-                        style: const TextStyle(
-                          color: GameColors.accentGold,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        course.title,
-                        style: const TextStyle(
-                          color: GameColors.brandNavy,
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      Text(
-                        'Seed #${course.seed.toRadixString(16).toUpperCase()} · Reset in ${DailyChallengeService.getCountdownToReset()}',
-                        style: const TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    setState(() {
-                      _showDailyBoard = false;
-                    });
-                  },
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: const Color(0xFFF1F5F9),
-                    foregroundColor: GameColors.brandNavy,
-                  ),
-                  child: const Text(
-                    'Close',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _DailyStatBox(
-                    label: 'DAILY BEST',
-                    value: '${_dailyStorage.bestScore}',
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _DailyStatBox(
-                    label: 'ATTEMPTS',
-                    value: '${_dailyStorage.attempts}',
-                    accent: true,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _DailyStatBox(
-                    label: 'BEST COINS',
-                    value: '$bestCoins',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 240),
-              child: runs.isEmpty
-                  ? Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 18,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: GameColors.panelBorder.withValues(alpha: 0.12),
-                        ),
-                      ),
-                      child: const Text(
-                        "No daily runs logged today yet. Fly today's seeded course to set a personal record!",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Color(0xFF64748B),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    )
-                  : ListView.separated(
-                      shrinkWrap: true,
-                      itemCount: runs.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (BuildContext context, int index) {
-                        final DailyRunEntry run = runs[index];
-                        final bool isBest =
-                            _dailyStorage.bestScore > 0 &&
-                                run.score == _dailyStorage.bestScore &&
-                                index == 0;
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isBest
-                                ? const Color(0xFFFEF3C7)
-                                : const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isBest
-                                  ? GameColors.accentGold
-                                  : GameColors.panelBorder
-                                      .withValues(alpha: 0.12),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          run.skin.label,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: GameColors.brandNavy,
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                        if (isBest) ...[
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 5,
-                                              vertical: 1,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: GameColors.accentGold,
-                                              borderRadius:
-                                                  BorderRadius.circular(4),
-                                            ),
-                                            child: const Text(
-                                              'BEST',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 9,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Row(
-                                      children: [
-                                        const CoinIcon(size: 11),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${run.coinsCollected} coins collected',
-                                          style: const TextStyle(
-                                            color: Color(0xFF64748B),
-                                            fontSize: 10.5,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Text(
-                                '${run.score}',
-                                style: const TextStyle(
-                                  color: GameColors.brandNavy,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                Expanded(
-                  child: _TactileButton(
-                    label: "Play Today's Seed",
-                    color: GameColors.accentSky,
-                    shadowColor: GameColors.accentSkyDark,
-                    onPressed: () {
-                      _mode = GameMode.dailyChallenge;
-                      _startNewRunImmediately();
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-        ),
       ),
     );
   }
@@ -5509,7 +5081,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                           SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              'Golden Coins spawn every 2 pillars in Coin Run, Speed Up & Daily Challenge, and every 8 pillars in Classic. Collect them to advance automatically across all 7 ranks.',
+                              'Golden Coins spawn every 2 pillars in Speed Up and every 3 pillars in Classic. Collect them to advance automatically across all 7 ranks.',
                               style: TextStyle(
                                 color: Color(0xFF78350F),
                                 fontSize: 10.5,
@@ -6223,13 +5795,13 @@ class _ModeSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget buildBtn(GameMode mode) {
       final bool active = mode == selected;
-      final Color activeColor = mode == GameMode.dailyChallenge
+      final Color activeColor = mode == GameMode.speedUp
           ? GameColors.accentGold
           : GameColors.accentSky;
-      final Color activeTopColor = mode == GameMode.dailyChallenge
+      final Color activeTopColor = mode == GameMode.speedUp
           ? const Color(0xFFFBBF24)
           : const Color(0xFF38BDF8);
-      final Color lipColor = mode == GameMode.dailyChallenge
+      final Color lipColor = mode == GameMode.speedUp
           ? const Color(0xFFB45309)
           : const Color(0xFF0369A1);
       return PressDepth3D(
@@ -6242,9 +5814,9 @@ class _ModeSelector extends StatelessWidget {
             onTap: () => onSelected(mode),
             borderRadius: BorderRadius.circular(9),
             child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
+              constraints: const BoxConstraints(minHeight: 38),
               alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
                 gradient: active
                     ? LinearGradient(
@@ -6269,8 +5841,8 @@ class _ModeSelector extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: active ? Colors.white : GameColors.brandNavy,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
+                  fontSize: compact ? 12 : 12.5,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
@@ -6289,35 +5861,14 @@ class _ModeSelector extends StatelessWidget {
           color: GameColors.panelBorder.withValues(alpha: 0.12),
         ),
       ),
-      child: compact
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(child: buildBtn(modes[0])),
-                    const SizedBox(width: 4),
-                    Expanded(child: buildBtn(modes[1])),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(child: buildBtn(modes[2])),
-                    const SizedBox(width: 4),
-                    Expanded(child: buildBtn(modes[3])),
-                  ],
-                ),
-              ],
-            )
-          : Row(
-              children: [
-                for (int i = 0; i < modes.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 4),
-                  Expanded(child: buildBtn(modes[i])),
-                ],
-              ],
-            ),
+      child: Row(
+        children: [
+          for (int i = 0; i < modes.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(child: buildBtn(modes[i])),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -6727,54 +6278,6 @@ class _LevelProgressBadge extends StatelessWidget {
   }
 }
 
-class _DailyStatBox extends StatelessWidget {
-  const _DailyStatBox({
-    required this.label,
-    required this.value,
-    this.accent = false,
-  });
-
-  final String label;
-  final String value;
-  final bool accent;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: GameColors.panelBorder.withValues(alpha: 0.14),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFF64748B),
-              fontSize: 10,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: TextStyle(
-              color: accent ? GameColors.accentSky : GameColors.brandNavy,
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _RankProgressButton extends StatelessWidget {
   const _RankProgressButton({
     required this.badge,
@@ -6934,722 +6437,286 @@ class _RankProgressButton extends StatelessWidget {
   }
 }
 
-class _RankUp3DShowcase extends StatelessWidget {
-  const _RankUp3DShowcase({
-    required this.badge,
+class _CompactHeaderMilestoneBanner extends StatelessWidget {
+  const _CompactHeaderMilestoneBanner({
+    required this.event,
     required this.progress,
-    this.prevBadge,
   });
 
-  final RankBadge badge;
-  final RankBadge? prevBadge;
+  final MilestoneBannerEvent event;
   final double progress;
 
   @override
   Widget build(BuildContext context) {
     final double p = progress.clamp(0.0, 1.0);
-    final double fadeIn = (p / 0.10).clamp(0.0, 1.0);
-    final double fadeOut = p > 0.84 ? ((1.0 - p) / 0.16).clamp(0.0, 1.0) : 1.0;
+    final double fadeIn = (p / 0.14).clamp(0.0, 1.0);
+    final double fadeOut = p > 0.82 ? ((1.0 - p) / 0.18).clamp(0.0, 1.0) : 1.0;
     final double opacity = (fadeIn * fadeOut).clamp(0.0, 1.0);
+    final double slideY = (1.0 - Curves.easeOutBack.transform(fadeIn)) * -18.0;
+    final double popScale = 0.90 + 0.10 * Curves.easeOutBack.transform(fadeIn);
 
-    // Rapid 3D Y-axis double flip decelerating cleanly, then floating 3D idle tilt
-    final double spinPhase = (p / 0.48).clamp(0.0, 1.0);
-    final double easedSpin = 1.0 - math.pow(1.0 - spinPhase, 3).toDouble();
-    final double idleYaw =
-        spinPhase >= 1.0 ? math.sin((p - 0.48) * 14.0) * 0.20 : 0.0;
-    final double spinY = easedSpin * (math.pi * 4.0) + idleYaw;
-    final double tiltX = -0.14 +
-        (1.0 - spinPhase) * math.sin(spinPhase * math.pi * 2.0) * 0.24 +
-        (spinPhase >= 1.0 ? math.cos((p - 0.48) * 10.0) * 0.08 : 0.0);
+    final bool isRank = event.kind == MilestoneBannerKind.rankUp;
+    final RankBadge rank = event.rankBadge ?? RankBadge.values.first;
+    final int level = event.level ?? 1;
 
-    // Overshoot pop zoom like Free Fire rank promotion reveal
-    final double popScale;
-    if (p < 0.22) {
-      final double t = p / 0.22;
-      popScale = 0.28 + 1.02 * Curves.easeOutBack.transform(t);
-    } else if (p < 0.36) {
-      final double t = (p - 0.22) / 0.14;
-      popScale = 1.30 - 0.26 * t;
-    } else if (p > 0.86) {
-      final double t = (p - 0.86) / 0.14;
-      popScale = 1.04 - 0.18 * t;
-    } else {
-      popScale = 1.04 + 0.03 * math.sin((p - 0.36) * 12.0);
-    }
-
-    final bool showBackFace = math.cos(spinY) < 0;
-    final double shineProgress =
-        p >= 0.46 && p <= 0.78 ? (p - 0.46) / 0.32 : -1.0;
-
-    final double bannerT = ((p - 0.14) / 0.22).clamp(0.0, 1.0);
-    final double bannerSlide = (1.0 - Curves.easeOutCubic.transform(bannerT)) * 18.0;
+    final Color borderColor =
+        isRank ? rank.category.highlightColor : const Color(0xFFFACC15);
+    final Color glowColor =
+        isRank ? rank.category.primaryColor : const Color(0xFFF59E0B);
+    final Color darkColor =
+        isRank ? rank.category.darkColor : const Color(0xFF1E3A8A);
+    final double shine = (p >= 0.25 && p <= 0.72) ? (p - 0.25) / 0.47 : -1.0;
 
     return Opacity(
       opacity: opacity,
-      child: SizedBox(
-        width: 290,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 190,
-              height: 126,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _RankUp3DBeamsPainter(
-                        color: badge.category.primaryColor,
-                        highlight: badge.category.highlightColor,
-                        progress: p,
-                      ),
+      child: Transform.translate(
+        offset: Offset(0, slideY),
+        child: Transform.scale(
+          scale: popScale,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 344),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _HeaderMilestoneGlowPainter(
+                      primaryColor: glowColor,
+                      highlightColor: borderColor,
+                      progress: p,
                     ),
                   ),
-                  Transform.scale(
-                    scale: popScale,
-                    child: Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.identity()
-                        ..setEntry(3, 2, 0.0022)
-                        ..rotateX(tiltX)
-                        ..rotateY(spinY),
-                      child: SizedBox(
-                        width: 84,
-                        height: 84,
-                        child: CustomPaint(
-                          painter: RankBadgePainter(
-                            badge: badge,
-                            backFace: showBackFace,
-                            shineProgress: shineProgress,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Transform.translate(
-              offset: Offset(0, bannerSlide),
-              child: Opacity(
-                opacity: bannerT,
-                child: Container(
+                ),
+                Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
+                    horizontal: 14,
+                    vertical: 9,
                   ),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
-                      colors: [
-                        const Color(0xFF0F172A).withValues(alpha: 0.95),
-                        badge.category.darkColor.withValues(alpha: 0.96),
+                      colors: <Color>[
+                        const Color(0xF50F172A),
+                        darkColor.withValues(alpha: 0.96),
                       ],
                     ),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: badge.category.highlightColor,
-                      width: 2.0,
-                    ),
-                    boxShadow: [
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: borderColor, width: 1.8),
+                    boxShadow: <BoxShadow>[
                       BoxShadow(
-                        color: badge.category.primaryColor.withValues(alpha: 0.45),
-                        blurRadius: 18,
+                        color: glowColor.withValues(alpha: 0.45),
+                        blurRadius: 16,
                         spreadRadius: 1,
                         offset: const Offset(0, 4),
                       ),
                     ],
                   ),
-                  child: Column(
+                  child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '▲ RANK UP! ▲',
-                            style: TextStyle(
-                              color: badge.category.highlightColor,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.6,
+                      if (isRank)
+                        SizedBox(
+                          width: 40,
+                          height: 40,
+                          child: CustomPaint(
+                            painter: RankBadgePainter(
+                              badge: rank,
+                              shineProgress: shine,
                             ),
                           ),
-                          if (prevBadge != null) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                                vertical: 1,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                '${prevBadge!.shortLabel} → ${badge.shortLabel}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+                        )
+                      else
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: <Color>[
+                                Color(0xFFFEF08A),
+                                Color(0xFFF59E0B),
+                              ],
                             ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        badge.label.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        badge.difficultySummary,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RankUp3DBeamsPainter extends CustomPainter {
-  const _RankUp3DBeamsPainter({
-    required this.color,
-    required this.highlight,
-    required this.progress,
-  });
-
-  final Color color;
-  final Color highlight;
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Offset center = Offset(size.width * 0.5, size.height * 0.5);
-
-    // 1. Soft radial core aura behind 3D spinning emblem
-    final double pulse = 1.0 + 0.12 * math.sin(progress * math.pi * 6.0);
-    canvas.drawCircle(
-      center,
-      50 * pulse,
-      Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[
-            highlight.withValues(alpha: 0.62),
-            color.withValues(alpha: 0.34),
-            color.withValues(alpha: 0.0),
-          ],
-          stops: const <double>[0.0, 0.55, 1.0],
-        ).createShader(Rect.fromCircle(center: center, radius: 56 * pulse)),
-    );
-
-    // 2. Rotating volumetric light rays
-    const int rayCount = 12;
-    final double baseRot = progress * math.pi * 1.4;
-    for (int i = 0; i < rayCount; i++) {
-      final double a = baseRot + (i * math.pi * 2 / rayCount);
-      final double len = i.isEven ? 74.0 : 56.0;
-      final Path ray = Path()
-        ..moveTo(center.dx, center.dy)
-        ..lineTo(
-          center.dx + math.cos(a - 0.07) * len,
-          center.dy + math.sin(a - 0.07) * len,
-        )
-        ..lineTo(
-          center.dx + math.cos(a + 0.07) * len,
-          center.dy + math.sin(a + 0.07) * len,
-        )
-        ..close();
-      canvas.drawPath(
-        ray,
-        Paint()
-          ..color = (i.isEven ? highlight : color)
-              .withValues(alpha: i.isEven ? 0.30 : 0.18),
-      );
-    }
-
-    // 3. Expanding 3D shockwave rings at crest lock-in
-    void drawShockwave(double start, double end, Color ringColor) {
-      if (progress < start || progress > end) return;
-      final double t = ((progress - start) / (end - start)).clamp(0.0, 1.0);
-      final double r = 20.0 + t * 72.0;
-      final double a = (1.0 - t) * 0.85;
-      canvas.drawCircle(
-        center,
-        r,
-        Paint()
-          ..color = ringColor.withValues(alpha: a)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.2 * (1.0 - t * 0.6),
-      );
-    }
-
-    drawShockwave(0.04, 0.44, highlight);
-    drawShockwave(0.14, 0.54, Colors.white);
-
-    // 4. Orbiting 3D elliptical star sparkles around emblem
-    for (int s = 0; s < 8; s++) {
-      final double ang = progress * math.pi * 3.0 + s * (math.pi / 4);
-      final double ox = center.dx + math.cos(ang) * 62.0;
-      final double oy = center.dy + math.sin(ang) * 24.0;
-      final double sz = (s.isEven ? 4.4 : 3.2) *
-          (0.65 + 0.35 * math.sin(progress * math.pi * 8 + s));
-      final Path star = Path()
-        ..moveTo(ox, oy - sz)
-        ..lineTo(ox + sz * 0.35, oy - sz * 0.35)
-        ..lineTo(ox + sz, oy)
-        ..lineTo(ox + sz * 0.35, oy + sz * 0.35)
-        ..lineTo(ox, oy + sz)
-        ..lineTo(ox - sz * 0.35, oy + sz * 0.35)
-        ..lineTo(ox - sz, oy)
-        ..lineTo(ox - sz * 0.35, oy - sz * 0.35)
-        ..close();
-      canvas.drawPath(
-        star,
-        Paint()..color = (s.isEven ? Colors.white : highlight),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _RankUp3DBeamsPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
-}
-
-class _LevelUp3DShowcase extends StatelessWidget {
-  const _LevelUp3DShowcase({
-    required this.level,
-    required this.progress,
-    this.prevLevel,
-  });
-
-  final int level;
-  final int? prevLevel;
-  final double progress;
-
-  @override
-  Widget build(BuildContext context) {
-    final double p = progress.clamp(0.0, 1.0);
-    final double fadeIn = (p / 0.10).clamp(0.0, 1.0);
-    final double fadeOut = p > 0.84 ? ((1.0 - p) / 0.16).clamp(0.0, 1.0) : 1.0;
-    final double opacity = (fadeIn * fadeOut).clamp(0.0, 1.0);
-
-    final double spinPhase = (p / 0.50).clamp(0.0, 1.0);
-    final double easedSpin = 1.0 - math.pow(1.0 - spinPhase, 3).toDouble();
-    final double idleYaw =
-        spinPhase >= 1.0 ? math.sin((p - 0.50) * 14.0) * 0.22 : 0.0;
-    final double spinY = easedSpin * (math.pi * 4.0) + idleYaw;
-    final double tiltX = -0.14 +
-        (1.0 - spinPhase) * math.sin(spinPhase * math.pi * 2.0) * 0.22 +
-        (spinPhase >= 1.0 ? math.cos((p - 0.50) * 10.0) * 0.08 : 0.0);
-
-    final double popScale;
-    if (p < 0.22) {
-      final double t = p / 0.22;
-      popScale = 0.28 + 1.04 * Curves.easeOutBack.transform(t);
-    } else if (p < 0.36) {
-      final double t = (p - 0.22) / 0.14;
-      popScale = 1.32 - 0.28 * t;
-    } else if (p > 0.86) {
-      final double t = (p - 0.86) / 0.14;
-      popScale = 1.04 - 0.16 * t;
-    } else {
-      popScale = 1.04 + 0.03 * math.sin((p - 0.36) * 12.0);
-    }
-
-    final double shineProgress =
-        p >= 0.44 && p <= 0.78 ? (p - 0.44) / 0.34 : -1.0;
-    final double bannerT = ((p - 0.12) / 0.22).clamp(0.0, 1.0);
-    final double bannerSlide =
-        (1.0 - Curves.easeOutCubic.transform(bannerT)) * 18.0;
-
-    return Opacity(
-      opacity: opacity,
-      child: SizedBox(
-        width: 310,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              width: 220,
-              height: 146,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _LevelUp3DBeamsPainter(progress: p),
-                    ),
-                  ),
-                  Transform.scale(
-                    scale: popScale,
-                    child: Transform(
-                      alignment: Alignment.center,
-                      transform: Matrix4.identity()
-                        ..setEntry(3, 2, 0.0022)
-                        ..rotateX(tiltX)
-                        ..rotateY(spinY),
-                      child: SizedBox(
-                        width: 102,
-                        height: 102,
-                        child: Stack(
+                            borderRadius: BorderRadius.circular(11),
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x88B45309),
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
                           alignment: Alignment.center,
-                          children: [
-                            Positioned.fill(
-                              child: CustomPaint(
-                                painter: _LevelBadgeShieldPainter(
-                                  backFace: math.cos(spinY) < 0,
-                                  shineProgress: shineProgress,
-                                ),
-                              ),
+                          child: Text(
+                            '$level',
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              height: 1.0,
                             ),
-                            if (math.cos(spinY) >= 0)
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Text(
-                                    'LEVEL',
-                                    style: TextStyle(
-                                      color: Color(0xFFFEF08A),
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.4,
+                          ),
+                        ),
+                      const SizedBox(width: 11),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  isRank ? 'RANK UP!' : 'LEVEL UP!',
+                                  style: TextStyle(
+                                    color: borderColor,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.3,
+                                    shadows: const <Shadow>[
+                                      Shadow(
+                                        color: Color(0xAA0F172A),
+                                        offset: Offset(0, 1.5),
+                                        blurRadius: 2,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (isRank && event.prevRankBadge != null) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      '${event.prevRankBadge!.shortLabel} → ${rank.shortLabel}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
                                   ),
-                                  Text(
-                                    '$level',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w900,
-                                      height: 1.0,
-                                      shadows: [
-                                        Shadow(
-                                          color: Color(0x880F172A),
-                                          offset: Offset(0, 2),
-                                          blurRadius: 4,
-                                        ),
-                                      ],
+                                ] else if (!isRank && event.prevLevel != null) ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(5),
+                                    ),
+                                    child: Text(
+                                      'Lv ${event.prevLevel} → Lv $level',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
                                     ),
                                   ),
                                 ],
-                              )
-                            else
-                              const Icon(
-                                Icons.star_rounded,
-                                color: Color(0xFFFDE047),
-                                size: 38,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Transform.translate(
-              offset: Offset(0, bannerSlide),
-              child: Opacity(
-                opacity: bannerT,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Color(0xEE0F172A),
-                        Color(0xEE1E3A8A),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFFFACC15),
-                      width: 2.2,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFACC15).withValues(alpha: 0.42),
-                        blurRadius: 20,
-                        spreadRadius: 1,
-                        offset: const Offset(0, 5),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            '▲ LEVEL UP! ▲',
-                            style: TextStyle(
-                              color: Color(0xFFFDE047),
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.6,
+                              ],
                             ),
-                          ),
-                          if (prevLevel != null) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(5),
-                              ),
-                              child: Text(
-                                'Lv $prevLevel → Lv $level',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                            const SizedBox(height: 1),
+                            Text(
+                              isRank
+                                  ? rank.label.toUpperCase()
+                                  : 'LEVEL $level UNLOCKED',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.7,
+                                shadows: <Shadow>[
+                                  Shadow(
+                                    color: Color(0x99020617),
+                                    offset: Offset(0, 2),
+                                    blurRadius: 3,
+                                  ),
+                                ],
                               ),
                             ),
                           ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'LEVEL $level UNLOCKED',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.0,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        CoinProgression.rankTitleForLevel(level),
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.86),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _LevelUp3DBeamsPainter extends CustomPainter {
-  const _LevelUp3DBeamsPainter({required this.progress});
+class _HeaderMilestoneGlowPainter extends CustomPainter {
+  const _HeaderMilestoneGlowPainter({
+    required this.primaryColor,
+    required this.highlightColor,
+    required this.progress,
+  });
 
+  final Color primaryColor;
+  final Color highlightColor;
   final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
     final Offset center = Offset(size.width * 0.5, size.height * 0.5);
-    const Color primary = Color(0xFFF59E0B);
-    const Color highlight = Color(0xFFFEF08A);
-
-    final double pulse = 1.0 + 0.12 * math.sin(progress * math.pi * 6.0);
-    canvas.drawCircle(
-      center,
-      58 * pulse,
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: center,
+        width: size.width * 1.06,
+        height: size.height * 1.35,
+      ),
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            highlight.withValues(alpha: 0.65),
-            primary.withValues(alpha: 0.34),
-            primary.withValues(alpha: 0.0),
+            primaryColor.withValues(alpha: 0.34),
+            primaryColor.withValues(alpha: 0.0),
           ],
-          stops: const <double>[0.0, 0.55, 1.0],
-        ).createShader(Rect.fromCircle(center: center, radius: 64 * pulse)),
+        ).createShader(
+          Rect.fromCenter(
+            center: center,
+            width: size.width * 1.1,
+            height: size.height * 1.4,
+          ),
+        ),
     );
 
-    const int rayCount = 14;
-    final double baseRot = progress * math.pi * 1.5;
-    for (int i = 0; i < rayCount; i++) {
-      final double a = baseRot + (i * math.pi * 2 / rayCount);
-      final double len = i.isEven ? 88.0 : 64.0;
-      final Path ray = Path()
-        ..moveTo(center.dx, center.dy)
-        ..lineTo(
-          center.dx + math.cos(a - 0.07) * len,
-          center.dy + math.sin(a - 0.07) * len,
-        )
-        ..lineTo(
-          center.dx + math.cos(a + 0.07) * len,
-          center.dy + math.sin(a + 0.07) * len,
-        )
-        ..close();
-      canvas.drawPath(
-        ray,
-        Paint()
-          ..color = (i.isEven ? highlight : const Color(0xFF38BDF8))
-              .withValues(alpha: i.isEven ? 0.32 : 0.20),
-      );
-    }
-
-    void drawShockwave(double start, double end, Color ringColor) {
-      if (progress < start || progress > end) return;
-      final double t = ((progress - start) / (end - start)).clamp(0.0, 1.0);
-      final double r = 24.0 + t * 84.0;
-      final double a = (1.0 - t) * 0.88;
+    for (int i = 0; i < 6; i++) {
+      final double ang = progress * math.pi * 2.8 + i * (math.pi / 3);
+      final double sx = center.dx + math.cos(ang) * (size.width * 0.52);
+      final double sy = center.dy + math.sin(ang) * (size.height * 0.62);
+      final double r = 2.8 + math.sin(progress * math.pi * 6 + i).abs() * 1.6;
       canvas.drawCircle(
-        center,
+        Offset(sx, sy),
         r,
         Paint()
-          ..color = ringColor.withValues(alpha: a)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3.4 * (1.0 - t * 0.6),
-      );
-    }
-
-    drawShockwave(0.04, 0.45, highlight);
-    drawShockwave(0.14, 0.56, Colors.white);
-
-    for (int s = 0; s < 10; s++) {
-      final double ang = progress * math.pi * 3.2 + s * (math.pi / 5);
-      final double ox = center.dx + math.cos(ang) * 70.0;
-      final double oy = center.dy + math.sin(ang) * 28.0;
-      final double sz = (s.isEven ? 4.8 : 3.4) *
-          (0.65 + 0.35 * math.sin(progress * math.pi * 8 + s));
-      final Path star = Path()
-        ..moveTo(ox, oy - sz)
-        ..lineTo(ox + sz * 0.35, oy - sz * 0.35)
-        ..lineTo(ox + sz, oy)
-        ..lineTo(ox + sz * 0.35, oy + sz * 0.35)
-        ..lineTo(ox, oy + sz)
-        ..lineTo(ox - sz * 0.35, oy + sz * 0.35)
-        ..lineTo(ox - sz, oy)
-        ..lineTo(ox - sz * 0.35, oy - sz * 0.35)
-        ..close();
-      canvas.drawPath(
-        star,
-        Paint()..color = (s.isEven ? Colors.white : highlight),
+          ..color = (i.isEven ? Colors.white : highlightColor)
+              .withValues(alpha: 0.85),
       );
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LevelUp3DBeamsPainter oldDelegate) =>
-      oldDelegate.progress != progress;
-}
-
-class _LevelBadgeShieldPainter extends CustomPainter {
-  const _LevelBadgeShieldPainter({
-    this.backFace = false,
-    this.shineProgress = -1.0,
-  });
-
-  final bool backFace;
-  final double shineProgress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final double w = size.width;
-    final double h = size.height;
-    final Offset c = Offset(w * 0.5, h * 0.5);
-
-    final Path shield = Path()
-      ..moveTo(c.dx, h * 0.06)
-      ..lineTo(w * 0.88, h * 0.24)
-      ..lineTo(w * 0.82, h * 0.68)
-      ..lineTo(c.dx, h * 0.94)
-      ..lineTo(w * 0.18, h * 0.68)
-      ..lineTo(w * 0.12, h * 0.24)
-      ..close();
-
-    // Extruded shadow rim
-    canvas.save();
-    canvas.translate(0, 4);
-    canvas.drawPath(
-      shield,
-      Paint()..color = const Color(0xFF92400E).withValues(alpha: 0.72),
-    );
-    canvas.restore();
-
-    // Outer gold frame
-    canvas.drawPath(
-      shield,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            Color(0xFFFEF08A),
-            Color(0xFFF59E0B),
-            Color(0xFFB45309),
-          ],
-        ).createShader(Offset.zero & size),
-    );
-
-    // Inner crest fill
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.scale(0.84, 0.84);
-    canvas.translate(-c.dx, -c.dy);
-    canvas.drawPath(
-      shield,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: backFace
-              ? const <Color>[Color(0xFF0F172A), Color(0xFF1E3A8A)]
-              : const <Color>[Color(0xFF0284C7), Color(0xFF1E3A8A)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.restore();
-
-    // Diagonal specular shine sweep
-    if (shineProgress >= 0.0 && shineProgress <= 1.0) {
-      canvas.save();
-      canvas.clipPath(shield);
-      final double sx = -w * 0.4 + shineProgress * (w * 1.8);
-      final Paint shine = Paint()
-        ..shader = LinearGradient(
-          colors: <Color>[
-            Colors.white.withValues(alpha: 0.0),
-            Colors.white.withValues(alpha: 0.62),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(Rect.fromLTWH(sx - 18, 0, 36, h));
-      canvas.drawRect(Rect.fromLTWH(0, 0, w, h), shine);
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _LevelBadgeShieldPainter oldDelegate) =>
-      oldDelegate.backFace != backFace ||
-      oldDelegate.shineProgress != shineProgress;
+  bool shouldRepaint(covariant _HeaderMilestoneGlowPainter oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.primaryColor != primaryColor;
 }

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'daily_challenge.dart';
 import 'game_config.dart';
 import 'game_state.dart';
 import 'sfx.dart';
@@ -10,6 +9,7 @@ class PlayerProgressSnapshot {
   const PlayerProgressSnapshot({
     required this.version,
     required this.updatedAt,
+    this.playerName = defaultPlayerName,
     required this.currentLevel,
     required this.highestLevel,
     required this.bestScore,
@@ -34,13 +34,15 @@ class PlayerProgressSnapshot {
     this.sfxEnabled = true,
     this.bgmEnabled = true,
     this.graphicsQuality = 'high',
-    required this.dailyStorage,
   });
 
   static const int saveVersion = 2;
+  static const String defaultPlayerName = 'Player';
+  static const int maxPlayerNameLength = 18;
 
   final int version;
   final String updatedAt;
+  final String playerName;
   final int currentLevel;
   final int highestLevel;
   final int bestScore;
@@ -65,14 +67,26 @@ class PlayerProgressSnapshot {
   final bool sfxEnabled;
   final bool bgmEnabled;
   final String graphicsQuality;
-  final DailyChallengeStorage dailyStorage;
 
-  factory PlayerProgressSnapshot.defaults([String? todayKey]) {
-    final String dk = todayKey ?? DailyChallengeService.getDailyDateKey();
+  static String sanitizePlayerName(
+    String? raw, {
+    String fallback = defaultPlayerName,
+  }) {
+    if (raw == null) return fallback;
+    final String normalized = raw.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (normalized.isEmpty) return fallback;
+    if (normalized.length > maxPlayerNameLength) {
+      return normalized.substring(0, maxPlayerNameLength).trimRight();
+    }
+    return normalized;
+  }
+
+  factory PlayerProgressSnapshot.defaults([String? _]) {
     return PlayerProgressSnapshot(
       version: saveVersion,
       updatedAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true)
           .toIso8601String(),
+      playerName: defaultPlayerName,
       currentLevel: 1,
       highestLevel: 1,
       bestScore: 0,
@@ -92,17 +106,17 @@ class PlayerProgressSnapshot {
       selectedPremiumBird: null,
       unlockedAchievements: const <String>[],
       difficulty: DifficultyLevel.normal.name,
-      mode: GameMode.coinRun.name,
+      mode: GameMode.classic.name,
       muted: false,
       sfxEnabled: true,
       bgmEnabled: true,
       graphicsQuality: GraphicsQuality.high.name,
-      dailyStorage: DailyChallengeStorage.empty(dk),
     );
   }
 
   PlayerProgressSnapshot copyWith({
     String? updatedAt,
+    String? playerName,
     int? currentLevel,
     int? highestLevel,
     int? bestScore,
@@ -127,11 +141,13 @@ class PlayerProgressSnapshot {
     bool? sfxEnabled,
     bool? bgmEnabled,
     String? graphicsQuality,
-    DailyChallengeStorage? dailyStorage,
   }) {
     return PlayerProgressSnapshot(
       version: saveVersion,
       updatedAt: updatedAt ?? this.updatedAt,
+      playerName: playerName != null
+          ? sanitizePlayerName(playerName, fallback: this.playerName)
+          : this.playerName,
       currentLevel: currentLevel ?? this.currentLevel,
       highestLevel: highestLevel ?? this.highestLevel,
       bestScore: bestScore ?? this.bestScore,
@@ -160,13 +176,13 @@ class PlayerProgressSnapshot {
       sfxEnabled: sfxEnabled ?? this.sfxEnabled,
       bgmEnabled: bgmEnabled ?? this.bgmEnabled,
       graphicsQuality: graphicsQuality ?? this.graphicsQuality,
-      dailyStorage: dailyStorage ?? this.dailyStorage,
     );
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'version': saveVersion,
         'updatedAt': updatedAt,
+        'playerName': playerName,
         'currentLevel': currentLevel,
         'highestLevel': highestLevel,
         'bestScore': bestScore,
@@ -191,7 +207,6 @@ class PlayerProgressSnapshot {
         'sfxEnabled': sfxEnabled,
         'bgmEnabled': bgmEnabled,
         'graphicsQuality': graphicsQuality,
-        'dailyStorage': dailyStorage.toJson(),
       };
 
   static int _clampNonNegInt(dynamic v, [int fallback = 0]) {
@@ -247,23 +262,17 @@ class PlayerProgressSnapshot {
   }
 
   static String normalizeModeName(String? rawMode) {
-    if (rawMode == 'heartRun' || rawMode == GameMode.coinRun.name) {
-      return GameMode.coinRun.name;
+    if (rawMode == GameMode.speedUp.name) {
+      return GameMode.speedUp.name;
     }
-    for (final GameMode m in GameMode.values) {
-      if (m.name == rawMode) {
-        return m.name;
-      }
-    }
-    return GameMode.coinRun.name;
+    return GameMode.classic.name;
   }
 
   static PlayerProgressSnapshot sanitize(
     Map<String, dynamic>? raw, [
-    String? todayKey,
+    String? _,
   ]) {
-    final String dk = todayKey ?? DailyChallengeService.getDailyDateKey();
-    final PlayerProgressSnapshot def = PlayerProgressSnapshot.defaults(dk);
+    final PlayerProgressSnapshot def = PlayerProgressSnapshot.defaults();
     if (raw == null) return def;
 
     final int totalPillars = _clampNonNegInt(raw['totalPillars'], 0);
@@ -362,16 +371,10 @@ class PlayerProgressSnapshot {
       _clampNonNegInt(raw['totalDistance'], bestDistance),
     );
 
-    DailyChallengeStorage dailyStorage = DailyChallengeStorage.empty(dk);
-    final dynamic rawDaily = raw['dailyStorage'];
-    if (rawDaily is Map<String, dynamic>) {
-      dailyStorage = DailyChallengeStorage.fromRawJson(jsonEncode(rawDaily), dk);
-    } else if (rawDaily is Map) {
-      dailyStorage = DailyChallengeStorage.fromRawJson(
-        jsonEncode(Map<String, dynamic>.from(rawDaily)),
-        dk,
-      );
-    }
+    final String playerName = sanitizePlayerName(
+      raw['playerName'] is String ? raw['playerName'] as String : null,
+      fallback: defaultPlayerName,
+    );
 
     return PlayerProgressSnapshot(
       version: saveVersion,
@@ -379,6 +382,7 @@ class PlayerProgressSnapshot {
               (raw['updatedAt'] as String).isNotEmpty)
           ? raw['updatedAt'] as String
           : DateTime.now().toUtc().toIso8601String(),
+      playerName: playerName,
       currentLevel: currentLevel,
       highestLevel: highestLevel,
       bestScore: _clampNonNegInt(raw['bestScore'], 0),
@@ -404,7 +408,6 @@ class PlayerProgressSnapshot {
       sfxEnabled: raw['sfxEnabled'] != false,
       bgmEnabled: raw['bgmEnabled'] != false,
       graphicsQuality: qualityName,
-      dailyStorage: dailyStorage,
     );
   }
 }
@@ -421,8 +424,7 @@ class ProgressStorageService {
 
   static const int _distanceSaveIntervalMs = 1400;
 
-  PlayerProgressSnapshot load([String? todayKey]) {
-    final String dk = todayKey ?? DailyChallengeService.getDailyDateKey();
+  PlayerProgressSnapshot load([String? _]) {
     final String? unifiedRaw = _sfx.loadUnifiedSaveJson();
     Map<String, dynamic>? primaryMap;
     if (unifiedRaw != null && unifiedRaw.isNotEmpty) {
@@ -435,6 +437,7 @@ class ProgressStorageService {
     }
 
     // Also inspect legacy keys so existing progress is preserved on upgrade
+    final String? legacyName = _sfx.loadPlayerName();
     final int legacyBest = _sfx.loadBestScore();
     final int legacyDist = _sfx.loadBestDistance();
     final int legacyTotalDist = _sfx.loadTotalDistance();
@@ -461,9 +464,9 @@ class ProgressStorageService {
     final bool? legacySfxEnabled = _sfx.loadSfxEnabled();
     final bool? legacyBgmEnabled = _sfx.loadBgmEnabled();
     final String? legacyQuality = _sfx.loadGraphicsQuality();
-    final String? legacyDaily = _sfx.loadDailyStorageJson();
 
-    final bool hasLegacy = legacyBest > 0 ||
+    final bool hasLegacy = (legacyName != null && legacyName.isNotEmpty) ||
+        legacyBest > 0 ||
         legacyDist > 0 ||
         legacyTotalDist > 0 ||
         legacyPillars > 0 ||
@@ -472,7 +475,6 @@ class ProgressStorageService {
         legacyMaps.isNotEmpty ||
         legacyBirds.isNotEmpty ||
         legacyAch.isNotEmpty ||
-        (legacyDaily != null && legacyDaily.isNotEmpty) ||
         legacySelectedMap != null ||
         legacySelectedBird != null ||
         legacySfxEnabled != null ||
@@ -481,7 +483,14 @@ class ProgressStorageService {
 
     PlayerProgressSnapshot snapshot;
     if (primaryMap != null) {
-      snapshot = PlayerProgressSnapshot.sanitize(primaryMap, dk);
+      snapshot = PlayerProgressSnapshot.sanitize(primaryMap);
+      if ((!primaryMap.containsKey('playerName') ||
+              (primaryMap['playerName'] is String &&
+                  (primaryMap['playerName'] as String).trim().isEmpty)) &&
+          legacyName != null &&
+          legacyName.trim().isNotEmpty) {
+        snapshot = snapshot.copyWith(playerName: legacyName);
+      }
       if (!primaryMap.containsKey('sfxEnabled') && legacySfxEnabled != null) {
         snapshot = snapshot.copyWith(sfxEnabled: legacySfxEnabled);
       }
@@ -541,6 +550,7 @@ class ProgressStorageService {
       }
     } else if (hasLegacy) {
       snapshot = PlayerProgressSnapshot.sanitize(<String, dynamic>{
+        'playerName': legacyName,
         'currentLevel': legacyCurrLv,
         'highestLevel': legacyHighLv,
         'bestScore': legacyBest,
@@ -563,13 +573,10 @@ class ProgressStorageService {
         'sfxEnabled': legacySfxEnabled ?? true,
         'bgmEnabled': legacyBgmEnabled ?? true,
         'graphicsQuality': legacyQuality ?? GraphicsQuality.high.name,
-        'dailyStorage': legacyDaily != null && legacyDaily.isNotEmpty
-            ? jsonDecode(legacyDaily)
-            : null,
-      }, dk);
+      });
       _writeAll(snapshot);
     } else {
-      snapshot = PlayerProgressSnapshot.defaults(dk);
+      snapshot = PlayerProgressSnapshot.defaults();
     }
 
     _cache = snapshot;
@@ -645,6 +652,10 @@ class ProgressStorageService {
 
     final PlayerProgressSnapshot merged = next.copyWith(
       updatedAt: DateTime.now().toUtc().toIso8601String(),
+      playerName: PlayerProgressSnapshot.sanitizePlayerName(
+        next.playerName,
+        fallback: prev?.playerName ?? PlayerProgressSnapshot.defaultPlayerName,
+      ),
       currentLevel: currLv,
       highestLevel: highLv,
       bestScore: bestScore,
@@ -684,6 +695,7 @@ class ProgressStorageService {
 
   void _writeAll(PlayerProgressSnapshot s) {
     _sfx.saveUnifiedSaveJson(jsonEncode(s.toJson()));
+    _sfx.savePlayerName(s.playerName);
     _sfx.saveBestScore(s.bestScore);
     _sfx.saveBestDistance(s.bestDistance);
     _sfx.saveTotalDistance(s.totalDistance);
@@ -706,6 +718,5 @@ class ProgressStorageService {
     _sfx.saveSfxEnabled(s.sfxEnabled);
     _sfx.saveBgmEnabled(s.bgmEnabled);
     _sfx.saveGraphicsQuality(s.graphicsQuality);
-    _sfx.saveDailyStorageJson(jsonEncode(s.dailyStorage.toJson()));
   }
 }
