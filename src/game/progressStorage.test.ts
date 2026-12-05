@@ -212,31 +212,60 @@ test('Free Fire rare diamond difficulty and Golden Coin pickup radius scale with
   assert.ok(diamondJackpotChanceForLevel(5) <= diamondJackpotChanceForLevel(1));
 });
 
-test('Sound Effects toggle (sfxEnabled) defaults true and persists independently from muted', () => {
+test('Sound Effects, BGM, Graphics Quality, and totalDistance persist across restarts and backup recovery', () => {
   const today = '2026-12-04';
   const { adapter, raw } = createMemoryStorage();
   const session1 = new ProgressStorageService(adapter);
 
   const init = session1.load(today);
   assert.equal(init.sfxEnabled, true);
+  assert.equal(init.bgmEnabled, true);
   assert.equal(init.muted, false);
+  assert.equal(init.graphicsQuality, 'high');
+  assert.equal(init.totalDistance, 0);
 
-  // Disable SFX while leaving master audio/music active
-  session1.update(() => ({ sfxEnabled: false }));
+  // Disable SFX and BGM independently from Master mute, set graphics quality & cumulative distance
+  session1.update(() => ({
+    sfxEnabled: false,
+    bgmEnabled: false,
+    graphicsQuality: 'low',
+    totalDistance: 840,
+  }));
   assert.equal(raw.get(LEGACY_KEYS.sfxEnabled), 'false');
+  assert.equal(raw.get(LEGACY_KEYS.bgmEnabled), 'false');
+  assert.equal(raw.get(LEGACY_KEYS.graphicsQuality), 'low');
+  assert.equal(raw.get(LEGACY_KEYS.totalDistance), '840');
 
-  // Reopen app and confirm preference persists + backup heals corruption
+  // Reopen app and confirm preferences persist + invalid quality falls back cleanly
   const reopened = new ProgressStorageService(
     createMemoryStorage(Object.fromEntries(raw)).adapter
   ).load(today);
   assert.equal(reopened.sfxEnabled, false);
+  assert.equal(reopened.bgmEnabled, false);
   assert.equal(reopened.muted, false);
+  assert.equal(reopened.graphicsQuality, 'low');
+  assert.equal(reopened.totalDistance, 840);
 
   raw.set(UNIFIED_SAVE_KEY, '{corrupted_json');
   const recovered = new ProgressStorageService(
     createMemoryStorage(Object.fromEntries(raw)).adapter
   ).load(today);
   assert.equal(recovered.sfxEnabled, false);
+  assert.equal(recovered.bgmEnabled, false);
+  assert.equal(recovered.graphicsQuality, 'low');
+  assert.equal(recovered.totalDistance, 840);
+
+  // Invalid graphicsQuality string falls back safely to 'high'
+  const invalidPayload = JSON.stringify({
+    ...recovered,
+    graphicsQuality: 'ultra_bogus',
+  });
+  raw.set(UNIFIED_SAVE_KEY, invalidPayload);
+  raw.set(UNIFIED_BACKUP_KEY, invalidPayload);
+  const sanitized = new ProgressStorageService(
+    createMemoryStorage(Object.fromEntries(raw)).adapter
+  ).load(today);
+  assert.equal(sanitized.graphicsQuality, 'high');
 
   // Insufficient diamonds / duplicate unlock return ok=false so unlock SFX cannot play
   const failMap = unlockMapWithDiamonds('map_002', 10, ['skyPastel']);
@@ -245,10 +274,11 @@ test('Sound Effects toggle (sfxEnabled) defaults true and persists independently
   assert.equal(dupBird.ok, false);
 });
 
-test('Startup audio respects sfxEnabled and muted flags cleanly', async () => {
+test('Startup audio and BGM toggle respect sfxEnabled, bgmEnabled, and muted flags cleanly', async () => {
   const { soundEngine } = await import('./sfx.ts');
   const prevMuted = soundEngine.muted;
   const prevSfx = soundEngine.sfxEnabled;
+  const prevBgm = soundEngine.bgmEnabled;
   try {
     soundEngine.muted = false;
     soundEngine.sfxEnabled = false;
@@ -256,9 +286,14 @@ test('Startup audio respects sfxEnabled and muted flags cleanly', async () => {
     soundEngine.sfxEnabled = true;
     soundEngine.muted = true;
     assert.equal(soundEngine.playStartupOnce(), false);
+    soundEngine.bgmEnabled = false;
+    assert.equal(soundEngine.bgmEnabled, false);
+    soundEngine.bgmEnabled = true;
+    assert.equal(soundEngine.bgmEnabled, true);
   } finally {
     soundEngine.muted = prevMuted;
     soundEngine.sfxEnabled = prevSfx;
+    soundEngine.bgmEnabled = prevBgm;
   }
 });
 

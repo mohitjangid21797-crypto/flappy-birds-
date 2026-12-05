@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'diamond_icon.dart';
@@ -17,6 +19,7 @@ class BirdShop extends StatelessWidget {
     this.rarityFilter,
     this.birdUpgrades = const <String, int>{},
     this.onUpgradePremiumSkin,
+    this.onInspectSkin,
     this.justUnlockedId,
   });
 
@@ -29,6 +32,7 @@ class BirdShop extends StatelessWidget {
   final ValueChanged<PremiumBirdSkin> onSelectPremiumSkin;
   final Map<String, int> birdUpgrades;
   final ValueChanged<PremiumBirdSkin>? onUpgradePremiumSkin;
+  final ValueChanged<PremiumBirdSkin>? onInspectSkin;
   final String? justUnlockedId;
 
   @override
@@ -176,6 +180,9 @@ class BirdShop extends StatelessWidget {
                           ? null
                           : () => onUpgradePremiumSkin!(skin),
                       onEquip: () => onSelectPremiumSkin(skin),
+                      onInspect: onInspectSkin == null
+                          ? null
+                          : () => onInspectSkin!(skin),
                     ))
                 .toList();
 
@@ -228,6 +235,7 @@ class _PremiumSkinCard extends StatelessWidget {
     required this.onPurchase,
     required this.onEquip,
     this.onUpgrade,
+    this.onInspect,
     this.isJustUnlocked = false,
   });
 
@@ -239,6 +247,7 @@ class _PremiumSkinCard extends StatelessWidget {
   final VoidCallback onPurchase;
   final VoidCallback onEquip;
   final VoidCallback? onUpgrade;
+  final VoidCallback? onInspect;
   final bool isJustUnlocked;
 
   @override
@@ -302,20 +311,61 @@ class _PremiumSkinCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 68,
-                  height: 54,
-                  decoration: BoxDecoration(
+                Tooltip(
+                  message: 'Inspect ${skin.label} in 3D',
+                  child: Material(
                     color: skin.accentGlow.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: skin.primaryMid.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: CustomPaint(
-                    painter: BirdPreviewPainter(
-                      skin: BirdSkin.skyCap,
-                      premiumSkin: skin,
+                    child: InkWell(
+                      onTap: onInspect,
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 68,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: skin.primaryMid.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AnimatedBirdPreview(
+                              skin: BirdSkin.skyCap,
+                              premiumSkin: skin,
+                              phaseOffset: skin.index * 0.9,
+                            ),
+                            if (onInspect != null)
+                              Positioned(
+                                right: 3,
+                                bottom: 3,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.92),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                      color: GameColors.panelBorder
+                                          .withValues(alpha: 0.18),
+                                    ),
+                                  ),
+                                  child: const Text(
+                                    '3D',
+                                    style: TextStyle(
+                                      color: GameColors.brandNavy,
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -684,3 +734,82 @@ class _ShopStatBar extends StatelessWidget {
     );
   }
 }
+
+class AnimatedBirdPreview extends StatefulWidget {
+  const AnimatedBirdPreview({
+    super.key,
+    required this.skin,
+    this.premiumSkin,
+    this.phaseOffset = 0.0,
+    this.scale = 0.68,
+  });
+
+  final BirdSkin skin;
+  final PremiumBirdSkin? premiumSkin;
+  final double phaseOffset;
+  final double scale;
+
+  @override
+  State<AnimatedBirdPreview> createState() => _AnimatedBirdPreviewState();
+}
+
+class _AnimatedBirdPreviewState extends State<AnimatedBirdPreview>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool disableAnim = MediaQuery.disableAnimationsOf(context);
+    if (disableAnim) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool disableAnim = MediaQuery.disableAnimationsOf(context);
+    if (disableAnim) {
+      return CustomPaint(
+        painter: BirdPreviewPainter(
+          skin: widget.skin,
+          premiumSkin: widget.premiumSkin,
+          scale: widget.scale,
+        ),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (BuildContext context, _) {
+        final double t = _controller.value * math.pi * 2.0 + widget.phaseOffset;
+        final double floatY = math.sin(t * 2.0) * 1.8;
+        return Transform.translate(
+          offset: Offset(0, floatY),
+          child: CustomPaint(
+            painter: BirdPreviewPainter(
+              skin: widget.skin,
+              premiumSkin: widget.premiumSkin,
+              scale: widget.scale,
+              wingPhase: t * 3.0 + 0.6,
+              elapsedTime: _controller.value * 6.0 + widget.phaseOffset,
+              yaw3d: math.sin(t) * 0.22,
+              pitch3d: math.cos(t) * 0.07,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+

@@ -25,6 +25,7 @@ export interface BirdShopProps {
   onPurchasePremiumSkin: (skin: PremiumBirdSkin) => void;
   onSelectPremiumSkin: (skin: PremiumBirdSkin) => void;
   onUpgradePremiumSkin?: (skin: PremiumBirdSkin) => void;
+  onInspectSkin?: (skin: PremiumBirdSkin) => void;
 }
 
 function PremiumBirdThumbCanvas({ skin }: { skin: PremiumBirdSkin }) {
@@ -35,18 +36,40 @@ function PremiumBirdThumbCanvas({ skin }: { skin: PremiumBirdSkin }) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawCool3DBird(ctx, {
-      x: canvas.width * 0.46,
-      y: canvas.height * 0.56,
-      angle: -0.08,
-      wingPhase: 0.65,
-      flapSquash: 0,
-      hatBounce: 0,
-      elapsedTime: 1.0,
-      skin: PREMIUM_BIRD_SKINS[skin],
-      scale: 0.72,
-    });
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shouldAnimate = !prefersReduced;
+
+    let rafId = 0;
+    const start = performance.now();
+
+    const renderFrame = (now: number) => {
+      const t = shouldAnimate ? (now - start) / 1000 : 0.4;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawCool3DBird(ctx, {
+        x: canvas.width * 0.46,
+        y: canvas.height * 0.56 + (shouldAnimate ? Math.sin(t * 2.6) * 2.2 : 0),
+        angle: -0.08 + (shouldAnimate ? Math.sin(t * 2.1) * 0.045 : 0),
+        wingPhase: shouldAnimate ? t * 7.2 : 0.65,
+        flapSquash: 0,
+        hatBounce: shouldAnimate ? Math.max(0, Math.sin(t * 3.1) * 0.25) : 0,
+        elapsedTime: t + 1.0,
+        skin: PREMIUM_BIRD_SKINS[skin],
+        scale: 0.72,
+        yaw3d: shouldAnimate ? Math.sin(t * 1.4) * 0.14 : 0.08,
+        pitch3d: shouldAnimate ? Math.cos(t * 1.6) * 0.07 : 0,
+      });
+      if (shouldAnimate) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    renderFrame(start);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [skin]);
 
   return (
@@ -71,6 +94,7 @@ export function BirdShop({
   onPurchasePremiumSkin,
   onSelectPremiumSkin,
   onUpgradePremiumSkin,
+  onInspectSkin,
 }: BirdShopProps) {
   const ownedCount = PREMIUM_BIRD_SKIN_ORDER.filter((id) =>
     isPremiumSkinUnlocked(id, purchasedBirds)
@@ -167,15 +191,27 @@ export function BirdShop({
             >
               <div>
                 <div className="flex items-center gap-3">
-                  <div
-                    className="rounded-xl border flex items-center justify-center shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => onInspectSkin?.(skinKey)}
+                    disabled={!onInspectSkin}
+                    title={`Inspect ${skin.label} in 3D`}
+                    aria-label={`Inspect ${skin.label} in 3D`}
+                    className={`relative rounded-xl border flex items-center justify-center shrink-0 transition-transform ${
+                      onInspectSkin ? 'cursor-pointer hover:scale-105 active:scale-95' : 'cursor-default'
+                    }`}
                     style={{
                       backgroundColor: `${skin.accentGlow}22`,
                       borderColor: `${skin.primaryMid}44`,
                     }}
                   >
                     <PremiumBirdThumbCanvas skin={skinKey} />
-                  </div>
+                    {onInspectSkin && (
+                      <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-[#15325B]/80 text-white text-[8px] font-black leading-tight">
+                        3D
+                      </span>
+                    )}
+                  </button>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">

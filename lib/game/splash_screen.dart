@@ -63,11 +63,18 @@ class _SplashScreenState extends State<SplashScreen>
   double _exitProgress = 0.0;
   bool _completed = false;
   bool _startupSoundTriggered = false;
+  double _qualityScale = 1.0;
   SplashBootPayload? _payload;
 
   @override
   void initState() {
     super.initState();
+    final String? savedQuality = _sfx.loadGraphicsQuality();
+    if (savedQuality == GraphicsQuality.low.name) {
+      _qualityScale = GraphicsQuality.low.particleScale;
+    } else if (savedQuality == GraphicsQuality.medium.name) {
+      _qualityScale = GraphicsQuality.medium.particleScale;
+    }
     _ticker = createTicker(_onTick)..start();
   }
 
@@ -91,6 +98,13 @@ class _SplashScreenState extends State<SplashScreen>
 
     _sfx.muted = snapshot.muted;
     _sfx.sfxEnabled = snapshot.sfxEnabled;
+    _sfx.bgmEnabled = snapshot.bgmEnabled;
+    _qualityScale = GraphicsQuality.values
+        .firstWhere(
+          (GraphicsQuality q) => q.name == snapshot.graphicsQuality,
+          orElse: () => GraphicsQuality.high,
+        )
+        .particleScale;
     _targetProgress = 0.44;
     _statusLabel = 'Loading audio & 3D assets...';
     await Future<void>.delayed(Duration.zero);
@@ -239,6 +253,7 @@ class _SplashScreenState extends State<SplashScreen>
                     painter: _Splash3DScenePainter(
                       elapsed: _elapsed,
                       reduceMotion: reduceMotion,
+                      qualityScale: _qualityScale,
                     ),
                   ),
                   SafeArea(
@@ -565,10 +580,12 @@ class _Splash3DScenePainter extends CustomPainter {
   const _Splash3DScenePainter({
     required this.elapsed,
     required this.reduceMotion,
+    this.qualityScale = 1.0,
   });
 
   final double elapsed;
   final bool reduceMotion;
+  final double qualityScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -609,8 +626,9 @@ class _Splash3DScenePainter extends CustomPainter {
       canvas.save();
       canvas.translate(cx, cy);
       canvas.rotate(elapsed * 0.08);
-      for (int i = 0; i < 8; i++) {
-        canvas.rotate((math.pi * 2) / 8);
+      final int rayCount = math.max(3, (8 * qualityScale).round());
+      for (int i = 0; i < rayCount; i++) {
+        canvas.rotate((math.pi * 2) / rayCount);
         final Path rayPath = Path()
           ..moveTo(0, 0)
           ..lineTo(glowR * 1.15, -24)
@@ -630,7 +648,8 @@ class _Splash3DScenePainter extends CustomPainter {
 
     // 3. Perspective 3D starfield gliding toward viewer
     final Paint starPaint = Paint();
-    for (int i = 0; i < 32; i++) {
+    final int starCount = math.max(10, (32 * qualityScale).round());
+    for (int i = 0; i < starCount; i++) {
       final double sx = ((i * 73) % 100) / 100.0 - 0.5;
       final double sy = ((i * 41) % 100) / 100.0 - 0.5;
       final double baseZ = 0.25 + ((i * 19) % 100) / 100.0;
@@ -641,7 +660,7 @@ class _Splash3DScenePainter extends CustomPainter {
       final double py = cy + (sy * h * 0.72) / depth;
       if (px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
       final double twinkle =
-          0.45 + 0.55 * math.sin(elapsed * 2.4 + i * 0.85);
+          0.45 + 0.55 * Math.sin(elapsed * 2.4 + i * 0.85);
       final double r = math.max(0.8, (1.4 + (i % 3) * 0.7) * (1.25 - depth * 0.75));
       starPaint.color = const Color(0xFFE0F2FE)
           .withValues(alpha: ((1.0 - depth) * 0.65 * twinkle).clamp(0.08, 0.85));
@@ -664,10 +683,11 @@ class _Splash3DScenePainter extends CustomPainter {
 
     // 5. Perspective 3D orbiting diamond & sparkle particles
     final double ringScale = math.min(1.0, w / 420.0);
-    for (int i = 0; i < 14; i++) {
+    final int orbitCount = math.max(5, (14 * qualityScale).round());
+    for (int i = 0; i < orbitCount; i++) {
       final double speed = 0.65 + (i % 4) * 0.14;
       final double angle =
-          (i / 14.0) * math.pi * 2 + (reduceMotion ? 0.0 : elapsed * speed);
+          (i / orbitCount) * math.pi * 2 + (reduceMotion ? 0.0 : elapsed * speed);
       final double rx = (112.0 + (i % 3) * 26.0) * ringScale;
       final double ry = (42.0 + (i % 3) * 10.0) * ringScale;
       final double tilt = -0.22 + (i % 2) * 0.44;

@@ -29,6 +29,7 @@ class FlappyScenePainter extends CustomPainter {
     GameMap? gameMap,
     this.bokehAlpha = 0.0,
     this.sessionDuration = 0.0,
+    this.graphicsQuality = GraphicsQuality.high,
   }) : gameMap = gameMap ?? GameMap.skyPastel;
 
   final double elapsedTime;
@@ -52,6 +53,7 @@ class FlappyScenePainter extends CustomPainter {
   final GameMap gameMap;
   final double bokehAlpha;
   final double sessionDuration;
+  final GraphicsQuality graphicsQuality;
 
   static final Starfield _starfield = Starfield();
 
@@ -351,9 +353,11 @@ class FlappyScenePainter extends CustomPainter {
     canvas.rotate(elapsedTime * 0.14);
     final Paint rayPaint = Paint()
       ..color = glowColor.withValues(alpha: 0.18 * alpha);
-    for (int i = 0; i < 8; i++) {
+    final int rayCount =
+        math.max(3, (8 * graphicsQuality.particleScale).round());
+    for (int i = 0; i < rayCount; i++) {
       canvas.save();
-      canvas.rotate((math.pi / 4) * i);
+      canvas.rotate(((math.pi * 2) / rayCount) * i);
       final Path ray = Path()
         ..moveTo(-10, 0)
         ..lineTo(-24, -145)
@@ -920,9 +924,11 @@ class FlappyScenePainter extends CustomPainter {
 
     final double span = size.width + 110.0;
     final double usableHeight = math.max(80.0, groundTop - 36.0);
+    final double qScale = graphicsQuality.particleScale;
+    final int bokehCount = math.max(3, (12 * qScale).round());
 
-    // 12 soft sunlit bokeh orbs drifting slowly in the background sky
-    for (int i = 0; i < 12; i++) {
+    // Soft sunlit bokeh orbs drifting slowly in the background sky
+    for (int i = 0; i < bokehCount; i++) {
       final double seedA = (i * 0.6180339887) % 1.0;
       final double seedB = ((i * 0.3819660113) + 0.17) % 1.0;
       final double radius = 10.0 + (i % 4) * 5.2 + seedB * 3.0;
@@ -969,8 +975,9 @@ class FlappyScenePainter extends CustomPainter {
       }
     }
 
-    // 10 delicate 4-point star sparkles twinkling slowly across the sky
-    for (int i = 0; i < 10; i++) {
+    // Delicate 4-point star sparkles twinkling slowly across the sky
+    final int sparkleCount = math.max(3, (10 * qScale).round());
+    for (int i = 0; i < sparkleCount; i++) {
       final double seedA = ((i * 0.7548776662) + 0.31) % 1.0;
       final double seedB = ((i * 0.569840291) + 0.09) % 1.0;
       final double driftSpeed = 9.0 + (i % 4) * 2.6;
@@ -1033,10 +1040,11 @@ class FlappyScenePainter extends CustomPainter {
     canvas.clipRect(Rect.fromLTWH(0, 0, size.width, groundTop));
 
     final double span = size.width + 120.0;
-    final int count = (kind == AtmosphereKind.rainShowers ||
+    final int baseCount = (kind == AtmosphereKind.rainShowers ||
             kind == AtmosphereKind.neonDataRain)
         ? 24
         : 18;
+    final int count = math.max(5, (baseCount * graphicsQuality.particleScale).round());
 
     for (int i = 0; i < count; i++) {
       final double seedA =
@@ -2773,15 +2781,23 @@ void drawCool3DBird({
   required double elapsedTime,
   required ActiveBirdProfile skin,
   double scale = 1.0,
+  double yaw3d = 0.0,
+  double pitch3d = 0.0,
 }) {
   canvas.save();
   canvas.translate(center.dx, center.dy);
   canvas.scale(scale);
-  canvas.rotate(angle);
+  canvas.rotate(angle + pitch3d * 0.25);
 
-  // Squash & stretch on flap for volumetric 3D animation feel
-  final double sx = 1.0 + flapSquash * 0.14;
-  final double sy = 1.0 - flapSquash * 0.12;
+  final double yawCos = math.cos(yaw3d);
+  final double yawFlip = yawCos < 0 ? -1.0 : 1.0;
+  final double yawDepth = math.max(0.32, yawCos.abs());
+  final double yawShift = math.sin(yaw3d) * 6.5;
+  final double pitchShift = math.sin(pitch3d) * 5.0;
+
+  // Squash & stretch on flap + 3D turn foreshortening
+  final double sx = (1.0 + flapSquash * 0.14) * yawFlip * (0.86 + 0.14 * yawDepth);
+  final double sy = 1.0 - flapSquash * 0.12 - pitch3d.abs() * 0.06;
   canvas.scale(sx, sy);
 
   final Paint outline = Paint()
@@ -2792,6 +2808,8 @@ void drawCool3DBird({
 
   // 1. Animated 3D fanned tail feathers
   final double tailFlutter = math.sin(wingPhase) * 2.5;
+  canvas.save();
+  canvas.translate(-yawShift * 0.55, pitchShift * 0.45);
   final Path tail = Path()
     ..moveTo(-16, 0)
     ..lineTo(-28, -7 + tailFlutter * 0.5)
@@ -2803,12 +2821,13 @@ void drawCool3DBird({
     ..close();
   canvas.drawPath(tail, Paint()..color = skin.primaryDark);
   canvas.drawPath(tail, outline);
+  canvas.restore();
 
   // 2. Volumetric 3D spherical body with off-center specular lighting
   const Rect bodyRect = Rect.fromLTWH(-18, -14, 37, 31);
   final Paint bodyFill = Paint()
     ..shader = RadialGradient(
-      center: const Alignment(-0.35, -0.45),
+      center: Alignment(-0.35 - yawShift * 0.04, -0.45 - pitchShift * 0.04),
       radius: 0.92,
       colors: [
         Colors.white,
@@ -2824,12 +2843,12 @@ void drawCool3DBird({
   canvas.drawArc(
     bodyRect.deflate(2.5),
     math.pi * 1.05,
-    math.pi * 0.55,
+    math.pi * 0.57,
     false,
     Paint()
-      ..color = Colors.white.withValues(alpha: 0.5)
+      ..color = Colors.white.withValues(alpha: 0.54)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0,
+      ..strokeWidth = 2.1,
   );
   canvas.drawOval(bodyRect, outline);
 
@@ -3228,29 +3247,50 @@ class BirdPreviewPainter extends CustomPainter {
   BirdPreviewPainter({
     required this.skin,
     this.premiumSkin,
+    this.wingPhase = 0.6,
+    this.elapsedTime = 1.0,
+    this.scale = 0.68,
+    this.angle = -0.08,
+    this.yaw3d = 0.0,
+    this.pitch3d = 0.0,
   });
 
   final BirdSkin skin;
   final PremiumBirdSkin? premiumSkin;
+  final double wingPhase;
+  final double elapsedTime;
+  final double scale;
+  final double angle;
+  final double yaw3d;
+  final double pitch3d;
 
   @override
   void paint(Canvas canvas, Size size) {
     drawCool3DBird(
       canvas: canvas,
-      center: Offset(size.width * 0.46, size.height * 0.56),
-      angle: -0.08,
-      wingPhase: 0.6,
+      center: Offset(size.width * 0.48, size.height * 0.55),
+      angle: angle,
+      wingPhase: wingPhase,
       flapSquash: 0.0,
-      hatBounce: 0.0,
-      elapsedTime: 1.0,
+      hatBounce: math.max(0.0, math.sin(wingPhase)) * 0.22,
+      elapsedTime: elapsedTime,
       skin: ActiveBirdProfile.resolve(skin, premiumSkin),
-      scale: 0.68,
+      scale: scale,
+      yaw3d: yaw3d,
+      pitch3d: pitch3d,
     );
   }
 
   @override
   bool shouldRepaint(covariant BirdPreviewPainter oldDelegate) =>
-      oldDelegate.skin != skin || oldDelegate.premiumSkin != premiumSkin;
+      oldDelegate.skin != skin ||
+      oldDelegate.premiumSkin != premiumSkin ||
+      oldDelegate.wingPhase != wingPhase ||
+      oldDelegate.elapsedTime != elapsedTime ||
+      oldDelegate.scale != scale ||
+      oldDelegate.angle != angle ||
+      oldDelegate.yaw3d != yaw3d ||
+      oldDelegate.pitch3d != pitch3d;
 }
 
 class RankBadgePainter extends CustomPainter {

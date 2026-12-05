@@ -33,6 +33,32 @@ extension DifficultyLevelConfig on DifficultyLevel {
       };
 }
 
+enum GraphicsQuality {
+  low,
+  medium,
+  high,
+}
+
+extension GraphicsQualityConfig on GraphicsQuality {
+  String get label => switch (this) {
+        GraphicsQuality.low => 'Low',
+        GraphicsQuality.medium => 'Medium',
+        GraphicsQuality.high => 'High',
+      };
+
+  String get hint => switch (this) {
+        GraphicsQuality.low => 'Battery saver & max FPS',
+        GraphicsQuality.medium => 'Balanced particles & glow',
+        GraphicsQuality.high => 'Full 3D bloom & rays',
+      };
+
+  double get particleScale => switch (this) {
+        GraphicsQuality.low => 0.35,
+        GraphicsQuality.medium => 0.68,
+        GraphicsQuality.high => 1.0,
+      };
+}
+
 enum RankCategory {
   bronze,
   silver,
@@ -1588,7 +1614,7 @@ class GameMap {
           'Faint northern lights over indigo hills',
           'Mirror-still fjords under crescent moon',
           'Rippling teal ribbons across dark skies',
-          'Silvery peaks where drifting hearts shine',
+          'Silvery peaks where drifting coins shine',
           'Streaking meteor trails in calm night air',
           'Electric indigo clouds & crystal towers',
           'Deep polar valley favoring wide magnets',
@@ -1832,7 +1858,7 @@ class GameMap {
           'Heavy ocean pull testing buoyant flyers',
           'Luminous pearls & rising sea bubbles',
           'Swaying emerald kelp & glowing reef gates',
-          'Sun-dappled ocean shallows & drifting hearts',
+          'Sun-dappled ocean shallows & glowing pearls',
           'Rose-coral pillars pulsing with sea light',
           'Forgotten marble ruins under blue depths',
           'Glowing deep-sea plankton & drifting rays',
@@ -1897,7 +1923,7 @@ class GameMap {
           'Superfast skyway with pulsing tesla arcs',
           'Mirrored chrome skyscrapers at midnight',
           'Neon circuit boards beneath glowing moon',
-          'Charged energy sector for fast heart farming',
+          'Charged energy sector for fast coin farming',
           'Pinnacle spire of the digital metropolis',
         ],
       ),

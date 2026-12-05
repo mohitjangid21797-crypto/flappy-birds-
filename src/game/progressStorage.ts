@@ -1,6 +1,7 @@
 import {
   DifficultyLevel,
   GameMode,
+  GraphicsQuality,
   levelFromTotalPillars,
   MAX_BIRD_UPGRADE_LEVEL,
   normalizePurchasedBirds,
@@ -30,6 +31,7 @@ export interface PlayerProgressSnapshot {
   highestLevel: number;
   bestScore: number;
   bestDistance: number;
+  totalDistance: number;
   totalPillars: number;
   totalDiamondsCollected: number;
   diamonds: number;
@@ -45,6 +47,8 @@ export interface PlayerProgressSnapshot {
   mode: GameMode;
   muted: boolean;
   sfxEnabled: boolean;
+  bgmEnabled: boolean;
+  graphicsQuality: GraphicsQuality;
   dailyStorage: DailyStorageSnapshot;
 }
 
@@ -64,6 +68,8 @@ export const LEGACY_KEYS = {
   mode: 'flappy_mode',
   muted: 'flappy_muted',
   sfxEnabled: 'flappy_sfx_enabled',
+  bgmEnabled: 'flappy_bgm_enabled',
+  graphicsQuality: 'flappy_graphics_quality',
   selectedBird: 'flappy_selected_bird',
   selectedPremiumBird: 'flappy_selected_premium_bird',
   selectedMap: 'flappy_selected_map',
@@ -75,6 +81,7 @@ export const LEGACY_KEYS = {
   currentLevel: 'flappy_current_level',
   highestLevel: 'flappy_highest_level',
   bestDistance: 'flappy_best_distance',
+  totalDistance: 'flappy_total_distance',
   purchasedBirds: 'flappy_purchased_birds',
   unlockedMaps: 'flappy_unlocked_maps',
   achievements: 'flappy_achievements',
@@ -83,6 +90,11 @@ export const LEGACY_KEYS = {
 } as const;
 
 const VALID_DIFFICULTIES = new Set<DifficultyLevel>(['easy', 'normal', 'hard']);
+const VALID_GRAPHICS_QUALITIES = new Set<GraphicsQuality>([
+  'low',
+  'medium',
+  'high',
+]);
 const VALID_MODES = new Set<GameMode>([
   'classic',
   'speedUp',
@@ -118,6 +130,7 @@ export function createDefaultProgressSnapshot(
     highestLevel: 1,
     bestScore: 0,
     bestDistance: 0,
+    totalDistance: 0,
     totalPillars: 0,
     totalDiamondsCollected: 0,
     diamonds: 0,
@@ -133,6 +146,8 @@ export function createDefaultProgressSnapshot(
     mode: 'coinRun',
     muted: false,
     sfxEnabled: true,
+    bgmEnabled: true,
+    graphicsQuality: 'high',
     dailyStorage: createEmptyDailySnapshot(todayKey),
   };
 }
@@ -308,6 +323,17 @@ export function sanitizeProgressSnapshot(
 
   const mode: GameMode = normalizeModeId(raw.mode);
 
+  const bestDistance = clampNonNegInt(raw.bestDistance, 0);
+  const totalDistance = Math.max(
+    bestDistance,
+    clampNonNegInt(raw.totalDistance, bestDistance)
+  );
+  const graphicsQuality: GraphicsQuality = VALID_GRAPHICS_QUALITIES.has(
+    raw.graphicsQuality as GraphicsQuality
+  )
+    ? (raw.graphicsQuality as GraphicsQuality)
+    : base.graphicsQuality;
+
   return {
     version: SAVE_VERSION,
     updatedAt:
@@ -317,7 +343,8 @@ export function sanitizeProgressSnapshot(
     currentLevel,
     highestLevel,
     bestScore: clampNonNegInt(raw.bestScore, 0),
-    bestDistance: clampNonNegInt(raw.bestDistance, 0),
+    bestDistance,
+    totalDistance,
     totalPillars,
     totalDiamondsCollected,
     diamonds,
@@ -335,6 +362,8 @@ export function sanitizeProgressSnapshot(
     mode,
     muted: Boolean(raw.muted),
     sfxEnabled: raw.sfxEnabled === undefined ? true : Boolean(raw.sfxEnabled),
+    bgmEnabled: raw.bgmEnabled === undefined ? true : Boolean(raw.bgmEnabled),
+    graphicsQuality,
     dailyStorage: sanitizeDailySnapshot(raw.dailyStorage, todayKey),
   };
 }
@@ -411,13 +440,19 @@ export function mergeProgressSnapshots(
     };
   }
 
+  const bestDistance = Math.max(existing.bestDistance, candidate.bestDistance);
   return {
     version: SAVE_VERSION,
     updatedAt: new Date().toISOString(),
     currentLevel,
     highestLevel,
     bestScore: Math.max(existing.bestScore, candidate.bestScore),
-    bestDistance: Math.max(existing.bestDistance, candidate.bestDistance),
+    bestDistance,
+    totalDistance: Math.max(
+      existing.totalDistance,
+      candidate.totalDistance,
+      bestDistance
+    ),
     totalPillars,
     totalDiamondsCollected: Math.max(
       existing.totalDiamondsCollected,
@@ -437,6 +472,8 @@ export function mergeProgressSnapshots(
     mode: candidate.mode,
     muted: candidate.muted,
     sfxEnabled: candidate.sfxEnabled,
+    bgmEnabled: candidate.bgmEnabled,
+    graphicsQuality: candidate.graphicsQuality,
     dailyStorage,
   };
 }
@@ -514,6 +551,7 @@ export class ProgressStorageService {
 
     const legacyBestScore = clampNonNegInt(this.safeRead(LEGACY_KEYS.bestScore), 0);
     const legacyBestDist = clampNonNegInt(this.safeRead(LEGACY_KEYS.bestDistance), 0);
+    const legacyTotalDist = clampNonNegInt(this.safeRead(LEGACY_KEYS.totalDistance), 0);
     const legacyTotalPillars = clampNonNegInt(this.safeRead(LEGACY_KEYS.totalPillars), 0);
     const legacyCurrentLvl = clampNonNegInt(this.safeRead(LEGACY_KEYS.currentLevel), 0);
     const legacyHighestLvl = clampNonNegInt(this.safeRead(LEGACY_KEYS.highestLevel), 0);
@@ -537,10 +575,13 @@ export class ProgressStorageService {
     const legacyMode = this.safeRead(LEGACY_KEYS.mode);
     const legacyMuted = this.safeRead(LEGACY_KEYS.muted);
     const legacySfxEnabled = this.safeRead(LEGACY_KEYS.sfxEnabled);
+    const legacyBgmEnabled = this.safeRead(LEGACY_KEYS.bgmEnabled);
+    const legacyGraphicsQuality = this.safeRead(LEGACY_KEYS.graphicsQuality);
     const legacyDaily = parseJsonSafe<unknown>(this.safeRead(LEGACY_KEYS.daily));
 
     const hasLegacyProgress =
       legacyBestScore > 0 ||
+      legacyTotalDist > 0 ||
       legacyTotalPillars > 0 ||
       legacyDiamonds > 0 ||
       legacyGoldenCoins > 0 ||
@@ -550,7 +591,9 @@ export class ProgressStorageService {
       legacyDaily !== null ||
       legacySelectedMap !== null ||
       legacySelectedBird !== null ||
-      legacySfxEnabled !== null;
+      legacySfxEnabled !== null ||
+      legacyBgmEnabled !== null ||
+      legacyGraphicsQuality !== null;
 
     let snapshot: PlayerProgressSnapshot;
     if (baseParsed) {
@@ -562,6 +605,7 @@ export class ProgressStorageService {
             highestLevel: legacyHighestLvl,
             bestScore: legacyBestScore,
             bestDistance: legacyBestDist,
+            totalDistance: Math.max(legacyTotalDist, legacyBestDist),
             totalPillars: legacyTotalPillars,
             diamonds: legacyDiamonds > 0 ? legacyDiamonds : sanitizedPrimary.diamonds,
             totalDiamondsCollected: Math.max(legacyTotalDiamonds, legacyDiamonds),
@@ -583,6 +627,17 @@ export class ProgressStorageService {
                 : legacySfxEnabled !== null
                   ? legacySfxEnabled !== 'false'
                   : true,
+            bgmEnabled:
+              baseParsed.bgmEnabled !== undefined
+                ? sanitizedPrimary.bgmEnabled
+                : legacyBgmEnabled !== null
+                  ? legacyBgmEnabled !== 'false'
+                  : true,
+            graphicsQuality:
+              baseParsed.graphicsQuality !== undefined
+                ? sanitizedPrimary.graphicsQuality
+                : (legacyGraphicsQuality as GraphicsQuality) ??
+                  sanitizedPrimary.graphicsQuality,
             dailyStorage: legacyDaily
               ? sanitizeDailySnapshot(legacyDaily, todayKey)
               : sanitizedPrimary.dailyStorage,
@@ -603,6 +658,7 @@ export class ProgressStorageService {
           highestLevel: legacyHighestLvl,
           bestScore: legacyBestScore,
           bestDistance: legacyBestDist,
+          totalDistance: Math.max(legacyTotalDist, legacyBestDist),
           totalPillars: legacyTotalPillars,
           diamonds: legacyDiamonds,
           totalDiamondsCollected: Math.max(legacyTotalDiamonds, legacyDiamonds),
@@ -618,6 +674,9 @@ export class ProgressStorageService {
           mode: legacyMode ? normalizeModeId(legacyMode) : undefined,
           muted: legacyMuted === 'true',
           sfxEnabled: legacySfxEnabled !== 'false',
+          bgmEnabled: legacyBgmEnabled !== 'false',
+          graphicsQuality:
+            (legacyGraphicsQuality as GraphicsQuality) ?? undefined,
           dailyStorage: legacyDaily
             ? sanitizeDailySnapshot(legacyDaily, todayKey)
             : undefined,
@@ -689,6 +748,12 @@ export class ProgressStorageService {
     if (patch.sfxEnabled !== undefined) {
       merged.sfxEnabled = patch.sfxEnabled;
     }
+    if (patch.bgmEnabled !== undefined) {
+      merged.bgmEnabled = patch.bgmEnabled;
+    }
+    if (patch.graphicsQuality !== undefined) {
+      merged.graphicsQuality = patch.graphicsQuality;
+    }
 
     this.cache = merged;
     this.dirty = true;
@@ -733,6 +798,7 @@ export class ProgressStorageService {
 
     this.safeWrite(LEGACY_KEYS.bestScore, String(snapshot.bestScore));
     this.safeWrite(LEGACY_KEYS.bestDistance, String(snapshot.bestDistance));
+    this.safeWrite(LEGACY_KEYS.totalDistance, String(snapshot.totalDistance));
     this.safeWrite(LEGACY_KEYS.currentLevel, String(snapshot.currentLevel));
     this.safeWrite(LEGACY_KEYS.highestLevel, String(snapshot.highestLevel));
     this.safeWrite(LEGACY_KEYS.totalPillars, String(snapshot.totalPillars));
@@ -773,6 +839,8 @@ export class ProgressStorageService {
     this.safeWrite(LEGACY_KEYS.mode, snapshot.mode);
     this.safeWrite(LEGACY_KEYS.muted, String(snapshot.muted));
     this.safeWrite(LEGACY_KEYS.sfxEnabled, String(snapshot.sfxEnabled));
+    this.safeWrite(LEGACY_KEYS.bgmEnabled, String(snapshot.bgmEnabled));
+    this.safeWrite(LEGACY_KEYS.graphicsQuality, snapshot.graphicsQuality);
     this.safeWrite(LEGACY_KEYS.daily, JSON.stringify(snapshot.dailyStorage));
     return wrotePrimary;
   }

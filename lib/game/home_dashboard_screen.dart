@@ -15,6 +15,7 @@ class HomeDashboardView extends StatelessWidget {
     required this.highestLevel,
     required this.bestScore,
     required this.bestDistance,
+    required this.totalDistance,
     required this.totalPillars,
     required this.diamonds,
     required this.goldenCoins,
@@ -26,21 +27,26 @@ class HomeDashboardView extends StatelessWidget {
     required this.selectedBird,
     required this.selectedPremiumSkin,
     required this.sfxEnabled,
+    required this.bgmEnabled,
     required this.muted,
     required this.difficulty,
+    required this.graphicsQuality,
     required this.onBack,
     required this.onOpenBirds,
     required this.onOpenAchievements,
     required this.onOpenRankLadder,
     required this.onToggleSfx,
+    required this.onToggleBgm,
     required this.onToggleMuted,
     required this.onSelectDifficulty,
+    required this.onSelectGraphicsQuality,
   });
 
   final int playerLevel;
   final int highestLevel;
   final int bestScore;
   final int bestDistance;
+  final int totalDistance;
   final int totalPillars;
   final int diamonds;
   final int goldenCoins;
@@ -52,15 +58,19 @@ class HomeDashboardView extends StatelessWidget {
   final BirdSkin selectedBird;
   final PremiumBirdSkin? selectedPremiumSkin;
   final bool sfxEnabled;
+  final bool bgmEnabled;
   final bool muted;
   final DifficultyLevel difficulty;
+  final GraphicsQuality graphicsQuality;
   final VoidCallback onBack;
   final VoidCallback onOpenBirds;
   final VoidCallback onOpenAchievements;
   final VoidCallback onOpenRankLadder;
   final VoidCallback onToggleSfx;
+  final VoidCallback onToggleBgm;
   final VoidCallback onToggleMuted;
   final ValueChanged<DifficultyLevel> onSelectDifficulty;
+  final ValueChanged<GraphicsQuality> onSelectGraphicsQuality;
 
   @override
   Widget build(BuildContext context) {
@@ -125,7 +135,7 @@ class HomeDashboardView extends StatelessWidget {
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 880),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    mainAxisAlignment: MainAxisAlignment.start,
                     children: [
                       Material(
                         color: Colors.white,
@@ -168,43 +178,6 @@ class HomeDashboardView extends StatelessWidget {
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                      Container(
-                        constraints: const BoxConstraints(minHeight: 40),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: const Color(0xFF0284C7)
-                                .withValues(alpha: 0.35),
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x100F2744),
-                              blurRadius: 10,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const DiamondIcon(size: 15),
-                            const SizedBox(width: 5),
-                            Text(
-                              '$diamonds',
-                              style: const TextStyle(
-                                color: Color(0xFF0369A1),
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ],
                         ),
                       ),
                     ],
@@ -304,33 +277,92 @@ class HomeDashboardView extends StatelessWidget {
                                     ),
                                   ],
                                   const SizedBox(height: 14),
-                                  GridView.count(
-                                    crossAxisCount: wide ? 4 : 2,
-                                    shrinkWrap: true,
-                                    physics:
-                                        const NeverScrollableScrollPhysics(),
-                                    mainAxisSpacing: 8,
-                                    crossAxisSpacing: 8,
-                                    childAspectRatio: wide ? 2.5 : 2.35,
-                                    children: [
-                                      _StatCell(
-                                        label: 'Highest Level',
-                                        value: 'LV $highestLevel',
-                                      ),
-                                      _StatCell(
-                                        label: 'High Score',
-                                        value: '$bestScore',
-                                      ),
-                                      _StatCell(
-                                        label: 'Best Distance',
-                                        value: '$bestDistance m',
-                                      ),
-                                      _StatCell(
-                                        label: 'Total Pillars',
-                                        value: '$totalPillars',
-                                      ),
-                                    ],
-                                  ),
+                                  if (wide)
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: _StatCell(
+                                            label: 'Highest Level',
+                                            value: 'LV $highestLevel',
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: _StatCell(
+                                            label: 'High Score',
+                                            value: '$bestScore',
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: _StatCell(
+                                            label: 'Best Distance',
+                                            value: '$bestDistance m',
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: _StatCell(
+                                            label: 'Total Distance',
+                                            value: '$totalDistance m',
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: _StatCell(
+                                            label: 'Total Pillars',
+                                            value: '$totalPillars',
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  else
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'Highest Level',
+                                                value: 'LV $highestLevel',
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'High Score',
+                                                value: '$bestScore',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'Best Distance',
+                                                value: '$bestDistance m',
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'Total Distance',
+                                                value: '$totalDistance m',
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 8),
+                                        _StatCell(
+                                          label: 'Total Pillars',
+                                          value: '$totalPillars',
+                                        ),
+                                      ],
+                                    ),
                                 ],
                               ),
                             ),
@@ -646,11 +678,9 @@ class HomeDashboardView extends StatelessWidget {
             ),
           ),
           padding: const EdgeInsets.all(6),
-          child: CustomPaint(
-            painter: BirdPreviewPainter(
-              skin: selectedBird,
-              premiumSkin: selectedPremiumSkin,
-            ),
+          child: _AnimatedHeroBirdPreview(
+            skin: selectedBird,
+            premiumSkin: selectedPremiumSkin,
           ),
         ),
         const SizedBox(width: 12),
@@ -1090,7 +1120,7 @@ class HomeDashboardView extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Master Audio & Music',
+                        'Background Music',
                         style: TextStyle(
                           color: GameColors.brandNavy,
                           fontSize: 13,
@@ -1098,8 +1128,53 @@ class HomeDashboardView extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        'Background music & overall volume',
+                        'Ambient synth melody during flights',
                         style: TextStyle(
+                          color: Color(0xFF64748B),
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch.adaptive(
+                  value: bgmEnabled,
+                  activeColor: const Color(0xFF0284C7),
+                  onChanged: (_) => onToggleBgm(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: GameColors.panelBorder.withValues(alpha: 0.10),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Master Audio',
+                        style: TextStyle(
+                          color: GameColors.brandNavy,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        muted
+                            ? 'Global volume output (Muted)'
+                            : 'Global volume output (Active)',
+                        style: const TextStyle(
                           color: Color(0xFF64748B),
                           fontSize: 10.5,
                           fontWeight: FontWeight.w600,
@@ -1172,6 +1247,98 @@ class HomeDashboardView extends StatelessWidget {
                                     ),
                                     child: Text(
                                       diff.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: active
+                                            ? Colors.white
+                                            : GameColors.brandNavy,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: GameColors.panelBorder.withValues(alpha: 0.10),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Graphics Quality',
+                      style: TextStyle(
+                        color: GameColors.brandNavy,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      graphicsQuality.hint,
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE2E8F0).withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < GraphicsQuality.values.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 4),
+                        Expanded(
+                          child: Builder(
+                            builder: (BuildContext context) {
+                              final GraphicsQuality q =
+                                  GraphicsQuality.values[i];
+                              final bool active = q == graphicsQuality;
+                              return Material(
+                                color: active
+                                    ? const Color(0xFF0284C7)
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(8),
+                                child: InkWell(
+                                  onTap: () => onSelectGraphicsQuality(q),
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 38),
+                                    alignment: Alignment.center,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 6,
+                                    ),
+                                    child: Text(
+                                      q.label,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
@@ -1461,3 +1628,77 @@ class _BirdMiniCard extends StatelessWidget {
     );
   }
 }
+
+class _AnimatedHeroBirdPreview extends StatefulWidget {
+  const _AnimatedHeroBirdPreview({
+    required this.skin,
+    this.premiumSkin,
+  });
+
+  final BirdSkin skin;
+  final PremiumBirdSkin? premiumSkin;
+
+  @override
+  State<_AnimatedHeroBirdPreview> createState() =>
+      _AnimatedHeroBirdPreviewState();
+}
+
+class _AnimatedHeroBirdPreviewState extends State<_AnimatedHeroBirdPreview>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool disableAnim = MediaQuery.disableAnimationsOf(context);
+    if (disableAnim) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool disableAnim = MediaQuery.disableAnimationsOf(context);
+    if (disableAnim) {
+      return CustomPaint(
+        painter: BirdPreviewPainter(
+          skin: widget.skin,
+          premiumSkin: widget.premiumSkin,
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (BuildContext context, _) {
+        final double t = _controller.value * math.pi * 2.0;
+        final double floatY = math.sin(t * 2.0) * 2.2;
+        return Transform.translate(
+          offset: Offset(0, floatY),
+          child: CustomPaint(
+            painter: BirdPreviewPainter(
+              skin: widget.skin,
+              premiumSkin: widget.premiumSkin,
+              wingPhase: t * 3.0 + 0.6,
+              elapsedTime: _controller.value * 6.0,
+              yaw3d: math.sin(t) * 0.24,
+              pitch3d: math.cos(t) * 0.08,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+

@@ -365,6 +365,7 @@ void main() {
         highestLevel: 3,
         bestScore: 44,
         bestDistance: 310,
+        totalDistance: 740,
         diamonds: 90,
         totalDiamondsCollected: 120,
         goldenCoins: 46,
@@ -375,6 +376,8 @@ void main() {
         birdUpgrades: <String, int>{BirdSkin.auroraOwl.name: 2},
         unlockedAchievements: <String>['first_flight', 'level_two_pilot'],
         sfxEnabled: false,
+        bgmEnabled: false,
+        graphicsQuality: 'low',
       );
       store1.saveSnapshot(afterRun, immediate: true);
 
@@ -392,6 +395,7 @@ void main() {
       expect(restored.highestLevel, 3);
       expect(restored.bestScore, 44);
       expect(restored.bestDistance, 310);
+      expect(restored.totalDistance, 740);
       expect(restored.totalPillars, 125);
       expect(restored.diamonds, 65);
       expect(restored.totalDiamondsCollected, 120);
@@ -403,6 +407,8 @@ void main() {
       expect(restored.birdUpgrades[BirdSkin.auroraOwl.name], 2);
       expect(restored.unlockedAchievements, contains('level_two_pilot'));
       expect(restored.sfxEnabled, isFalse);
+      expect(restored.bgmEnabled, isFalse);
+      expect(restored.graphicsQuality, 'low');
 
       expect(GameSfx.values.contains(GameSfx.coin), isTrue);
       expect(GameSfx.values.contains(GameSfx.levelUp), isTrue);
@@ -423,9 +429,12 @@ void main() {
       final PlayerProgressSnapshot recovered = store3.load('2026-12-04');
       expect(recovered.currentLevel, 3);
       expect(recovered.bestScore, 44);
+      expect(recovered.totalDistance, 740);
       expect(recovered.diamonds, 65);
       expect(recovered.goldenCoins, 46);
       expect(recovered.sfxEnabled, isFalse);
+      expect(recovered.bgmEnabled, isFalse);
+      expect(recovered.graphicsQuality, 'low');
     } finally {
       setNativeStorageDirForTesting(null);
       if (tmpDir.existsSync()) {
@@ -437,6 +446,12 @@ void main() {
   testWidgets(
       'Tap Flying Bird shows Splash, clean Main Screen with Store & Home, unified Store tabs, redesigned Home without leaderboards, and starts game',
       (WidgetTester tester) async {
+    Future<void> pumpUiTransition() async {
+      for (int i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+    }
+
     await tester.pumpWidget(const FlappyBirdApp());
     await tester.pump();
 
@@ -463,7 +478,7 @@ void main() {
 
     // 3. Open unified Store screen from below Play
     await tester.tap(find.text('Store'));
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
     expect(find.text('STORE'), findsOneWidget);
     expect(find.textContaining('Maps ('), findsOneWidget);
     expect(find.textContaining('Birds ('), findsOneWidget);
@@ -473,31 +488,38 @@ void main() {
 
     // Switch to Birds tab inside Store
     await tester.tap(find.textContaining('Birds ('));
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
     expect(find.text('ELITE BIRD SHOP'), findsOneWidget);
     expect(find.text('Royal Sovereign'), findsOneWidget);
     expect(find.text('Sky Cap'), findsOneWidget);
+    expect(find.text('3D'), findsWidgets);
 
     await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
     expect(find.text('STORE'), findsNothing);
 
     // 4. Open Home dashboard (no PLAYER HOME header, strictly 4 resource cards, no leaderboard)
     await tester.tap(find.text('Home'));
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
     expect(find.text('PLAYER HOME'), findsNothing);
     expect(find.text('LEADERBOARD & RANK MEDALS'), findsNothing);
+    expect(find.text('Total Distance'), findsOneWidget);
     expect(find.text('Available Diamonds'), findsOneWidget);
     expect(find.text('Golden Coins'), findsOneWidget);
     expect(find.text('Birds Unlocked'), findsOneWidget);
     expect(find.text('Maps Unlocked'), findsOneWidget);
-    expect(find.text('Bronze'), findsOneWidget);
-    expect(find.text('LV 1'), findsOneWidget);
+    expect(find.text('Bronze'), findsWidgets);
+    expect(find.text('LV 1'), findsWidgets);
     expect(find.text('Sound Effects'), findsOneWidget);
-    expect(find.text('Master Audio & Music'), findsOneWidget);
+    expect(find.text('Background Music'), findsOneWidget);
+    expect(find.text('Master Audio'), findsOneWidget);
+    expect(find.text('Graphics Quality'), findsOneWidget);
+    expect(find.text('Low'), findsOneWidget);
+    expect(find.text('Medium'), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
 
     // Open 7-Tier Rank Ladder from Home
-    final Finder rankTrigger = find.text('Bronze');
+    final Finder rankTrigger = find.text('Bronze').last;
     await tester.ensureVisible(rankTrigger);
     await tester.tap(rankTrigger);
     await tester.pump();
@@ -508,7 +530,7 @@ void main() {
     expect(find.text('7-TIER RANK LADDER'), findsNothing);
 
     // Open Standalone Achievements modal from Home
-    final Finder achBtn = find.text('Open Achievements →');
+    final Finder achBtn = find.text('Achievements →');
     await tester.ensureVisible(achBtn);
     await tester.tap(achBtn);
     await tester.pump();
@@ -518,14 +540,14 @@ void main() {
     expect(find.text('MILESTONES & REWARDS'), findsNothing);
 
     // Jump straight to Store -> Birds tab from Home
-    final Finder birdsBtn = find.text('Open Bird Collection →');
+    final Finder birdsBtn = find.text('Open Bird Store →');
     await tester.ensureVisible(birdsBtn);
     await tester.tap(birdsBtn);
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
     expect(find.text('STORE'), findsOneWidget);
     expect(find.text('ELITE BIRD SHOP'), findsOneWidget);
     await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
 
     // Change difficulty & return to Main Screen
     final Finder easyBtn = find.text('Easy');
@@ -533,7 +555,7 @@ void main() {
     await tester.tap(easyBtn);
     await tester.pump();
     await tester.tap(find.text('Back'));
-    await tester.pumpAndSettle();
+    await pumpUiTransition();
 
     // 5. Select Daily Challenge mode & start gameplay
     await tester.tap(find.text('Daily Challenge'));

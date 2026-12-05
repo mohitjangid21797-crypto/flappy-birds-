@@ -64,6 +64,27 @@ class SoundController {
     }).catchError((_) {});
   }
 
+  bool _bgmEnabled = true;
+  bool get bgmEnabled => _bgmEnabled;
+  set bgmEnabled(bool value) {
+    if (_bgmEnabled == value) return;
+    _bgmEnabled = value;
+    if (kIsWeb) {
+      setWebBgmEnabled(value);
+      if (!value) {
+        stopWebBgm();
+      } else if (_bgmActive && !_paused && !_muted) {
+        startWebBgm();
+      }
+      return;
+    }
+    if (!value) {
+      _channel.invokeMethod<void>('stopBgm').catchError((_) {});
+    } else if (_bgmActive && !_paused && !_muted) {
+      _channel.invokeMethod<void>('startBgm').catchError((_) {});
+    }
+  }
+
   double _skinPitch = 1.0;
   bool _initialized = false;
   bool _bgmActive = false;
@@ -91,7 +112,7 @@ class SoundController {
       }
       if (payload.isNotEmpty) {
         await _channel.invokeMethod<void>('preload', payload);
-        if (_bgmActive && !_muted && !_paused) {
+        if (_bgmActive && _bgmEnabled && !_muted && !_paused) {
           await _channel.invokeMethod<void>('startBgm');
         }
       }
@@ -103,6 +124,7 @@ class SoundController {
   void startBgm() {
     _bgmActive = true;
     _paused = false;
+    if (!_bgmEnabled) return;
     if (kIsWeb) {
       setWebPaused(false);
       startWebBgm();
@@ -130,7 +152,7 @@ class SoundController {
     }
     if (paused) {
       _channel.invokeMethod<void>('pauseBgm').catchError((_) {});
-    } else if (_bgmActive && !_muted) {
+    } else if (_bgmActive && _bgmEnabled && !_muted) {
       _channel.invokeMethod<void>('startBgm').catchError((_) {});
     }
   }
@@ -263,6 +285,14 @@ class SoundController {
 
   void saveMode(String mode) => writeWebMode(mode);
 
+  int loadTotalDistance() => readWebTotalDistance() ?? 0;
+
+  void saveTotalDistance(int distance) => writeWebTotalDistance(distance);
+
+  String? loadGraphicsQuality() => readWebGraphicsQuality();
+
+  void saveGraphicsQuality(String quality) => writeWebGraphicsQuality(quality);
+
   bool? loadMuted() => readWebMuted();
 
   void saveMuted(bool mutedVal) {
@@ -275,6 +305,13 @@ class SoundController {
   void saveSfxEnabled(bool enabled) {
     _sfxEnabled = enabled;
     setWebSfxEnabled(enabled);
+  }
+
+  bool? loadBgmEnabled() => readWebBgmEnabled();
+
+  void saveBgmEnabled(bool enabled) {
+    _bgmEnabled = enabled;
+    setWebBgmEnabled(enabled);
   }
 
   String? loadDailyStorageJson() => readWebDailyStorage();

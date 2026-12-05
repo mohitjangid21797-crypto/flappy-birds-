@@ -1,134 +1,202 @@
-import { DIFFICULTIES, DIFFICULTY_ORDER, DifficultyLevel } from '../game/types';
+import React from 'react';
+import {
+  DIFFICULTIES,
+  Difficulty,
+  GRAPHICS_QUALITIES,
+  GraphicsQuality,
+} from '../game/types';
 
 interface SettingsModalProps {
   sfxEnabled: boolean;
+  bgmEnabled: boolean;
   muted: boolean;
-  difficulty: DifficultyLevel;
+  graphicsQuality: GraphicsQuality;
+  difficulty: Difficulty;
   onToggleSfx: () => void;
+  onToggleBgm: () => void;
   onToggleMuted: () => void;
-  onSelectDifficulty: (diff: DifficultyLevel) => void;
+  onSelectGraphicsQuality: (quality: GraphicsQuality) => void;
+  onSelectDifficulty: (diff: Difficulty) => void;
   onClose: () => void;
 }
 
-export function SettingsModal({
+const QUALITY_LABELS: Record<GraphicsQuality, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+};
+
+const QUALITY_HINTS: Record<GraphicsQuality, string> = {
+  low: 'Battery saver · minimal particles',
+  medium: 'Balanced 3D glow & effects',
+  high: 'Full 3D lighting, rays & trails',
+};
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
   sfxEnabled,
+  bgmEnabled,
   muted,
+  graphicsQuality,
   difficulty,
   onToggleSfx,
+  onToggleBgm,
   onToggleMuted,
+  onSelectGraphicsQuality,
   onSelectDifficulty,
   onClose,
-}: SettingsModalProps) {
+}) => {
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#15325B]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#0F2744]/50 backdrop-blur-sm flex items-center justify-center p-4 animate-modal-in"
       onClick={onClose}
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
+        className="w-full max-w-md bg-white/95 rounded-2xl border border-[#1E3A5F]/15 shadow-[0_24px_60px_rgba(15,39,68,0.34)] p-5 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
-        className="animate-modal-in w-full max-w-[360px] rounded-[22px] bg-[#FCFDFF] border border-[#1E3A5F]/15 shadow-[0_14px_32px_rgba(15,39,68,0.24)] p-5 text-[#15325B]"
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between mb-4">
           <div>
-            <p className="text-[10.5px] font-extrabold tracking-widest text-[#0284C7] uppercase">
+            <p className="text-[11px] font-extrabold tracking-widest uppercase text-sky-600">
               Preferences
             </p>
-            <h2 id="settings-title" className="text-xl font-black leading-tight">
-              Game Settings
-            </h2>
+            <h2 className="text-xl font-black text-[#15325B]">Game Settings</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
+            className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#15325B] font-black text-base flex items-center justify-center transition-colors cursor-pointer"
             aria-label="Close Settings"
-            className="w-10 h-10 rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#15325B] font-black text-sm flex items-center justify-center cursor-pointer shrink-0"
           >
             ✕
           </button>
         </div>
 
-        <div className="mt-4 space-y-3">
-          {/* Sound Effects Toggle */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F8FAFC] border border-[#1E3A5F]/12">
-            <div className="min-w-0">
-              <div className="text-sm font-black text-[#15325B]">
-                Sound Effects
-              </div>
-              <div className="text-[11px] font-semibold text-[#64748B]">
-                Flaps, scores, purchases &amp; milestones
-              </div>
+        <div className="space-y-3">
+          {/* Sound Effects */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-3 shadow-xs">
+            <div>
+              <p className="text-sm font-black text-[#15325B]">Sound Effects</p>
+              <p className="text-xs font-semibold text-slate-500">
+                Flaps, scores, purchases & milestones
+              </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={sfxEnabled}
-              aria-label="Sound Effects"
+              aria-label="Toggle Sound Effects"
               onClick={onToggleSfx}
-              className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-                sfxEnabled ? 'bg-[#0284C7]' : 'bg-[#CBD5E1]'
+              className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer ${
+                sfxEnabled ? 'bg-sky-500 shadow-inner' : 'bg-slate-300'
               }`}
             >
               <span
-                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
                   sfxEnabled ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
           </div>
 
-          {/* Master Audio / Music Toggle */}
-          <div className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#F8FAFC] border border-[#1E3A5F]/12">
-            <div className="min-w-0">
-              <div className="text-sm font-black text-[#15325B]">
-                Master Audio &amp; Music
-              </div>
-              <div className="text-[11px] font-semibold text-[#64748B]">
-                Background music &amp; overall volume
-              </div>
+          {/* Background Music */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-3 shadow-xs">
+            <div>
+              <p className="text-sm font-black text-[#15325B]">Background Music</p>
+              <p className="text-xs font-semibold text-slate-500">
+                Melodic flight soundtrack
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bgmEnabled}
+              aria-label="Toggle Background Music"
+              onClick={onToggleBgm}
+              className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer ${
+                bgmEnabled ? 'bg-indigo-500 shadow-inner' : 'bg-slate-300'
+              }`}
+            >
+              <span
+                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                  bgmEnabled ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
+            </button>
+          </div>
+
+          {/* Master Audio */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50/90 px-3.5 py-3 shadow-xs">
+            <div>
+              <p className="text-sm font-black text-[#15325B]">Master Audio</p>
+              <p className="text-xs font-semibold text-slate-500">
+                Global volume output ({muted ? 'Muted' : 'Active'})
+              </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={!muted}
-              aria-label="Master Audio"
+              aria-label="Toggle Master Audio"
               onClick={onToggleMuted}
-              className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
-                !muted ? 'bg-[#10B981]' : 'bg-[#CBD5E1]'
+              className={`w-12 h-7 rounded-full p-1 transition-colors cursor-pointer ${
+                !muted ? 'bg-emerald-500 shadow-inner' : 'bg-slate-300'
               }`}
             >
               <span
-                className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${
                   !muted ? 'translate-x-5' : 'translate-x-0'
                 }`}
               />
             </button>
           </div>
 
-          {/* Difficulty Selector */}
-          <div className="p-3 rounded-2xl bg-[#F8FAFC] border border-[#1E3A5F]/12">
-            <div className="text-xs font-black text-[#15325B] mb-2">
-              Arcade Difficulty
+          {/* Graphics Quality */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 shadow-xs">
+            <div className="flex items-center justify-between mb-2">
+              <p className="text-sm font-black text-[#15325B]">Graphics Quality</p>
+              <span className="text-[11px] font-bold text-slate-500">
+                {QUALITY_HINTS[graphicsQuality]}
+              </span>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#E2E8F0]/70">
-              {DIFFICULTY_ORDER.map((diffKey) => {
-                const cfg = DIFFICULTIES[diffKey];
-                const active = difficulty === diffKey;
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-200/75 p-1">
+              {GRAPHICS_QUALITIES.map((q) => {
+                const active = graphicsQuality === q;
                 return (
                   <button
-                    key={diffKey}
+                    key={q}
                     type="button"
-                    onClick={() => onSelectDifficulty(diffKey)}
-                    style={
-                      active ? { backgroundColor: cfg.accentColor } : undefined
-                    }
-                    className={`min-h-[38px] rounded-lg text-xs font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
+                    onClick={() => onSelectGraphicsQuality(q)}
+                    className={`py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
+                      active
+                        ? 'bg-[#15325B] text-white shadow-sm'
+                        : 'text-[#15325B] hover:bg-white/60'
+                    }`}
+                  >
+                    {QUALITY_LABELS[q]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Difficulty */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3.5 shadow-xs">
+            <p className="text-sm font-black text-[#15325B] mb-2">Arcade Difficulty</p>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-200/75 p-1">
+              {(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => {
+                const cfg = DIFFICULTIES[d];
+                const active = difficulty === d;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => onSelectDifficulty(d)}
+                    className={`py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${
                       active
                         ? 'text-white shadow-sm'
-                        : 'text-[#15325B] hover:bg-white/70'
+                        : 'text-[#15325B] hover:bg-white/60'
                     }`}
+                    style={active ? { backgroundColor: cfg.accentColor } : undefined}
                   >
                     {cfg.label}
                   </button>
@@ -141,11 +209,11 @@ export function SettingsModal({
         <button
           type="button"
           onClick={onClose}
-          className="mt-4 w-full min-h-[46px] rounded-xl bg-[#15325B] hover:bg-[#1E3A5F] text-white text-sm font-black tracking-wide cursor-pointer"
+          className="mt-5 w-full py-3 rounded-xl bg-[#15325B] hover:bg-[#1E447A] active:translate-y-0.5 text-white font-black text-sm shadow-[0_4px_0_#0A1930] transition-all cursor-pointer"
         >
           Done
         </button>
       </div>
     </div>
   );
-}
+};

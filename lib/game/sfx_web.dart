@@ -17,6 +17,24 @@ external void _jsSetSfxEnabled(JSBoolean enabled);
 @JS('flappyGetSfxEnabled')
 external bool? _jsGetSfxEnabled();
 
+@JS('flappySetBgmEnabled')
+external void _jsSetBgmEnabled(JSBoolean enabled);
+
+@JS('flappyGetBgmEnabled')
+external bool? _jsGetBgmEnabled();
+
+@JS('flappyGetTotalDistance')
+external int? _jsGetTotalDistance();
+
+@JS('flappySetTotalDistance')
+external void _jsSetTotalDistance(int distance);
+
+@JS('flappyGetGraphicsQuality')
+external String? _jsGetGraphicsQuality();
+
+@JS('flappySetGraphicsQuality')
+external void _jsSetGraphicsQuality(String quality);
+
 @JS('flappySetPaused')
 external void _jsSetPaused(JSBoolean paused);
 
@@ -196,6 +214,50 @@ bool? readWebSfxEnabled() {
   } catch (_) {
     return null;
   }
+}
+
+void setWebBgmEnabled(bool enabled) {
+  try {
+    _jsSetBgmEnabled(enabled.toJS);
+  } catch (_) {}
+}
+
+bool? readWebBgmEnabled() {
+  try {
+    return _jsGetBgmEnabled();
+  } catch (_) {
+    return null;
+  }
+}
+
+int? readWebTotalDistance() {
+  try {
+    return _jsGetTotalDistance();
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebTotalDistance(int distance) {
+  try {
+    _jsSetTotalDistance(distance);
+  } catch (_) {}
+}
+
+String? readWebGraphicsQuality() {
+  try {
+    final String? val = _jsGetGraphicsQuality();
+    if (val == null || val.isEmpty) return null;
+    return val;
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeWebGraphicsQuality(String quality) {
+  try {
+    _jsSetGraphicsQuality(quality);
+  } catch (_) {}
 }
 
 void setWebPaused(bool paused) {

@@ -33,11 +33,13 @@ import {
   saveAchievements,
   saveBestDistance,
   saveBestScore,
+  saveBgmEnabled,
   saveBirdUpgrades,
   saveCurrentLevel,
   saveDiamonds,
   saveDifficulty,
   saveGoldenCoins,
+  saveGraphicsQuality,
   saveHighestLevel,
   saveMode,
   saveMuted,
@@ -47,6 +49,7 @@ import {
   saveSelectedPremiumBird,
   saveSfxEnabled,
   saveTotalDiamondsCollected,
+  saveTotalDistance,
   saveTotalPillars,
   saveUnlockedMaps,
   soundEngine,
@@ -82,6 +85,7 @@ import {
   GameMode,
   GamePhase,
   getBirdUpgradeLevel,
+  GraphicsQuality,
   getMapConfig,
   getModeConfig,
   getPipeBoundsAt,
@@ -167,6 +171,7 @@ interface UiSnapshot {
   score: number;
   bestScore: number;
   bestDistance: number;
+  totalDistance: number;
   distanceMeters: number;
   coinsCollectedRun: number;
   goldenCoins: number;
@@ -199,8 +204,57 @@ interface UiSnapshot {
   dailyStorage: DailyChallengeStorage;
   muted: boolean;
   sfxEnabled: boolean;
+  bgmEnabled: boolean;
+  graphicsQuality: GraphicsQuality;
   speedMultiplier: number;
   scorePop: number;
+}
+
+function AnimatedCounter({
+  value,
+  format = false,
+}: {
+  value: number;
+  format?: boolean;
+}) {
+  const [display, setDisplay] = useState(value);
+  const displayRef = useRef(value);
+  displayRef.current = display;
+
+  useEffect(() => {
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || value === displayRef.current) {
+      setDisplay(value);
+      return;
+    }
+    if (value < displayRef.current) {
+      setDisplay(value);
+      return;
+    }
+
+    const from = displayRef.current;
+    const to = value;
+    const start = performance.now();
+    const duration = 220;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(from + (to - from) * eased);
+      setDisplay(next);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [value]);
+
+  return <>{format ? display.toLocaleString() : display}</>;
 }
 
 export function App() {
@@ -229,6 +283,7 @@ export function App() {
   );
   const initialTotalPillars = useRef<number>(initialSnap.current.totalPillars);
   const initialBestDistance = useRef<number>(initialSnap.current.bestDistance);
+  const initialTotalDistance = useRef<number>(initialSnap.current.totalDistance);
   const initialRestoredLevel = useRef<number>(
     Math.max(
       levelFromTotalPillars(initialSnap.current.totalPillars),
@@ -272,6 +327,10 @@ export function App() {
   const initialMode = useRef<GameMode>(resolveMode(initialSnap.current.mode));
   const initialMuted = useRef<boolean>(initialSnap.current.muted);
   const initialSfxEnabled = useRef<boolean>(initialSnap.current.sfxEnabled);
+  const initialBgmEnabled = useRef<boolean>(initialSnap.current.bgmEnabled);
+  const initialGraphicsQuality = useRef<GraphicsQuality>(
+    initialSnap.current.graphicsQuality
+  );
   const initialDailyDateKey = useRef<string>(getDailyDateKey());
   const initialDailyStorage = useRef<DailyChallengeStorage>(
     loadDailyStorage(initialDailyDateKey.current)
@@ -280,6 +339,7 @@ export function App() {
   useEffect(() => {
     soundEngine.muted = initialMuted.current;
     soundEngine.sfxEnabled = initialSfxEnabled.current;
+    soundEngine.bgmEnabled = initialBgmEnabled.current;
     const active = resolveActiveBirdCapabilities(
       initialBird.current,
       initialPremiumSkin.current,
@@ -305,6 +365,7 @@ export function App() {
     score: 0,
     bestScore: initialSnap.current.bestScore,
     bestDistance: initialBestDistance.current,
+    totalDistance: initialTotalDistance.current,
     distanceMeters: 0,
     coinsCollectedRun: 0,
     goldenCoins: initialGoldenCoins.current,
@@ -337,6 +398,8 @@ export function App() {
     dailyStorage: initialDailyStorage.current,
     muted: initialMuted.current,
     sfxEnabled: initialSfxEnabled.current,
+    bgmEnabled: initialBgmEnabled.current,
+    graphicsQuality: initialGraphicsQuality.current,
     speedMultiplier: 1,
     scorePop: 0,
   }));
@@ -349,6 +412,8 @@ export function App() {
     runDistanceOffset: 0,
     distanceMeters: 0,
     bestDistance: initialBestDistance.current,
+    totalDistance: initialTotalDistance.current,
+    graphicsQuality: initialGraphicsQuality.current,
     phase: 'ready' as GamePhase,
     mode: initialMode.current,
     difficulty: initialDifficulty.current,
@@ -460,6 +525,7 @@ export function App() {
       score: s.score,
       bestScore: s.bestScore,
       bestDistance: s.bestDistance,
+      totalDistance: s.totalDistance,
       distanceMeters: s.distanceMeters,
       coinsCollectedRun: s.coinsCollectedRun,
       goldenCoins: s.goldenCoins,
@@ -495,6 +561,8 @@ export function App() {
       dailyStorage: s.dailyStorage,
       muted: soundEngine.muted,
       sfxEnabled: soundEngine.sfxEnabled,
+      bgmEnabled: soundEngine.bgmEnabled,
+      graphicsQuality: s.graphicsQuality,
       speedMultiplier: currentSpeed / baseSpeed,
       scorePop: s.scorePop,
     });
@@ -891,6 +959,7 @@ export function App() {
       );
       s.bestScore = snap.bestScore;
       s.bestDistance = snap.bestDistance;
+      s.totalDistance = snap.totalDistance;
       s.totalPillars = snap.totalPillars;
       s.currentLevel = restoredLevel;
       s.highestLevel = Math.max(snap.highestLevel, restoredLevel);
@@ -909,12 +978,14 @@ export function App() {
       );
       s.difficulty = resolveDifficulty(snap.difficulty);
       s.mode = resolveMode(snap.mode);
+      s.graphicsQuality = snap.graphicsQuality;
       s.dailyDateKey = result.dailyDateKey;
       s.dailyStorage = result.dailyStorage;
 
       applyDifficultyToGameModes(s.difficulty);
       soundEngine.muted = snap.muted;
       soundEngine.sfxEnabled = snap.sfxEnabled;
+      soundEngine.bgmEnabled = snap.bgmEnabled;
       const active = resolveActiveBirdCapabilities(
         s.skin,
         s.premiumSkin,
@@ -937,6 +1008,7 @@ export function App() {
     if (s.phase === 'playing') {
       s.phase = 'paused';
       soundEngine.setPaused(true);
+      saveTotalDistance(s.totalDistance, true);
       flushPlayerProgress();
       syncUi();
     } else if (s.phase === 'paused') {
@@ -980,6 +1052,29 @@ export function App() {
     }
     syncUi();
   }, [syncUi]);
+
+  const toggleBgm = useCallback(() => {
+    const next = !soundEngine.bgmEnabled;
+    soundEngine.bgmEnabled = next;
+    saveBgmEnabled(next);
+    if (next && !soundEngine.muted && stateRef.current.phase === 'playing') {
+      soundEngine.startBgm(true);
+    }
+    if (soundEngine.sfxEnabled && !soundEngine.muted) {
+      soundEngine.play('swoosh');
+    }
+    syncUi();
+  }, [syncUi]);
+
+  const selectGraphicsQuality = useCallback(
+    (quality: GraphicsQuality) => {
+      stateRef.current.graphicsQuality = quality;
+      saveGraphicsQuality(quality);
+      soundEngine.play('swoosh');
+      syncUi();
+    },
+    [syncUi]
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1147,6 +1242,7 @@ export function App() {
         s.bestDistance = s.distanceMeters;
       }
       saveBestDistance(s.bestDistance, true);
+      saveTotalDistance(s.totalDistance, true);
       checkAndAwardAchievements(true);
       if (s.mode === 'dailyChallenge') {
         const todayKey = getDailyDateKey();
@@ -1468,7 +1564,10 @@ export function App() {
               Math.max(0, s.worldScroll - s.runDistanceOffset)
             );
             if (runDist > s.distanceMeters) {
+              const delta = runDist - s.distanceMeters;
               s.distanceMeters = runDist;
+              s.totalDistance += delta;
+              saveTotalDistance(s.totalDistance, false);
               if (runDist > s.bestDistance) {
                 s.bestDistance = runDist;
                 saveBestDistance(s.bestDistance, false);
@@ -1907,6 +2006,7 @@ export function App() {
             shakeY: s.shakeY,
             bokehAlpha: s.bokehAlpha,
             sessionDuration: s.elapsedTime,
+            graphicsQuality: s.graphicsQuality,
           });
         }
       }
@@ -2017,7 +2117,7 @@ export function App() {
                 }}
                 className="font-display arcade-stroke text-[38px] sm:text-[50px] font-black leading-none tracking-wider text-[#E53E3E] tabular-nums"
               >
-                {ui.score}
+                <AnimatedCounter value={ui.score} />
               </span>
             </div>
 
@@ -2029,7 +2129,7 @@ export function App() {
               >
                 <CoinIcon size={16} />
                 <span className="text-xs sm:text-[13px] font-black text-[#B45309] tabular-nums">
-                  {ui.goldenCoins.toLocaleString()}
+                  <AnimatedCounter value={ui.goldenCoins} format />
                 </span>
                 {ui.goldenCoinsEarnedRun > 0 && (
                   <span className="hidden sm:inline text-[10px] font-black text-[#D97706] tabular-nums">
@@ -2242,6 +2342,39 @@ export function App() {
 
           <div className="absolute bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.5rem))] sm:bottom-[88px] inset-x-3 sm:inset-x-4 flex flex-col items-center gap-2.5 z-10">
             <div className="w-full max-w-[420px] sm:max-w-[500px] rounded-[22px] bg-white/95 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_12px_32px_rgba(15,39,68,0.18)] p-3 sm:p-3.5 flex flex-col gap-2.5">
+              {/* Compact Status Strip: 3D Rank Badge + Level + Golden Coins + Diamonds */}
+              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.play('swoosh');
+                    setShowRankLadder(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
+                >
+                  <RankBadgeIcon badge={currentRankBadge} size={20} />
+                  <span
+                    style={{ color: currentRankCategory.darkColor }}
+                    className="text-[11px] font-black truncate"
+                  >
+                    {currentRankBadge.label}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white text-[10px] font-black tabular-nums shrink-0">
+                    LV {ui.playerLevel}
+                  </span>
+                </button>
+                <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
+                  <span className="inline-flex items-center gap-1 text-xs font-black text-[#B45309]">
+                    <CoinIcon size={13} />
+                    <span>{ui.goldenCoins.toLocaleString()}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs font-black text-[#0369A1]">
+                    <DiamondIcon size={13} />
+                    <span>{ui.diamonds.toLocaleString()}</span>
+                  </span>
+                </div>
+              </div>
+
               {/* Game Mode Selection */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#1E3A5F]/10">
                 {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
@@ -2289,16 +2422,20 @@ export function App() {
                 </button>
               )}
 
-              {/* Prominent PLAY Button */}
+              {/* Prominent 3D PLAY Button */}
               <button
                 type="button"
                 onClick={flap}
-                className="w-full min-h-[56px] rounded-2xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:from-[#0EA5E9] hover:to-[#0369A1] text-white font-display text-lg sm:text-xl font-black tracking-widest shadow-[0_5px_0_#0369A1,0_10px_20px_rgba(2,132,199,0.28)] active:translate-y-0.5 transition-all cursor-pointer flex items-center justify-center gap-2"
+                className="relative overflow-hidden animate-play-3d w-full min-h-[56px] rounded-2xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:from-[#0EA5E9] hover:to-[#0369A1] text-white font-display text-lg sm:text-xl font-black tracking-widest active:translate-y-0.5 transition-all cursor-pointer flex items-center justify-center gap-2"
               >
-                <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
+                <span
+                  aria-hidden="true"
+                  className="play-3d-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                />
+                <svg viewBox="0 0 24 24" className="w-6 h-6 relative" fill="currentColor">
                   <path d="M8 5v14l11-7z" />
                 </svg>
-                <span>PLAY</span>
+                <span className="relative">PLAY</span>
               </button>
 
               {/* Strictly Two Navigation Buttons below PLAY: Store & Home */}
@@ -2805,6 +2942,7 @@ export function App() {
           highestLevel={ui.highestLevel}
           bestScore={ui.bestScore}
           bestDistance={ui.bestDistance}
+          totalDistance={ui.totalDistance}
           totalPillars={ui.totalPillars}
           diamonds={ui.diamonds}
           goldenCoins={ui.goldenCoins}
@@ -2816,7 +2954,9 @@ export function App() {
           selectedBird={ui.skin}
           selectedPremiumSkin={ui.premiumSkin}
           sfxEnabled={ui.sfxEnabled}
+          bgmEnabled={ui.bgmEnabled}
           muted={ui.muted}
+          graphicsQuality={ui.graphicsQuality}
           difficulty={ui.difficulty}
           onBack={() => {
             soundEngine.play('swoosh');
@@ -2836,7 +2976,9 @@ export function App() {
             setShowRankLadder(true);
           }}
           onToggleSfx={toggleSfx}
+          onToggleBgm={toggleBgm}
           onToggleMuted={toggleMute}
+          onSelectGraphicsQuality={selectGraphicsQuality}
           onSelectDifficulty={(diffKey) => {
             soundEngine.play('swoosh');
             saveDifficulty(diffKey);
@@ -3079,10 +3221,14 @@ export function App() {
       {showSettingsModal && (
         <SettingsModal
           sfxEnabled={ui.sfxEnabled}
+          bgmEnabled={ui.bgmEnabled}
           muted={ui.muted}
+          graphicsQuality={ui.graphicsQuality}
           difficulty={ui.difficulty}
           onToggleSfx={toggleSfx}
+          onToggleBgm={toggleBgm}
           onToggleMuted={toggleMute}
+          onSelectGraphicsQuality={selectGraphicsQuality}
           onSelectDifficulty={(diffKey) => {
             soundEngine.play('swoosh');
             saveDifficulty(diffKey);

@@ -147,6 +147,23 @@ void setWebSfxEnabled(bool enabled) =>
 
 bool? readWebSfxEnabled() => _NativeLocalStorage.readBool('flappy_sfx_enabled');
 
+void setWebBgmEnabled(bool enabled) =>
+    _NativeLocalStorage.writeBool('flappy_bgm_enabled', enabled);
+
+bool? readWebBgmEnabled() => _NativeLocalStorage.readBool('flappy_bgm_enabled');
+
+int? readWebTotalDistance() =>
+    _NativeLocalStorage.readInt('flappy_total_distance');
+
+void writeWebTotalDistance(int distance) =>
+    _NativeLocalStorage.writeInt('flappy_total_distance', distance);
+
+String? readWebGraphicsQuality() =>
+    _NativeLocalStorage.readString('flappy_graphics_quality');
+
+void writeWebGraphicsQuality(String quality) =>
+    _NativeLocalStorage.writeString('flappy_graphics_quality', quality);
+
 void setWebPaused(bool paused) {}
 
 void startWebBgm() {}

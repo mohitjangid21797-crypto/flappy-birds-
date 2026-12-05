@@ -4,6 +4,12 @@ export type GameMode = 'coinRun' | 'classic' | 'speedUp' | 'dailyChallenge';
 
 export type DifficultyLevel = 'easy' | 'normal' | 'hard';
 
+export type Difficulty = DifficultyLevel;
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+export const GRAPHICS_QUALITIES: GraphicsQuality[] = ['low', 'medium', 'high'];
+
 export interface DifficultyConfig {
   id: DifficultyLevel;
   label: string;
@@ -1269,7 +1275,7 @@ const BIOME_BLUEPRINTS: BiomeBlueprint[] = [
       'Faint northern lights over indigo hills',
       'Mirror-still fjords under crescent moon',
       'Rippling teal ribbons across dark skies',
-      'Silvery peaks where drifting hearts shine',
+      'Silvery peaks where drifting coins shine',
       'Streaking meteor trails in calm night air',
       'Electric indigo clouds & crystal towers',
       'Deep polar valley favoring wide magnets',
@@ -1469,7 +1475,7 @@ const BIOME_BLUEPRINTS: BiomeBlueprint[] = [
       'Heavy ocean pull testing buoyant flyers',
       'Luminous pearls & rising sea bubbles',
       'Swaying emerald kelp & glowing reef gates',
-      'Sun-dappled ocean shallows & drifting hearts',
+      'Sun-dappled ocean shallows & glowing pearls',
       'Rose-coral pillars pulsing with sea light',
       'Forgotten marble ruins under blue depths',
       'Glowing deep-sea plankton & drifting rays',
@@ -1523,7 +1529,7 @@ const BIOME_BLUEPRINTS: BiomeBlueprint[] = [
       'Superfast skyway with pulsing tesla arcs',
       'Mirrored chrome skyscrapers at midnight',
       'Neon circuit boards beneath glowing moon',
-      'Charged energy sector for fast heart farming',
+      'Charged energy sector for fast coin farming',
       'Pinnacle spire of the digital metropolis',
     ],
   },

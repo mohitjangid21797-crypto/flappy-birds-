@@ -1,4 +1,10 @@
-import { BIRD_SKINS, BirdSkin, DifficultyLevel, GameMode } from './types';
+import {
+  BIRD_SKINS,
+  BirdSkin,
+  DifficultyLevel,
+  GameMode,
+  GraphicsQuality,
+} from './types';
 import {
   progressStorage,
   registerProgressLifecycleHooks,
@@ -36,6 +42,7 @@ class WebSoundEngine {
   private activePitchScale: number | null = null;
   private _muted = false;
   private _sfxEnabled = true;
+  private _bgmEnabled = true;
   private _paused = false;
   private bgmWanted = false;
   private bgmTimer: number | null = null;
@@ -112,6 +119,22 @@ class WebSoundEngine {
         0.015
       );
     }
+  }
+
+  public get bgmEnabled(): boolean {
+    return this._bgmEnabled;
+  }
+
+  public set bgmEnabled(value: boolean) {
+    this._bgmEnabled = value;
+    if (this.bgmBus && this.ctx) {
+      this.bgmBus.gain.setTargetAtTime(
+        value ? 0.28 : 0,
+        this.ctx.currentTime,
+        0.015
+      );
+    }
+    this.syncBgmLoop();
   }
 
   public setPaused(paused: boolean): void {
@@ -204,7 +227,7 @@ class WebSoundEngine {
       sfx.gain.setValueAtTime(this._sfxEnabled ? 1.0 : 0, ctx.currentTime);
 
       const bgm = ctx.createGain();
-      bgm.gain.setValueAtTime(0.28, ctx.currentTime);
+      bgm.gain.setValueAtTime(this._bgmEnabled ? 0.28 : 0, ctx.currentTime);
 
       sfx.connect(compressor);
       bgm.connect(compressor);
@@ -406,7 +429,11 @@ class WebSoundEngine {
   private syncBgmLoop(): void {
     const isHidden = typeof document !== 'undefined' && document.hidden;
     const shouldPlay =
-      this.bgmWanted && !this._muted && !this._paused && !isHidden;
+      this.bgmWanted &&
+      this._bgmEnabled &&
+      !this._muted &&
+      !this._paused &&
+      !isHidden;
 
     if (!shouldPlay) {
       this.stopBgmScheduler();
@@ -426,7 +453,14 @@ class WebSoundEngine {
   private scheduleBgmWindow(): void {
     const ctx = this.ctx;
     const bus = this.bgmBus;
-    if (!ctx || !bus || ctx.state !== 'running' || this._muted || this._paused) {
+    if (
+      !ctx ||
+      !bus ||
+      ctx.state !== 'running' ||
+      !this._bgmEnabled ||
+      this._muted ||
+      this._paused
+    ) {
       return;
     }
 
@@ -691,6 +725,19 @@ export function saveBestDistance(distance: number, immediate = true): void {
   );
 }
 
+export function loadTotalDistance(): number {
+  return progressStorage.load().totalDistance;
+}
+
+export function saveTotalDistance(totalDistance: number, immediate = true): void {
+  progressStorage.update(
+    (prev) => ({
+      totalDistance: Math.max(prev.totalDistance, Math.floor(totalDistance)),
+    }),
+    { immediate }
+  );
+}
+
 export function loadCurrentLevel(): number {
   return progressStorage.load().currentLevel;
 }
@@ -772,6 +819,22 @@ export function loadSfxEnabled(): boolean {
 
 export function saveSfxEnabled(sfxEnabled: boolean): void {
   progressStorage.update(() => ({ sfxEnabled }), { immediate: true });
+}
+
+export function loadBgmEnabled(): boolean {
+  return progressStorage.load().bgmEnabled;
+}
+
+export function saveBgmEnabled(bgmEnabled: boolean): void {
+  progressStorage.update(() => ({ bgmEnabled }), { immediate: true });
+}
+
+export function loadGraphicsQuality(): GraphicsQuality {
+  return progressStorage.load().graphicsQuality;
+}
+
+export function saveGraphicsQuality(graphicsQuality: GraphicsQuality): void {
+  progressStorage.update(() => ({ graphicsQuality }), { immediate: true });
 }
 
 export function loadSelectedBird(): string | null {

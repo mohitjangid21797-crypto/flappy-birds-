@@ -32,6 +32,7 @@
       var noiseBuffer = null;
       var isMuted = false;
       var sfxEnabled = true;
+      var bgmEnabled = true;
       var isPaused = false;
       var bgmWanted = false;
       var bgmTimer = null;
@@ -75,7 +76,7 @@
           sfxBus.gain.setValueAtTime(sfxEnabled ? 1.0 : 0, audioCtx.currentTime);
 
           bgmBus = audioCtx.createGain();
-          bgmBus.gain.setValueAtTime(0.28, audioCtx.currentTime);
+          bgmBus.gain.setValueAtTime(bgmEnabled ? 0.28 : 0, audioCtx.currentTime);
 
           sfxBus.connect(comp);
           bgmBus.connect(comp);
@@ -211,7 +212,7 @@
       }
 
       function scheduleBgm() {
-        if (!audioCtx || !bgmBus || audioCtx.state !== 'running' || isMuted || isPaused) return;
+        if (!audioCtx || !bgmBus || audioCtx.state !== 'running' || isMuted || !bgmEnabled || isPaused) return;
         var stepDur = 0.25;
         while (bgmNextTime < audioCtx.currentTime + 0.28) {
           var bar = BGM_BARS[Math.floor(bgmStep / 8) % BGM_BARS.length];
@@ -230,7 +231,7 @@
       }
 
       function syncBgm() {
-        var shouldPlay = bgmWanted && !isMuted && !isPaused && !document.hidden;
+        var shouldPlay = bgmWanted && bgmEnabled && !isMuted && !isPaused && !document.hidden;
         if (!shouldPlay) {
           stopBgm();
           return;
@@ -375,6 +376,31 @@
       window.flappyGetSfxEnabled = function () {
         try {
           var v = window.localStorage.getItem('flappy_sfx_enabled');
+          if (v === null) return true;
+          return v !== 'false';
+        } catch (e) {
+          return true;
+        }
+      };
+
+      window.flappySetBgmEnabled = function (enabled) {
+        bgmEnabled = enabled !== false;
+        try {
+          window.localStorage.setItem('flappy_bgm_enabled', bgmEnabled ? 'true' : 'false');
+        } catch (e) {}
+        if (bgmBus && audioCtx) {
+          bgmBus.gain.setTargetAtTime(bgmEnabled ? 0.28 : 0, audioCtx.currentTime, 0.015);
+        }
+        if (!bgmEnabled) {
+          stopBgm();
+        } else {
+          syncBgm();
+        }
+      };
+
+      window.flappyGetBgmEnabled = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_bgm_enabled');
           if (v === null) return true;
           return v !== 'false';
         } catch (e) {
@@ -802,6 +828,38 @@
             'flappy_total_diamonds_collected',
             String(Math.max(0, Math.floor(d)))
           );
+        } catch (e) {}
+      };
+
+      window.flappyGetTotalDistance = function () {
+        try {
+          var v = window.localStorage.getItem('flappy_total_distance');
+          return v ? Math.max(0, parseInt(v, 10) || 0) : 0;
+        } catch (e) {
+          return 0;
+        }
+      };
+
+      window.flappySetTotalDistance = function (distance) {
+        try {
+          window.localStorage.setItem(
+            'flappy_total_distance',
+            String(Math.max(0, Math.floor(distance)))
+          );
+        } catch (e) {}
+      };
+
+      window.flappyGetGraphicsQuality = function () {
+        try {
+          return window.localStorage.getItem('flappy_graphics_quality') || '';
+        } catch (e) {
+          return '';
+        }
+      };
+
+      window.flappySetGraphicsQuality = function (quality) {
+        try {
+          window.localStorage.setItem('flappy_graphics_quality', String(quality));
         } catch (e) {}
       };
     })();

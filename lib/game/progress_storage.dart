@@ -14,6 +14,7 @@ class PlayerProgressSnapshot {
     required this.highestLevel,
     required this.bestScore,
     required this.bestDistance,
+    this.totalDistance = 0,
     required this.totalPillars,
     required this.totalDiamondsCollected,
     required this.diamonds,
@@ -29,6 +30,8 @@ class PlayerProgressSnapshot {
     required this.mode,
     required this.muted,
     this.sfxEnabled = true,
+    this.bgmEnabled = true,
+    this.graphicsQuality = 'high',
     required this.dailyStorage,
   });
 
@@ -40,6 +43,7 @@ class PlayerProgressSnapshot {
   final int highestLevel;
   final int bestScore;
   final int bestDistance;
+  final int totalDistance;
   final int totalPillars;
   final int totalDiamondsCollected;
   final int diamonds;
@@ -55,6 +59,8 @@ class PlayerProgressSnapshot {
   final String mode;
   final bool muted;
   final bool sfxEnabled;
+  final bool bgmEnabled;
+  final String graphicsQuality;
   final DailyChallengeStorage dailyStorage;
 
   factory PlayerProgressSnapshot.defaults([String? todayKey]) {
@@ -67,6 +73,7 @@ class PlayerProgressSnapshot {
       highestLevel: 1,
       bestScore: 0,
       bestDistance: 0,
+      totalDistance: 0,
       totalPillars: 0,
       totalDiamondsCollected: 0,
       diamonds: 0,
@@ -82,6 +89,8 @@ class PlayerProgressSnapshot {
       mode: GameMode.coinRun.name,
       muted: false,
       sfxEnabled: true,
+      bgmEnabled: true,
+      graphicsQuality: GraphicsQuality.high.name,
       dailyStorage: DailyChallengeStorage.empty(dk),
     );
   }
@@ -92,6 +101,7 @@ class PlayerProgressSnapshot {
     int? highestLevel,
     int? bestScore,
     int? bestDistance,
+    int? totalDistance,
     int? totalPillars,
     int? totalDiamondsCollected,
     int? diamonds,
@@ -107,6 +117,8 @@ class PlayerProgressSnapshot {
     String? mode,
     bool? muted,
     bool? sfxEnabled,
+    bool? bgmEnabled,
+    String? graphicsQuality,
     DailyChallengeStorage? dailyStorage,
   }) {
     return PlayerProgressSnapshot(
@@ -116,6 +128,7 @@ class PlayerProgressSnapshot {
       highestLevel: highestLevel ?? this.highestLevel,
       bestScore: bestScore ?? this.bestScore,
       bestDistance: bestDistance ?? this.bestDistance,
+      totalDistance: totalDistance ?? this.totalDistance,
       totalPillars: totalPillars ?? this.totalPillars,
       totalDiamondsCollected:
           totalDiamondsCollected ?? this.totalDiamondsCollected,
@@ -134,6 +147,8 @@ class PlayerProgressSnapshot {
       mode: mode ?? this.mode,
       muted: muted ?? this.muted,
       sfxEnabled: sfxEnabled ?? this.sfxEnabled,
+      bgmEnabled: bgmEnabled ?? this.bgmEnabled,
+      graphicsQuality: graphicsQuality ?? this.graphicsQuality,
       dailyStorage: dailyStorage ?? this.dailyStorage,
     );
   }
@@ -145,6 +160,7 @@ class PlayerProgressSnapshot {
         'highestLevel': highestLevel,
         'bestScore': bestScore,
         'bestDistance': bestDistance,
+        'totalDistance': totalDistance,
         'totalPillars': totalPillars,
         'totalDiamondsCollected': totalDiamondsCollected,
         'diamonds': diamonds,
@@ -160,6 +176,8 @@ class PlayerProgressSnapshot {
         'mode': mode,
         'muted': muted,
         'sfxEnabled': sfxEnabled,
+        'bgmEnabled': bgmEnabled,
+        'graphicsQuality': graphicsQuality,
         'dailyStorage': dailyStorage.toJson(),
       };
 
@@ -309,6 +327,22 @@ class PlayerProgressSnapshot {
     final String modeName =
         normalizeModeName(raw['mode'] is String ? raw['mode'] as String : null);
 
+    String qualityName = def.graphicsQuality;
+    if (raw['graphicsQuality'] is String) {
+      for (final GraphicsQuality q in GraphicsQuality.values) {
+        if (q.name == raw['graphicsQuality']) {
+          qualityName = q.name;
+          break;
+        }
+      }
+    }
+
+    final int bestDistance = _clampNonNegInt(raw['bestDistance'], 0);
+    final int totalDistance = math.max(
+      bestDistance,
+      _clampNonNegInt(raw['totalDistance'], bestDistance),
+    );
+
     DailyChallengeStorage dailyStorage = DailyChallengeStorage.empty(dk);
     final dynamic rawDaily = raw['dailyStorage'];
     if (rawDaily is Map<String, dynamic>) {
@@ -329,7 +363,8 @@ class PlayerProgressSnapshot {
       currentLevel: currentLevel,
       highestLevel: highestLevel,
       bestScore: _clampNonNegInt(raw['bestScore'], 0),
-      bestDistance: _clampNonNegInt(raw['bestDistance'], 0),
+      bestDistance: bestDistance,
+      totalDistance: totalDistance,
       totalPillars: totalPillars,
       totalDiamondsCollected: totalDiamonds,
       diamonds: diamonds,
@@ -346,6 +381,8 @@ class PlayerProgressSnapshot {
       mode: modeName,
       muted: raw['muted'] == true,
       sfxEnabled: raw['sfxEnabled'] != false,
+      bgmEnabled: raw['bgmEnabled'] != false,
+      graphicsQuality: qualityName,
       dailyStorage: dailyStorage,
     );
   }
@@ -379,6 +416,7 @@ class ProgressStorageService {
     // Also inspect legacy keys so existing progress is preserved on upgrade
     final int legacyBest = _sfx.loadBestScore();
     final int legacyDist = _sfx.loadBestDistance();
+    final int legacyTotalDist = _sfx.loadTotalDistance();
     final int legacyPillars = _sfx.loadTotalPillars();
     final int legacyCurrLv = _sfx.loadCurrentLevel();
     final int legacyHighLv = _sfx.loadHighestLevel();
@@ -400,9 +438,13 @@ class ProgressStorageService {
     final String? legacyMode = _sfx.loadMode();
     final bool? legacyMuted = _sfx.loadMuted();
     final bool? legacySfxEnabled = _sfx.loadSfxEnabled();
+    final bool? legacyBgmEnabled = _sfx.loadBgmEnabled();
+    final String? legacyQuality = _sfx.loadGraphicsQuality();
     final String? legacyDaily = _sfx.loadDailyStorageJson();
 
     final bool hasLegacy = legacyBest > 0 ||
+        legacyDist > 0 ||
+        legacyTotalDist > 0 ||
         legacyPillars > 0 ||
         legacyDiamonds > 0 ||
         legacyGoldenCoins > 0 ||
@@ -412,13 +454,21 @@ class ProgressStorageService {
         (legacyDaily != null && legacyDaily.isNotEmpty) ||
         legacySelectedMap != null ||
         legacySelectedBird != null ||
-        legacySfxEnabled != null;
+        legacySfxEnabled != null ||
+        legacyBgmEnabled != null ||
+        legacyQuality != null;
 
     PlayerProgressSnapshot snapshot;
     if (primaryMap != null) {
       snapshot = PlayerProgressSnapshot.sanitize(primaryMap, dk);
       if (!primaryMap.containsKey('sfxEnabled') && legacySfxEnabled != null) {
         snapshot = snapshot.copyWith(sfxEnabled: legacySfxEnabled);
+      }
+      if (!primaryMap.containsKey('bgmEnabled') && legacyBgmEnabled != null) {
+        snapshot = snapshot.copyWith(bgmEnabled: legacyBgmEnabled);
+      }
+      if (!primaryMap.containsKey('graphicsQuality') && legacyQuality != null) {
+        snapshot = snapshot.copyWith(graphicsQuality: legacyQuality);
       }
       if (hasLegacy) {
         final int mergedPillars = math.max(snapshot.totalPillars, legacyPillars);
@@ -436,11 +486,17 @@ class ProgressStorageService {
         for (final MapEntry<String, int> e in snapshot.birdUpgrades.entries) {
           mergedUpg[e.key] = math.max(mergedUpg[e.key] ?? 0, e.value);
         }
+        final int mergedBestDist = math.max(snapshot.bestDistance, legacyDist);
+        final int mergedTotalDist = math.max(
+          mergedBestDist,
+          math.max(snapshot.totalDistance, legacyTotalDist),
+        );
         snapshot = snapshot.copyWith(
           currentLevel: mergedCurrLv,
           highestLevel: mergedHighLv,
           bestScore: math.max(snapshot.bestScore, legacyBest),
-          bestDistance: math.max(snapshot.bestDistance, legacyDist),
+          bestDistance: mergedBestDist,
+          totalDistance: mergedTotalDist,
           totalPillars: mergedPillars,
           totalDiamondsCollected: math.max(
             snapshot.totalDiamondsCollected,
@@ -468,6 +524,7 @@ class ProgressStorageService {
         'highestLevel': legacyHighLv,
         'bestScore': legacyBest,
         'bestDistance': legacyDist,
+        'totalDistance': math.max(legacyDist, legacyTotalDist),
         'totalPillars': legacyPillars,
         'diamonds': legacyDiamonds,
         'totalDiamondsCollected': math.max(legacyTotalDiamonds, legacyDiamonds),
@@ -483,6 +540,8 @@ class ProgressStorageService {
         'mode': legacyMode,
         'muted': legacyMuted ?? false,
         'sfxEnabled': legacySfxEnabled ?? true,
+        'bgmEnabled': legacyBgmEnabled ?? true,
+        'graphicsQuality': legacyQuality ?? GraphicsQuality.high.name,
         'dailyStorage': legacyDaily != null && legacyDaily.isNotEmpty
             ? jsonDecode(legacyDaily)
             : null,
@@ -511,6 +570,10 @@ class ProgressStorageService {
     );
     final int bestScore = math.max(next.bestScore, prev?.bestScore ?? 0);
     final int bestDist = math.max(next.bestDistance, prev?.bestDistance ?? 0);
+    final int totalDist = math.max(
+      bestDist,
+      math.max(next.totalDistance, prev?.totalDistance ?? 0),
+    );
     final int totalPillars =
         math.max(next.totalPillars, prev?.totalPillars ?? 0);
     final int totalDiamonds = math.max(
@@ -550,6 +613,7 @@ class ProgressStorageService {
       highestLevel: highLv,
       bestScore: bestScore,
       bestDistance: bestDist,
+      totalDistance: totalDist,
       totalPillars: totalPillars,
       totalDiamondsCollected: totalDiamonds,
       goldenCoins: goldenCoins,
@@ -584,6 +648,7 @@ class ProgressStorageService {
     _sfx.saveUnifiedSaveJson(jsonEncode(s.toJson()));
     _sfx.saveBestScore(s.bestScore);
     _sfx.saveBestDistance(s.bestDistance);
+    _sfx.saveTotalDistance(s.totalDistance);
     _sfx.saveCurrentLevel(s.currentLevel);
     _sfx.saveHighestLevel(s.highestLevel);
     _sfx.saveTotalPillars(s.totalPillars);
@@ -601,6 +666,8 @@ class ProgressStorageService {
     _sfx.saveMode(s.mode);
     _sfx.saveMuted(s.muted);
     _sfx.saveSfxEnabled(s.sfxEnabled);
+    _sfx.saveBgmEnabled(s.bgmEnabled);
+    _sfx.saveGraphicsQuality(s.graphicsQuality);
     _sfx.saveDailyStorageJson(jsonEncode(s.dailyStorage.toJson()));
   }
 }

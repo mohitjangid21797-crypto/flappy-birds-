@@ -102,6 +102,12 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
   }
 
+  const qualityScaleRef = useRef(1);
+  if (typeof window !== 'undefined') {
+    const q = loadPlayerProgressSnapshot().graphicsQuality;
+    qualityScaleRef.current = q === 'low' ? 0.35 : q === 'medium' ? 0.68 : 1;
+  }
+
   // Real background resource initialization & player progress restoration
   useEffect(() => {
     let cancelled = false;
@@ -157,6 +163,13 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       if (cancelled) return;
       soundEngine.muted = snapshot.muted;
       soundEngine.sfxEnabled = snapshot.sfxEnabled;
+      soundEngine.bgmEnabled = snapshot.bgmEnabled;
+      qualityScaleRef.current =
+        snapshot.graphicsQuality === 'low'
+          ? 0.35
+          : snapshot.graphicsQuality === 'medium'
+            ? 0.68
+            : 1;
       targetProgress = 42;
       setStatusLabel('Loading audio & 3D assets...');
 
@@ -357,11 +370,13 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       ctx.fillStyle = haloGrad;
       ctx.fillRect(0, 0, width, height);
 
+      const qScale = qualityScaleRef.current;
+
       if (!reduceMotion) {
         ctx.save();
         ctx.translate(centerX, centerY);
         ctx.rotate(elapsed * 0.08);
-        const rayCount = 8;
+        const rayCount = Math.max(3, Math.round(8 * qScale));
         for (let i = 0; i < rayCount; i++) {
           ctx.rotate((Math.PI * 2) / rayCount);
           const rayGrad = ctx.createLinearGradient(0, 0, glowRadius * 1.1, 0);
@@ -379,7 +394,8 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
       }
 
       // 3. Perspective 3D starfield gliding toward viewer
-      for (let i = 0; i < stars.length; i++) {
+      const starLimit = Math.max(10, Math.round(stars.length * qScale));
+      for (let i = 0; i < starLimit; i++) {
         const star = stars[i];
         const depth = reduceMotion
           ? star.z
@@ -416,7 +432,9 @@ export function SplashScreen({ onComplete }: SplashScreenProps) {
 
       // 5. Perspective 3D orbiting diamond & starlight particles
       const ringScale = Math.min(1.0, width / 420);
-      for (const p of orbitParticles) {
+      const orbitLimit = Math.max(5, Math.round(orbitParticles.length * qScale));
+      for (let oi = 0; oi < orbitLimit; oi++) {
+        const p = orbitParticles[oi];
         const a = p.angle + (reduceMotion ? 0 : elapsed * p.speed);
         const ox = Math.cos(a) * p.radiusX * ringScale;
         const oz = Math.sin(a);

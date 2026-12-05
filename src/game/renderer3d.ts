@@ -7,6 +7,7 @@ import {
   GameMap,
   getMapConfig,
   getPipeBoundsAt,
+  GraphicsQuality,
   MapConfig,
   ObstacleKind,
   PHYSICS,
@@ -46,6 +47,7 @@ export interface SceneRenderState {
   shakeY: number;
   bokehAlpha?: number;
   sessionDuration?: number;
+  graphicsQuality?: GraphicsQuality;
 }
 
 export function renderFlappyScene(
@@ -56,6 +58,13 @@ export function renderFlappyScene(
   if (s.shakeX !== 0 || s.shakeY !== 0) {
     ctx.translate(s.shakeX, s.shakeY);
   }
+
+  const qualityScale =
+    s.graphicsQuality === 'low'
+      ? 0.35
+      : s.graphicsQuality === 'medium'
+        ? 0.68
+        : 1.0;
 
   const groundTop = s.height - PHYSICS.groundHeight;
   const mapCfg = getMapConfig(s.gameMap ?? 'skyPastel');
@@ -75,7 +84,8 @@ export function renderFlappyScene(
     groundTop,
     s.elapsedTime,
     nightProgress,
-    mapCfg
+    mapCfg,
+    qualityScale
   );
   skyStarfield.render(
     ctx,
@@ -102,9 +112,18 @@ export function renderFlappyScene(
     groundTop,
     s.elapsedTime,
     s.worldScroll,
-    s.bokehAlpha ?? 0
+    s.bokehAlpha ?? 0,
+    qualityScale
   );
-  drawMapAtmosphere(ctx, s.width, groundTop, s.elapsedTime, s.worldScroll, mapCfg);
+  drawMapAtmosphere(
+    ctx,
+    s.width,
+    groundTop,
+    s.elapsedTime,
+    s.worldScroll,
+    mapCfg,
+    qualityScale
+  );
   drawPastelHills(ctx, s.width, groundTop, s.worldScroll, nightProgress, mapCfg);
   drawPipes3D(ctx, s.pipes, groundTop, s.elapsedTime, mapCfg);
   drawCoins3D(ctx, s.coins, s.elapsedTime);
@@ -179,7 +198,8 @@ function drawMapSkyAndCelestials(
   groundTop: number,
   elapsedTime: number,
   nightProgress: number,
-  mapCfg: MapConfig
+  mapCfg: MapConfig,
+  qualityScale = 1
 ): void {
   const skyGrad = ctx.createLinearGradient(0, 0, 0, groundTop);
   if (mapCfg.id === 'skyPastel') {
@@ -236,7 +256,8 @@ function drawMapSkyAndCelestials(
           sunAlpha,
           elapsedTime,
           '#FFF8BA',
-          '#FFE761'
+          '#FFE761',
+          qualityScale
         );
       }
       const moonT = Math.max(0, Math.min(1, (nightProgress - 0.34) / 0.44));
@@ -252,16 +273,16 @@ function drawMapSkyAndCelestials(
       }
     } else {
       withCelestialTransform((tx, ty) =>
-        drawSunOrb(ctx, tx, ty, 0.96, elapsedTime, '#FFF8BA', mapCfg.swatchSecondary)
+        drawSunOrb(ctx, tx, ty, 0.96, elapsedTime, '#FFF8BA', mapCfg.swatchSecondary, qualityScale)
       );
     }
   } else if (mapCfg.celestialTheme === 'goldenSunset') {
     withCelestialTransform((tx, ty) =>
-      drawSunOrb(ctx, tx, ty, 0.96, elapsedTime, '#FFF3B0', '#FB923C')
+      drawSunOrb(ctx, tx, ty, 0.96, elapsedTime, '#FFF3B0', '#FB923C', qualityScale)
     );
   } else if (mapCfg.celestialTheme === 'mintDaylight') {
     withCelestialTransform((tx, ty) =>
-      drawSunOrb(ctx, tx, ty, 1, elapsedTime, '#ECFDF5', '#6EE7B7')
+      drawSunOrb(ctx, tx, ty, 1, elapsedTime, '#ECFDF5', '#6EE7B7', qualityScale)
     );
   } else if (mapCfg.celestialTheme === 'auroraNight') {
     withCelestialTransform((tx, ty) =>
@@ -277,7 +298,7 @@ function drawMapSkyAndCelestials(
     );
   } else if (mapCfg.celestialTheme === 'desertMirage') {
     withCelestialTransform((tx, ty) =>
-      drawSunOrb(ctx, tx, ty, 0.95, elapsedTime, '#FEF08A', '#F59E0B')
+      drawSunOrb(ctx, tx, ty, 0.95, elapsedTime, '#FEF08A', '#F59E0B', qualityScale)
     );
   } else if (mapCfg.celestialTheme === 'abyssGlow') {
     drawAbyssGlow(ctx, width, groundTop, elapsedTime);
@@ -355,19 +376,21 @@ function drawSunOrb(
   sunAlpha: number,
   elapsedTime: number,
   coreColor: string,
-  glowColor: string
+  glowColor: string,
+  qualityScale = 1
 ): void {
   ctx.save();
   ctx.globalAlpha = sunAlpha;
 
+  const rayCount = Math.max(3, Math.round(8 * qualityScale));
   ctx.save();
   ctx.translate(sunX, sunY);
   ctx.rotate(elapsedTime * 0.14);
   ctx.globalAlpha = sunAlpha * 0.18;
   ctx.fillStyle = glowColor;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < rayCount; i++) {
     ctx.save();
-    ctx.rotate((Math.PI / 4) * i);
+    ctx.rotate(((Math.PI * 2) / rayCount) * i);
     ctx.beginPath();
     ctx.moveTo(-10, 0);
     ctx.lineTo(-24, -145);
@@ -873,7 +896,8 @@ function drawSkyBokehAndSparkles(
   groundTop: number,
   elapsedTime: number,
   worldScroll: number,
-  intensity: number
+  intensity: number,
+  qualityScale = 1
 ): void {
   if (intensity <= 0.005 || groundTop <= 60) return;
 
@@ -884,9 +908,11 @@ function drawSkyBokehAndSparkles(
 
   const span = width + 110;
   const usableHeight = Math.max(80, groundTop - 36);
+  const bokehCount = Math.max(3, Math.round(BOKEH_MOTE_COUNT * qualityScale));
+  const sparkleCount = Math.max(3, Math.round(SPARKLE_MOTE_COUNT * qualityScale));
 
   // Soft sunlit bokeh discs drifting slowly in the upper-mid sky
-  for (let i = 0; i < BOKEH_MOTE_COUNT; i++) {
+  for (let i = 0; i < bokehCount; i++) {
     const seedA = (i * 0.6180339887) % 1;
     const seedB = ((i * 0.3819660113) + 0.17) % 1;
     const radius = 10 + (i % 4) * 5.2 + seedB * 3.0;
@@ -924,7 +950,7 @@ function drawSkyBokehAndSparkles(
   }
 
   // Delicate 4-point sky sparkles with soft twinkle pulse
-  for (let i = 0; i < SPARKLE_MOTE_COUNT; i++) {
+  for (let i = 0; i < sparkleCount; i++) {
     const seedA = ((i * 0.7548776662) + 0.31) % 1;
     const seedB = ((i * 0.569840291) + 0.09) % 1;
     const driftSpeed = 9.0 + (i % 4) * 2.6;
@@ -976,7 +1002,8 @@ function drawMapAtmosphere(
   groundTop: number,
   elapsedTime: number,
   worldScroll: number,
-  mapCfg: MapConfig
+  mapCfg: MapConfig,
+  qualityScale = 1
 ): void {
   if (groundTop <= 70) return;
   const kind = mapCfg.atmosphereKind;
@@ -988,7 +1015,8 @@ function drawMapAtmosphere(
   ctx.clip();
 
   const span = width + 120;
-  const count = kind === 'rainShowers' || kind === 'neonDataRain' ? 24 : 18;
+  const baseCount = kind === 'rainShowers' || kind === 'neonDataRain' ? 24 : 18;
+  const count = Math.max(5, Math.round(baseCount * qualityScale));
 
   for (let i = 0; i < count; i++) {
     const seedA = ((i * 0.6180339887) + mapCfg.stageNumber * 0.031) % 1;
@@ -2427,6 +2455,8 @@ export function drawCool3DBird(
     elapsedTime: number;
     skin: SkinPalette | PremiumBirdSkinConfig;
     scale: number;
+    yaw3d?: number;
+    pitch3d?: number;
   }
 ): void {
   const {
@@ -2439,15 +2469,23 @@ export function drawCool3DBird(
     elapsedTime,
     skin,
     scale,
+    yaw3d = 0,
+    pitch3d = 0,
   } = opts;
 
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
-  ctx.rotate(angle);
+  ctx.rotate(angle + pitch3d * 0.25);
 
-  const sx = 1 + flapSquash * 0.14;
-  const sy = 1 - flapSquash * 0.12;
+  const yawCos = Math.cos(yaw3d);
+  const yawFlip = yawCos < 0 ? -1 : 1;
+  const yawDepth = Math.max(0.32, Math.abs(yawCos));
+  const yawShift = Math.sin(yaw3d) * 6.5;
+  const pitchShift = Math.sin(pitch3d) * 5.0;
+
+  const sx = (1 + flapSquash * 0.14) * yawFlip * (0.86 + 0.14 * yawDepth);
+  const sy = 1 - flapSquash * 0.12 - Math.abs(pitch3d) * 0.06;
   ctx.scale(sx, sy);
 
   ctx.strokeStyle = '#141820';
@@ -2456,6 +2494,8 @@ export function drawCool3DBird(
 
   // 1. 3D Fanned tail feathers
   const tailFlutter = Math.sin(wingPhase) * 2.5;
+  ctx.save();
+  ctx.translate(-yawShift * 0.55, pitchShift * 0.45);
   ctx.beginPath();
   ctx.moveTo(-16, 0);
   ctx.lineTo(-28, -7 + tailFlutter * 0.5);
@@ -2468,9 +2508,12 @@ export function drawCool3DBird(
   ctx.fillStyle = skin.primaryDark;
   ctx.fill();
   ctx.stroke();
+  ctx.restore();
 
   // 2. Volumetric 3D body
-  const bodyGrad = ctx.createRadialGradient(-6, -8, 2, 0.5, 1.5, 20);
+  const lightX = -6 - yawShift * 0.65;
+  const lightY = -8 - pitchShift * 0.6;
+  const bodyGrad = ctx.createRadialGradient(lightX, lightY, 2, 0.5, 1.5, 20);
   bodyGrad.addColorStop(0, '#FFFFFF');
   bodyGrad.addColorStop(0.24, skin.primaryLight);
   bodyGrad.addColorStop(0.65, skin.primaryMid);
@@ -2480,10 +2523,10 @@ export function drawCool3DBird(
   ctx.ellipse(0.5, 1.5, 18.5, 15.5, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Rim-light arc
+  // Rim-light arc + subtle specular sheen
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.54)';
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
   ctx.ellipse(
     0.5,
@@ -2492,7 +2535,7 @@ export function drawCool3DBird(
     13,
     0,
     Math.PI * 1.05,
-    Math.PI * 1.6,
+    Math.PI * 1.62,
     false
   );
   ctx.stroke();

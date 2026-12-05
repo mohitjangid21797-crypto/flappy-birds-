@@ -131,7 +131,9 @@ function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
 
       {map.celestialTheme === 'volcanicEclipse' ? (
         <g>
-          <circle cx={cx} cy={cy} r={cr * 1.15} fill="#FB923C" opacity="0.45" />
+          <circle cx={cx} cy={cy} r={cr * 1.15} fill="#FB923C" opacity="0.45">
+            <animate attributeName="opacity" values="0.35;0.58;0.35" dur="3.4s" repeatCount="indefinite" />
+          </circle>
           <circle cx={cx} cy={cy} r={cr * 0.85} fill="#1C0A12" stroke="#FDBA74" strokeWidth="2" />
         </g>
       ) : map.celestialTheme === 'auroraNight' ? (
@@ -141,7 +143,9 @@ function MiniMapPreviewSvg({ map }: { map: MapConfig }) {
         </g>
       ) : (
         <g>
-          <circle cx={cx} cy={cy} r={cr * 1.45} fill={map.swatchSecondary} opacity="0.28" />
+          <circle cx={cx} cy={cy} r={cr * 1.45} fill={map.swatchSecondary} opacity="0.28">
+            <animate attributeName="r" values={`${cr * 1.35};${cr * 1.62};${cr * 1.35}`} dur="3.8s" repeatCount="indefinite" />
+          </circle>
           <circle cx={cx} cy={cy} r={cr} fill={map.cloudFill} />
         </g>
       )}
@@ -254,18 +258,40 @@ function BirdThumbCanvas({ bird }: { bird: BirdSkin }) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    drawCool3DBird(ctx, {
-      x: canvas.width * 0.46,
-      y: canvas.height * 0.56,
-      angle: -0.08,
-      wingPhase: 0.6,
-      flapSquash: 0,
-      hatBounce: 0,
-      elapsedTime: 1.0,
-      skin: BIRD_SKINS[bird],
-      scale: 0.72,
-    });
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shouldAnimate = !prefersReduced;
+
+    let rafId = 0;
+    const start = performance.now();
+
+    const renderFrame = (now: number) => {
+      const t = shouldAnimate ? (now - start) / 1000 : 0.4;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawCool3DBird(ctx, {
+        x: canvas.width * 0.46,
+        y: canvas.height * 0.56 + (shouldAnimate ? Math.sin(t * 2.6) * 2.2 : 0),
+        angle: -0.08 + (shouldAnimate ? Math.sin(t * 2.1) * 0.045 : 0),
+        wingPhase: shouldAnimate ? t * 7.2 : 0.6,
+        flapSquash: 0,
+        hatBounce: shouldAnimate ? Math.max(0, Math.sin(t * 3.1) * 0.25) : 0,
+        elapsedTime: t + 1.0,
+        skin: BIRD_SKINS[bird],
+        scale: 0.72,
+        yaw3d: shouldAnimate ? Math.sin(t * 1.4) * 0.14 : 0.08,
+        pitch3d: shouldAnimate ? Math.cos(t * 1.6) * 0.07 : 0,
+      });
+      if (shouldAnimate) {
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
+    };
+
+    renderFrame(start);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [bird]);
 
   return (
@@ -274,6 +300,109 @@ function BirdThumbCanvas({ bird }: { bird: BirdSkin }) {
       width={72}
       height={56}
       className="w-[68px] h-[54px] shrink-0"
+      aria-hidden="true"
+    />
+  );
+}
+
+type InspectTarget =
+  | { kind: 'fleet'; bird: BirdSkin }
+  | { kind: 'elite'; skin: PremiumBirdSkin };
+
+type PendingPurchase =
+  | { kind: 'map'; mapKey: GameMap; label: string; category: string; cost: number }
+  | { kind: 'fleet'; birdKey: BirdSkin; label: string; category: string; cost: number }
+  | { kind: 'elite'; skin: PremiumBirdSkin; label: string; category: string; cost: number }
+  | {
+      kind: 'upgrade';
+      birdId: string;
+      label: string;
+      category: string;
+      targetLevel: number;
+      cost: number;
+    };
+
+function InteractiveBirdInspectCanvas({
+  target,
+  yaw,
+  pitch,
+}: {
+  target: InspectTarget;
+  yaw: number;
+  pitch: number;
+}) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const yawRef = useRef(yaw);
+  const pitchRef = useRef(pitch);
+  yawRef.current = yaw;
+  pitchRef.current = pitch;
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = 220;
+    const h = 164;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    let rafId = 0;
+    const start = performance.now();
+
+    const drawFrame = (now: number) => {
+      const t = prefersReduced ? 0.4 : (now - start) / 1000;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const skinCfg =
+        target.kind === 'elite'
+          ? PREMIUM_BIRD_SKINS[target.skin]
+          : BIRD_SKINS[target.bird];
+
+      // Subtle stage pedestal glow under the 3D bird
+      const glow = ctx.createRadialGradient(w * 0.5, h * 0.78, 8, w * 0.5, h * 0.78, 72);
+      glow.addColorStop(0, `${skinCfg.accentGlow}55`);
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, h * 0.78, 72, 18, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawCool3DBird(ctx, {
+        x: w * 0.5,
+        y: h * 0.48 + (prefersReduced ? 0 : Math.sin(t * 2.5) * 4),
+        angle: (prefersReduced ? 0 : Math.sin(t * 1.9) * 0.05) + pitchRef.current * 0.35,
+        wingPhase: prefersReduced ? 0.6 : t * 7.8,
+        flapSquash: 0,
+        hatBounce: prefersReduced ? 0 : Math.max(0, Math.sin(t * 3.0) * 0.25),
+        elapsedTime: t + 1.0,
+        skin: skinCfg,
+        scale: 1.85,
+        yaw3d: yawRef.current,
+        pitch3d: pitchRef.current,
+      });
+
+      if (!prefersReduced) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    drawFrame(start);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [target]);
+
+  return (
+    <canvas
+      ref={ref}
+      style={{ width: 220, height: 164 }}
+      className="mx-auto block pointer-events-none"
       aria-hidden="true"
     />
   );
@@ -307,6 +436,17 @@ export function StoreScreen({
     isError: boolean;
   } | null>(null);
   const [justUnlockedId, setJustUnlockedId] = useState<string | null>(null);
+  const [inspectTarget, setInspectTarget] = useState<InspectTarget | null>(null);
+  const [inspectYaw, setInspectYaw] = useState(0.24);
+  const [inspectPitch, setInspectPitch] = useState(0.06);
+  const dragStateRef = useRef<{
+    active: boolean;
+    lastX: number;
+    lastY: number;
+  }>({ active: false, lastX: 0, lastY: 0 });
+  const [pendingPurchase, setPendingPurchase] = useState<PendingPurchase | null>(
+    null
+  );
   const unlockingRef = useRef(false);
   const unlockAnimTimerRef = useRef<number | null>(null);
 
@@ -367,6 +507,12 @@ export function StoreScreen({
   const currentMapCfg = getMapConfig(selectedMap);
   const recommended = BIRD_SKINS[currentMapCfg.recommendedBird];
 
+  const openInspectModal = (target: InspectTarget) => {
+    setInspectYaw(0.24);
+    setInspectPitch(0.06);
+    setInspectTarget(target);
+  };
+
   const handleMapAction = (mapKey: GameMap) => {
     if (unlockingRef.current) return;
     const map = getMapConfig(mapKey);
@@ -384,21 +530,13 @@ export function StoreScreen({
       });
       return;
     }
-    unlockingRef.current = true;
-    try {
-      const ok = onUnlockMap(mapKey);
-      if (ok) {
-        triggerUnlockHighlight(mapKey);
-        setFeedbackMsg({
-          text: `Map Unlocked! #${map.stageNumber} ${map.label} is ready to fly.`,
-          isError: false,
-        });
-      }
-    } finally {
-      window.setTimeout(() => {
-        unlockingRef.current = false;
-      }, 220);
-    }
+    setPendingPurchase({
+      kind: 'map',
+      mapKey,
+      label: `#${map.stageNumber} ${map.label}`,
+      category: `${map.biomeName} Map`,
+      cost: map.diamondPrice,
+    });
   };
 
   const handleBuyPremium = (skin: PremiumBirdSkin) => {
@@ -416,21 +554,13 @@ export function StoreScreen({
       });
       return;
     }
-    unlockingRef.current = true;
-    try {
-      const ok = onPurchasePremiumSkin(skin);
-      if (ok) {
-        triggerUnlockHighlight(skin);
-        setFeedbackMsg({
-          text: `Bird Unlocked! ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) equipped.`,
-          isError: false,
-        });
-      }
-    } finally {
-      window.setTimeout(() => {
-        unlockingRef.current = false;
-      }, 220);
-    }
+    setPendingPurchase({
+      kind: 'elite',
+      skin,
+      label: cfg.label,
+      category: `${BIRD_RARITIES[cfg.rarity].label} Elite Bird`,
+      cost: cfg.diamondPrice,
+    });
   };
 
   const handleBuyGarageBird = (birdKey: BirdSkin) => {
@@ -448,21 +578,13 @@ export function StoreScreen({
       });
       return;
     }
-    unlockingRef.current = true;
-    try {
-      const ok = onPurchaseBird(birdKey);
-      if (ok) {
-        triggerUnlockHighlight(birdKey);
-        setFeedbackMsg({
-          text: `Bird Unlocked! ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) equipped.`,
-          isError: false,
-        });
-      }
-    } finally {
-      window.setTimeout(() => {
-        unlockingRef.current = false;
-      }, 220);
-    }
+    setPendingPurchase({
+      kind: 'fleet',
+      birdKey,
+      label: cfg.label,
+      category: `${BIRD_RARITIES[cfg.rarity].label} Fleet Bird`,
+      cost: cfg.diamondPrice,
+    });
   };
 
   const handleUpgrade = (birdId: string, label: string) => {
@@ -478,15 +600,60 @@ export function StoreScreen({
       });
       return;
     }
+    setPendingPurchase({
+      kind: 'upgrade',
+      birdId,
+      label,
+      category: `Upgrade to Lv ${currentLv + 1}`,
+      targetLevel: currentLv + 1,
+      cost,
+    });
+  };
+
+  const executeConfirmedPurchase = () => {
+    const item = pendingPurchase;
+    if (!item || unlockingRef.current) return;
+    setPendingPurchase(null);
     unlockingRef.current = true;
     try {
-      const ok = onUpgradeBird(birdId, label);
-      if (ok) {
-        triggerUnlockHighlight(birdId);
-        setFeedbackMsg({
-          text: `Upgraded ${label} to Lv ${currentLv + 1} for ${cost} Diamonds!`,
-          isError: false,
-        });
+      if (item.kind === 'map') {
+        const ok = onUnlockMap(item.mapKey);
+        if (ok) {
+          triggerUnlockHighlight(item.mapKey);
+          setFeedbackMsg({
+            text: `Map Unlocked! ${item.label} is ready to fly.`,
+            isError: false,
+          });
+        }
+      } else if (item.kind === 'elite') {
+        const ok = onPurchasePremiumSkin(item.skin);
+        if (ok) {
+          const cfg = PREMIUM_BIRD_SKINS[item.skin];
+          triggerUnlockHighlight(item.skin);
+          setFeedbackMsg({
+            text: `Bird Unlocked! ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) equipped.`,
+            isError: false,
+          });
+        }
+      } else if (item.kind === 'fleet') {
+        const ok = onPurchaseBird(item.birdKey);
+        if (ok) {
+          const cfg = BIRD_SKINS[item.birdKey];
+          triggerUnlockHighlight(item.birdKey);
+          setFeedbackMsg({
+            text: `Bird Unlocked! ${cfg.label} (${BIRD_RARITIES[cfg.rarity].label}) equipped.`,
+            isError: false,
+          });
+        }
+      } else if (item.kind === 'upgrade') {
+        const ok = onUpgradeBird(item.birdId, item.label);
+        if (ok) {
+          triggerUnlockHighlight(item.birdId);
+          setFeedbackMsg({
+            text: `Upgraded ${item.label} to Lv ${item.targetLevel} for ${item.cost} Diamonds!`,
+            isError: false,
+          });
+        }
       }
     } finally {
       window.setTimeout(() => {
@@ -895,6 +1062,9 @@ export function StoreScreen({
                   setFeedbackMsg(null);
                   onSelectPremiumSkin(skin);
                 }}
+                onInspectSkin={(skin) =>
+                  openInspectModal({ kind: 'elite', skin })
+                }
               />
             )}
 
@@ -986,15 +1156,27 @@ export function StoreScreen({
                         >
                           <div>
                             <div className="flex items-center gap-3">
-                              <div
-                                className="rounded-xl border flex items-center justify-center shrink-0"
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openInspectModal({
+                                    kind: 'fleet',
+                                    bird: skinKey,
+                                  })
+                                }
+                                title={`Inspect ${skin.label} in 3D`}
+                                aria-label={`Inspect ${skin.label} in 3D`}
+                                className="relative rounded-xl border flex items-center justify-center shrink-0 cursor-pointer transition-transform hover:scale-105 active:scale-95"
                                 style={{
                                   backgroundColor: `${skin.accentGlow}22`,
                                   borderColor: `${skin.primaryMid}44`,
                                 }}
                               >
                                 <BirdThumbCanvas bird={skinKey} />
-                              </div>
+                                <span className="absolute bottom-0.5 right-0.5 px-1 rounded bg-[#15325B]/80 text-white text-[8px] font-black leading-tight">
+                                  3D
+                                </span>
+                              </button>
                               <div className="min-w-0 flex-1">
                                 <div className="flex items-center justify-between gap-2">
                                   <span className="text-[15px] font-black text-[#15325B] truncate">
@@ -1184,6 +1366,324 @@ export function StoreScreen({
           </div>
         )}
       </div>
+
+      {/* Interactive 3D Bird Rotation Inspection Modal */}
+      {inspectTarget && (() => {
+        const isElite = inspectTarget.kind === 'elite';
+        const birdId = isElite ? inspectTarget.skin : inspectTarget.bird;
+        const cfg = isElite
+          ? PREMIUM_BIRD_SKINS[inspectTarget.skin]
+          : BIRD_SKINS[inspectTarget.bird];
+        const rarity = BIRD_RARITIES[cfg.rarity];
+        const unlocked = isElite
+          ? isPremiumSkinUnlocked(inspectTarget.skin, purchasedBirds)
+          : isBirdUnlocked(inspectTarget.bird, purchasedBirds);
+        const equipped = isElite
+          ? selectedPremiumSkin === inspectTarget.skin
+          : selectedPremiumSkin === null && selectedBird === inspectTarget.bird;
+        const upgradeLevel = getBirdUpgradeLevel(birdId, birdUpgrades);
+        const resolved = resolveActiveBirdCapabilities(
+          isElite ? 'skyCap' : inspectTarget.bird,
+          isElite ? inspectTarget.skin : null,
+          upgradeLevel
+        );
+        const upgradeCost = getBirdUpgradeCost(upgradeLevel);
+        const isMaxUpgrade = upgradeLevel >= MAX_BIRD_UPGRADE_LEVEL;
+
+        const glidePct = Math.round(
+          Math.max(0.25, Math.min(1, (1.15 - resolved.gravityScale) / 0.45)) * 100
+        );
+        const speedPct = Math.round(
+          Math.max(0.25, Math.min(1, (resolved.speedScale - 0.85) / 0.4)) * 100
+        );
+        const agilityPct = Math.round(
+          Math.max(0.25, Math.min(1, (1.05 - resolved.hitRadiusScale) / 0.32)) * 100
+        );
+        const magnetPct = Math.round(
+          Math.max(0.25, Math.min(1, (resolved.coinMagnetScale - 0.85) / 1.3)) * 100
+        );
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-[#0F2744]/55 backdrop-blur-sm flex items-center justify-center p-4 animate-modal-in"
+            onClick={() => setInspectTarget(null)}
+          >
+            <div
+              className="w-full max-w-md rounded-2xl bg-white border border-[#1E3A5F]/15 shadow-[0_24px_60px_rgba(15,39,68,0.36)] p-4 sm:p-5 max-h-[92dvh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="px-2 py-0.5 rounded text-[10px] font-black border"
+                      style={{
+                        backgroundColor: rarity.bgColor,
+                        color: rarity.color,
+                        borderColor: rarity.borderColor,
+                      }}
+                    >
+                      {rarity.label}
+                    </span>
+                    <span className="text-[11px] font-extrabold text-[#64748B] truncate">
+                      {isElite
+                        ? (cfg as (typeof PREMIUM_BIRD_SKINS)[PremiumBirdSkin]).role
+                        : `${(cfg as (typeof BIRD_SKINS)[BirdSkin]).role} · ${(cfg as (typeof BIRD_SKINS)[BirdSkin]).homeBiomeName}`}
+                    </span>
+                  </div>
+                  <h3 className="mt-1 text-xl font-black text-[#15325B] truncate">
+                    {cfg.label}
+                    {upgradeLevel > 0 ? ` +${upgradeLevel}` : ''}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInspectTarget(null)}
+                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#15325B] font-black flex items-center justify-center cursor-pointer shrink-0"
+                  aria-label="Close 3D Bird Inspector"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div
+                onPointerDown={(e) => {
+                  dragStateRef.current = {
+                    active: true,
+                    lastX: e.clientX,
+                    lastY: e.clientY,
+                  };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  if (!dragStateRef.current.active) return;
+                  const dx = e.clientX - dragStateRef.current.lastX;
+                  const dy = e.clientY - dragStateRef.current.lastY;
+                  dragStateRef.current.lastX = e.clientX;
+                  dragStateRef.current.lastY = e.clientY;
+                  setInspectYaw((prev) =>
+                    Math.max(-0.95, Math.min(0.95, prev + dx * 0.012))
+                  );
+                  setInspectPitch((prev) =>
+                    Math.max(-0.65, Math.min(0.65, prev + dy * 0.01))
+                  );
+                }}
+                onPointerUp={(e) => {
+                  dragStateRef.current.active = false;
+                  if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                    e.currentTarget.releasePointerCapture(e.pointerId);
+                  }
+                }}
+                onPointerCancel={() => {
+                  dragStateRef.current.active = false;
+                }}
+                className="mt-3 relative rounded-2xl border border-[#1E3A5F]/15 bg-gradient-to-b from-[#E0F2FE] via-[#F0F9FF] to-[#FFFFFF] py-2 touch-none cursor-grab active:cursor-grabbing select-none"
+              >
+                <InteractiveBirdInspectCanvas
+                  target={inspectTarget}
+                  yaw={inspectYaw}
+                  pitch={inspectPitch}
+                />
+                <div className="flex items-center justify-between px-3 pb-1 text-[10.5px] font-bold text-[#475569]">
+                  <span>Drag to rotate &amp; tilt 3D bird</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectYaw(0.24);
+                      setInspectPitch(0.06);
+                    }}
+                    className="px-2 py-0.5 rounded-md bg-white border border-[#1E3A5F]/15 text-[#15325B] font-extrabold cursor-pointer hover:bg-slate-50"
+                  >
+                    Reset View
+                  </button>
+                </div>
+              </div>
+
+              <p className="mt-3 text-xs font-bold text-[#334155]">
+                {cfg.capabilitySummary}
+              </p>
+
+              <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-2 text-[11px] font-extrabold text-[#475569]">
+                <div>
+                  <div className="flex justify-between mb-1">
+                    <span>Glide</span>
+                    <span className="tabular-nums">{glidePct}%</span>
+                  </div>
+                  <div className="h-2 rounded bg-[#E2E8F0] overflow-hidden">
+                    <div className="h-full bg-[#0EA5E9]" style={{ width: `${glidePct}%` }} />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between mb-1">
+                    <span>Speed</span>
+                    <span className="tabular-nums">{speedPct}%</span>
+                  </div>
+                  <div className="h-2 rounded bg-[#E2E8F0] overflow-hidden">
+                    <div className="h-full bg-[#F59E0B]" style={{ width: `${speedPct}%` }} />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between mb-1">
+                    <span>Agility</span>
+                    <span className="tabular-nums">{agilityPct}%</span>
+                  </div>
+                  <div className="h-2 rounded bg-[#E2E8F0] overflow-hidden">
+                    <div className="h-full bg-[#10B981]" style={{ width: `${agilityPct}%` }} />
+                  </div>
+                </div>
+                <div>
+                  <div className="flex justify-between mb-1">
+                    <span>Magnet</span>
+                    <span className="tabular-nums">{magnetPct}%</span>
+                  </div>
+                  <div className="h-2 rounded bg-[#E2E8F0] overflow-hidden">
+                    <div className="h-full bg-[#D97706]" style={{ width: `${magnetPct}%` }} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex items-center gap-2">
+                {!unlocked ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInspectTarget(null);
+                      if (isElite) {
+                        handleBuyPremium(inspectTarget.skin);
+                      } else {
+                        handleBuyGarageBird(inspectTarget.bird);
+                      }
+                    }}
+                    className={`flex-1 min-h-[44px] rounded-xl text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${
+                      diamonds >= cfg.diamondPrice
+                        ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
+                        : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
+                    }`}
+                  >
+                    <span>Unlock · {cfg.diamondPrice.toLocaleString()}</span>
+                    <DiamondIcon size={13} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInspectTarget(null);
+                        if (isElite) {
+                          setFeedbackMsg(null);
+                          onSelectPremiumSkin(inspectTarget.skin);
+                        } else {
+                          setFeedbackMsg(null);
+                          onSelectBird(inspectTarget.bird);
+                        }
+                      }}
+                      className={`flex-1 min-h-[44px] rounded-xl text-xs font-black text-white cursor-pointer ${
+                        equipped ? 'bg-[#15325B]' : 'bg-[#0EA5E9] hover:bg-[#0284C7]'
+                      }`}
+                    >
+                      {equipped ? 'Equipped · Fly' : 'Equip Bird'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isMaxUpgrade}
+                      onClick={() => {
+                        setInspectTarget(null);
+                        handleUpgrade(birdId, cfg.label);
+                      }}
+                      className={`px-3.5 min-h-[44px] rounded-xl text-xs font-black flex items-center justify-center gap-1 cursor-pointer shrink-0 ${
+                        isMaxUpgrade
+                          ? 'bg-[#ECFDF5] text-[#15803D] border border-[#10B981] cursor-default'
+                          : diamonds >= upgradeCost
+                            ? 'bg-[#0284C7] hover:bg-[#0369A1] text-white'
+                            : 'bg-[#F1F5F9] text-[#64748B] border border-[#1E3A5F]/15'
+                      }`}
+                    >
+                      {isMaxUpgrade ? (
+                        'MAX Lv5'
+                      ) : (
+                        <>
+                          <span>Up +1 · {upgradeCost}</span>
+                          <DiamondIcon size={12} />
+                        </>
+                      )}
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Explicit Diamond Purchase Confirmation Modal */}
+      {pendingPurchase && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0F2744]/55 backdrop-blur-sm flex items-center justify-center p-4 animate-modal-in"
+          onClick={() => setPendingPurchase(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white border border-[#1E3A5F]/15 shadow-[0_24px_60px_rgba(15,39,68,0.34)] p-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-[11px] font-black tracking-widest uppercase text-[#0284C7]">
+              {pendingPurchase.kind === 'upgrade'
+                ? 'Confirm Upgrade'
+                : 'Confirm Unlock'}
+            </p>
+            <h3 className="mt-1 text-lg font-black text-[#15325B]">
+              {pendingPurchase.label}
+            </h3>
+            <p className="text-xs font-bold text-[#64748B]">
+              {pendingPurchase.category}
+            </p>
+
+            <div className="mt-4 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/12 p-3 space-y-2 text-xs font-bold">
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B]">Cost</span>
+                <span className="inline-flex items-center gap-1 font-black text-[#0284C7] tabular-nums">
+                  <span>{pendingPurchase.cost.toLocaleString()}</span>
+                  <DiamondIcon size={13} />
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-[#64748B]">Current Balance</span>
+                <span className="inline-flex items-center gap-1 font-black text-[#15325B] tabular-nums">
+                  <span>{diamonds.toLocaleString()}</span>
+                  <DiamondIcon size={13} />
+                </span>
+              </div>
+              <div className="pt-2 border-t border-[#1E3A5F]/10 flex items-center justify-between">
+                <span className="text-[#64748B]">Remaining After</span>
+                <span className="inline-flex items-center gap-1 font-black text-[#15803D] tabular-nums">
+                  <span>
+                    {Math.max(0, diamonds - pendingPurchase.cost).toLocaleString()}
+                  </span>
+                  <DiamondIcon size={13} />
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingPurchase(null)}
+                className="min-h-[44px] rounded-xl bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#15325B] text-xs font-black cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeConfirmedPurchase}
+                className="min-h-[44px] rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-xs font-black shadow-[0_3px_0_#075985] active:translate-y-0.5 cursor-pointer"
+              >
+                {pendingPurchase.kind === 'upgrade'
+                  ? 'Confirm Upgrade'
+                  : 'Confirm Unlock'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

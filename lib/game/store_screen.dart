@@ -63,7 +63,12 @@ class StoreScreen extends StatefulWidget {
   State<StoreScreen> createState() => _StoreScreenState();
 }
 
-class _StoreScreenState extends State<StoreScreen> {
+class _StoreScreenState extends State<StoreScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _previewController = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 5),
+  );
   late StoreTab _storeTab;
   late GameMap _currentMap;
   late BirdSkin _currentBird;
@@ -93,6 +98,22 @@ class _StoreScreenState extends State<StoreScreen> {
     _unlockedMaps = List<String>.from(widget.unlockedMaps);
     _purchasedBirds = List<String>.from(widget.purchasedBirds);
     _birdUpgrades = Map<String, int>.from(widget.birdUpgrades);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _previewController.stop();
+    } else if (!_previewController.isAnimating) {
+      _previewController.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _previewController.dispose();
+    super.dispose();
   }
 
   StoreScreenResult _buildResult() => StoreScreenResult(
@@ -132,7 +153,182 @@ class _StoreScreenState extends State<StoreScreen> {
         .toList();
   }
 
-  void _handleMapAction(GameMap map) {
+  Future<bool> _confirmDiamondPurchase({
+    required String category,
+    required String title,
+    required String subtitle,
+    required int cost,
+    required String confirmLabel,
+  }) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        final int afterBalance = math.max(0, _diamonds - cost);
+        return Dialog(
+          backgroundColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    category.toUpperCase(),
+                    style: const TextStyle(
+                      color: Color(0xFF0284C7),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 1.0,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: GameColors.brandNavy,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0F9FF),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: const Color(0xFF38BDF8).withValues(alpha: 0.45),
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Diamond Cost',
+                              style: TextStyle(
+                                color: Color(0xFF0369A1),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '$cost',
+                                  style: const TextStyle(
+                                    color: Color(0xFF0369A1),
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const DiamondIcon(size: 14),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Remaining Balance',
+                              style: TextStyle(
+                                color: Color(0xFF475569),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              '$_diamonds → $afterBalance',
+                              style: const TextStyle(
+                                color: GameColors.brandNavy,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(false),
+                          style: TextButton.styleFrom(
+                            backgroundColor: const Color(0xFFF1F5F9),
+                            foregroundColor: GameColors.brandNavy,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text(
+                            'Cancel',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () =>
+                              Navigator.of(dialogContext).pop(true),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF0284C7),
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: Text(
+                            confirmLabel,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    return confirmed == true;
+  }
+
+  Future<bool> _handleMapAction(GameMap map) async {
     final bool unlocked = CoinProgression.isMapUnlocked(map, _unlockedMaps);
     if (unlocked) {
       setState(() {
@@ -140,10 +336,28 @@ class _StoreScreenState extends State<StoreScreen> {
         _feedbackText = null;
       });
       Navigator.of(context).pop(_buildResult());
-      return;
+      return true;
     }
 
-    if (_isUnlocking) return;
+    if (_diamonds < map.diamondPrice) {
+      final int deficit = math.max(0, map.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds ($_diamonds/${map.diamondPrice}) to unlock #${map.stageNumber} ${map.label}.';
+        _feedbackIsError = true;
+      });
+      return false;
+    }
+
+    if (_isUnlocking) return false;
+    final bool confirmed = await _confirmDiamondPurchase(
+      category: 'Unlock Map',
+      title: '#${map.stageNumber} ${map.label}',
+      subtitle: '${map.biomeName} · ${map.traitLabel}',
+      cost: map.diamondPrice,
+      confirmLabel: 'Confirm Unlock',
+    );
+    if (!confirmed || !mounted || _isUnlocking) return false;
     _isUnlocking = true;
 
     final DiamondPurchaseResult<String> res =
@@ -156,7 +370,7 @@ class _StoreScreenState extends State<StoreScreen> {
             'Need $deficit more Diamonds ($_diamonds/${map.diamondPrice}) to unlock #${map.stageNumber} ${map.label}.';
         _feedbackIsError = true;
       });
-      return;
+      return false;
     }
 
     widget.sfx?.play(GameSfx.mapUnlock);
@@ -171,18 +385,36 @@ class _StoreScreenState extends State<StoreScreen> {
     });
     _isUnlocking = false;
     _triggerUnlockHighlight(map.id);
+    return true;
   }
 
-  void _handlePurchasePremium(PremiumBirdSkin skin) {
+  Future<bool> _handlePurchasePremium(PremiumBirdSkin skin) async {
     if (CoinProgression.isPremiumSkinUnlocked(skin, _purchasedBirds)) {
       setState(() {
         _currentPremiumSkin = skin;
         _feedbackText = null;
       });
       Navigator.of(context).pop(_buildResult());
-      return;
+      return true;
     }
-    if (_isUnlocking) return;
+    if (_diamonds < skin.diamondPrice) {
+      final int deficit = math.max(0, skin.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds ($_diamonds/${skin.diamondPrice}) to unlock ${skin.label}.';
+        _feedbackIsError = true;
+      });
+      return false;
+    }
+    if (_isUnlocking) return false;
+    final bool confirmed = await _confirmDiamondPurchase(
+      category: 'Unlock Elite Bird',
+      title: skin.label,
+      subtitle: '${skin.rarity.label} · ${skin.role}',
+      cost: skin.diamondPrice,
+      confirmLabel: 'Confirm Unlock',
+    );
+    if (!confirmed || !mounted || _isUnlocking) return false;
     _isUnlocking = true;
 
     final DiamondPurchaseResult<String> res =
@@ -200,7 +432,7 @@ class _StoreScreenState extends State<StoreScreen> {
             'Need $deficit more Diamonds ($_diamonds/${skin.diamondPrice}) to unlock ${skin.label}.';
         _feedbackIsError = true;
       });
-      return;
+      return false;
     }
 
     widget.sfx?.play(GameSfx.birdUnlock);
@@ -214,9 +446,10 @@ class _StoreScreenState extends State<StoreScreen> {
     });
     _isUnlocking = false;
     _triggerUnlockHighlight(skin.name);
+    return true;
   }
 
-  void _handlePurchaseGarageBird(BirdSkin bird) {
+  Future<bool> _handlePurchaseGarageBird(BirdSkin bird) async {
     if (CoinProgression.isBirdUnlocked(bird, purchasedIds: _purchasedBirds)) {
       setState(() {
         _currentBird = bird;
@@ -224,9 +457,26 @@ class _StoreScreenState extends State<StoreScreen> {
         _feedbackText = null;
       });
       Navigator.of(context).pop(_buildResult());
-      return;
+      return true;
     }
-    if (_isUnlocking) return;
+    if (_diamonds < bird.diamondPrice) {
+      final int deficit = math.max(0, bird.diamondPrice - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds ($_diamonds/${bird.diamondPrice}) to unlock ${bird.label}.';
+        _feedbackIsError = true;
+      });
+      return false;
+    }
+    if (_isUnlocking) return false;
+    final bool confirmed = await _confirmDiamondPurchase(
+      category: 'Unlock Fleet Bird',
+      title: bird.label,
+      subtitle: '${bird.rarity.label} · ${bird.role}',
+      cost: bird.diamondPrice,
+      confirmLabel: 'Confirm Unlock',
+    );
+    if (!confirmed || !mounted || _isUnlocking) return false;
     _isUnlocking = true;
 
     final DiamondPurchaseResult<String> res =
@@ -244,7 +494,7 @@ class _StoreScreenState extends State<StoreScreen> {
             'Need $deficit more Diamonds ($_diamonds/${bird.diamondPrice}) to unlock ${bird.label}.';
         _feedbackIsError = true;
       });
-      return;
+      return false;
     }
 
     widget.sfx?.play(GameSfx.birdUnlock);
@@ -259,15 +509,35 @@ class _StoreScreenState extends State<StoreScreen> {
     });
     _isUnlocking = false;
     _triggerUnlockHighlight(bird.name);
+    return true;
   }
 
-  void _handleUpgradeBird(String birdId, String label) {
+  Future<bool> _handleUpgradeBird(String birdId, String label) async {
     final int currentLv = CoinProgression.birdUpgradeLevelFor(
       birdId,
       _birdUpgrades,
     );
-    if (currentLv >= CoinProgression.maxBirdUpgradeLevel) return;
+    if (currentLv >= CoinProgression.maxBirdUpgradeLevel) return false;
     final int cost = CoinProgression.birdUpgradeCost(currentLv);
+    if (_diamonds < cost) {
+      final int deficit = math.max(0, cost - _diamonds);
+      setState(() {
+        _feedbackText =
+            'Need $deficit more Diamonds to upgrade $label to Lv ${currentLv + 1} ($_diamonds/$cost).';
+        _feedbackIsError = true;
+      });
+      return false;
+    }
+
+    final bool confirmed = await _confirmDiamondPurchase(
+      category: 'Upgrade Bird',
+      title: '$label → Lv ${currentLv + 1}',
+      subtitle: 'Boosts Glide, Speed, Agility & Coin Magnet',
+      cost: cost,
+      confirmLabel: 'Confirm Upgrade',
+    );
+    if (!confirmed || !mounted) return false;
+
     final BirdUpgradeResult res = CoinProgression.upgradeBirdWithDiamonds(
       birdId,
       _diamonds,
@@ -280,7 +550,7 @@ class _StoreScreenState extends State<StoreScreen> {
             'Need $deficit more Diamonds to upgrade $label to Lv ${currentLv + 1} ($_diamonds/$cost).';
         _feedbackIsError = true;
       });
-      return;
+      return false;
     }
     widget.sfx?.play(GameSfx.milestone);
     setState(() {
@@ -291,6 +561,61 @@ class _StoreScreenState extends State<StoreScreen> {
       _feedbackIsError = false;
     });
     _triggerUnlockHighlight(birdId);
+    return true;
+  }
+
+  void _openBirdInspectDialog({
+    BirdSkin? bird,
+    PremiumBirdSkin? premiumSkin,
+  }) {
+    widget.sfx?.play(GameSfx.swoosh);
+    showDialog<void>(
+      context: context,
+      builder: (BuildContext dialogContext) {
+        return _BirdInspect3DDialog(
+          bird: bird ?? BirdSkin.skyCap,
+          premiumSkin: premiumSkin,
+          diamonds: _diamonds,
+          purchasedBirds: _purchasedBirds,
+          birdUpgrades: _birdUpgrades,
+          isEquipped: premiumSkin != null
+              ? _currentPremiumSkin == premiumSkin
+              : (_currentPremiumSkin == null && _currentBird == bird),
+          onUnlock: () async {
+            final bool ok = premiumSkin != null
+                ? await _handlePurchasePremium(premiumSkin)
+                : await _handlePurchaseGarageBird(bird!);
+            if (ok && dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+            }
+          },
+          onUpgrade: () async {
+            final String id = premiumSkin?.name ?? bird!.name;
+            final String lbl = premiumSkin?.label ?? bird!.label;
+            final bool ok = await _handleUpgradeBird(id, lbl);
+            if (ok && dialogContext.mounted) {
+              Navigator.of(dialogContext).pop();
+            }
+          },
+          onEquip: () {
+            Navigator.of(dialogContext).pop();
+            if (premiumSkin != null) {
+              setState(() {
+                _currentPremiumSkin = premiumSkin;
+                _feedbackText = null;
+              });
+            } else if (bird != null) {
+              setState(() {
+                _currentBird = bird;
+                _currentPremiumSkin = null;
+                _feedbackText = null;
+              });
+            }
+            Navigator.of(context).pop(_buildResult());
+          },
+        );
+      },
+    );
   }
 
   @override
@@ -867,7 +1192,10 @@ class _StoreScreenState extends State<StoreScreen> {
                             fit: StackFit.expand,
                             children: [
                               CustomPaint(
-                                painter: _StoreMapPreviewPainter(map: map),
+                                painter: _StoreMapPreviewPainter(
+                                  map: map,
+                                  anim: _previewController,
+                                ),
                               ),
                               Positioned(
                                 top: 8,
@@ -1191,6 +1519,8 @@ class _StoreScreenState extends State<StoreScreen> {
               onPurchasePremiumSkin: _handlePurchasePremium,
               onUpgradePremiumSkin: (PremiumBirdSkin skin) =>
                   _handleUpgradeBird(skin.name, skin.label),
+              onInspectSkin: (PremiumBirdSkin skin) =>
+                  _openBirdInspectDialog(premiumSkin: skin),
               onSelectPremiumSkin: (PremiumBirdSkin skin) {
                 setState(() {
                   _currentPremiumSkin = skin;
@@ -1363,18 +1693,60 @@ class _StoreScreenState extends State<StoreScreen> {
           children: [
             Row(
               children: [
-                Container(
-                  width: 68,
-                  height: 54,
-                  decoration: BoxDecoration(
+                Tooltip(
+                  message: 'Inspect ${skin.label} in 3D',
+                  child: Material(
                     color: skin.accentGlow.withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: skin.primaryMid.withValues(alpha: 0.35),
+                    child: InkWell(
+                      onTap: () => _openBirdInspectDialog(bird: skin),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        width: 68,
+                        height: 54,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: skin.primaryMid.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            AnimatedBirdPreview(
+                              skin: skin,
+                              phaseOffset: skin.index * 0.8,
+                            ),
+                            Positioned(
+                              right: 3,
+                              bottom: 3,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.92),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: GameColors.panelBorder
+                                        .withValues(alpha: 0.18),
+                                  ),
+                                ),
+                                child: const Text(
+                                  '3D',
+                                  style: TextStyle(
+                                    color: GameColors.brandNavy,
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                  child: CustomPaint(
-                    painter: BirdPreviewPainter(skin: skin),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1802,12 +2174,17 @@ class _StoreStatBar extends StatelessWidget {
 }
 
 class _StoreMapPreviewPainter extends CustomPainter {
-  const _StoreMapPreviewPainter({required this.map});
+  const _StoreMapPreviewPainter({
+    required this.map,
+    required this.anim,
+  }) : super(repaint: anim);
 
   final GameMap map;
+  final Animation<double> anim;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final double pulse = 1.0 + 0.12 * math.sin(anim.value * math.pi * 2.0);
     final Rect fullRect = Offset.zero & size;
     canvas.drawRect(
       fullRect,
@@ -1909,7 +2286,7 @@ class _StoreMapPreviewPainter extends CustomPainter {
     } else {
       canvas.drawCircle(
         cPos,
-        cr * 1.45,
+        cr * 1.45 * pulse,
         Paint()..color = map.swatchSecondary.withValues(alpha: 0.28),
       );
       canvas.drawCircle(cPos, cr, Paint()..color = map.cloudFill);
@@ -2177,3 +2554,472 @@ class _StoreMapPreviewPainter extends CustomPainter {
   bool shouldRepaint(covariant _StoreMapPreviewPainter oldDelegate) =>
       oldDelegate.map.id != map.id;
 }
+
+class _BirdInspect3DDialog extends StatefulWidget {
+  const _BirdInspect3DDialog({
+    required this.bird,
+    required this.premiumSkin,
+    required this.diamonds,
+    required this.purchasedBirds,
+    required this.birdUpgrades,
+    required this.isEquipped,
+    required this.onUnlock,
+    required this.onUpgrade,
+    required this.onEquip,
+  });
+
+  final BirdSkin bird;
+  final PremiumBirdSkin? premiumSkin;
+  final int diamonds;
+  final List<String> purchasedBirds;
+  final Map<String, int> birdUpgrades;
+  final bool isEquipped;
+  final VoidCallback onUnlock;
+  final VoidCallback onUpgrade;
+  final VoidCallback onEquip;
+
+  @override
+  State<_BirdInspect3DDialog> createState() => _BirdInspect3DDialogState();
+}
+
+class _BirdInspect3DDialogState extends State<_BirdInspect3DDialog>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  );
+  double _yaw3d = 0.0;
+  double _pitch3d = 0.0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final PremiumBirdSkin? prem = widget.premiumSkin;
+    final BirdSkin bird = widget.bird;
+    final String id = prem?.name ?? bird.name;
+    final String label = prem?.label ?? bird.label;
+    final String role = prem?.role ?? bird.role;
+    final BirdRarity rarity = prem?.rarity ?? bird.rarity;
+    final String summary = prem?.capabilitySummary ?? bird.capabilitySummary;
+    final int price = prem?.diamondPrice ?? bird.diamondPrice;
+    final Color glowColor = prem?.accentGlow ?? bird.accentGlow;
+    final Color midColor = prem?.primaryMid ?? bird.primaryMid;
+
+    final bool unlocked = prem != null
+        ? CoinProgression.isPremiumSkinUnlocked(prem, widget.purchasedBirds)
+        : CoinProgression.isBirdUnlocked(
+            bird,
+            purchasedIds: widget.purchasedBirds,
+          );
+    final int upgradeLv =
+        CoinProgression.birdUpgradeLevelFor(id, widget.birdUpgrades);
+    final ActiveBirdProfile resolved =
+        ActiveBirdProfile.resolve(bird, prem, upgradeLv);
+    final int upgradeCost = CoinProgression.birdUpgradeCost(upgradeLv);
+    final bool isMaxUpgrade =
+        upgradeLv >= CoinProgression.maxBirdUpgradeLevel;
+    final bool canAfford = widget.diamonds >= price;
+    final int deficit = math.max(0, price - widget.diamonds);
+    final bool canUpgrade =
+        unlocked && !isMaxUpgrade && widget.diamonds >= upgradeCost;
+
+    final double glideScore =
+        ((1.15 - resolved.gravityScale) / 0.45).clamp(0.25, 1.0);
+    final double speedScore =
+        ((resolved.speedScale - 0.85) / 0.40).clamp(0.25, 1.0);
+    final double agilityScore =
+        ((1.05 - resolved.hitRadiusScale) / 0.32).clamp(0.25, 1.0);
+    final double magnetScore =
+        ((resolved.coinMagnetScale - 0.85) / 1.30).clamp(0.25, 1.0);
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: rarity.bgColor,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: rarity.borderColor),
+                              ),
+                              child: Text(
+                                rarity.label,
+                                style: TextStyle(
+                                  color: rarity.color,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            if (upgradeLv > 0) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: const Color(0xFF10B981),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Up Lv$upgradeLv/5',
+                                  style: const TextStyle(
+                                    color: Color(0xFF15803D),
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          label,
+                          style: const TextStyle(
+                            color: GameColors.brandNavy,
+                            fontSize: 21,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          role,
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: GameColors.brandNavy,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onPanUpdate: (DragUpdateDetails details) {
+                  setState(() {
+                    _yaw3d = (_yaw3d + details.delta.dx * 0.015)
+                        .clamp(-math.pi, math.pi);
+                    _pitch3d = (_pitch3d - details.delta.dy * 0.01)
+                        .clamp(-0.65, 0.65);
+                  });
+                },
+                child: Container(
+                  height: 176,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: <Color>[
+                        glowColor.withValues(alpha: 0.22),
+                        const Color(0xFFF0F9FF),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(
+                      color: midColor.withValues(alpha: 0.35),
+                      width: 1.4,
+                    ),
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      AnimatedBuilder(
+                        animation: _controller,
+                        builder: (BuildContext context, _) {
+                          final double t = _controller.value * math.pi * 2.0;
+                          final bool animOff =
+                              MediaQuery.disableAnimationsOf(context);
+                          final double floatY =
+                              animOff ? 0.0 : math.sin(t * 2.0) * 4.0;
+                          return Transform.translate(
+                            offset: Offset(0, floatY),
+                            child: CustomPaint(
+                              painter: BirdPreviewPainter(
+                                skin: bird,
+                                premiumSkin: prem,
+                                scale: 1.48,
+                                wingPhase: animOff ? 0.6 : t * 3.0 + 0.6,
+                                elapsedTime: animOff ? 1.0 : _controller.value * 6.0,
+                                yaw3d: _yaw3d,
+                                pitch3d: _pitch3d,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      Positioned(
+                        left: 10,
+                        bottom: 8,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.90),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'Drag to rotate 3D',
+                            style: TextStyle(
+                              color: GameColors.brandNavy,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: 10,
+                        bottom: 8,
+                        child: TextButton(
+                          onPressed: () {
+                            setState(() {
+                              _yaw3d = 0.0;
+                              _pitch3d = 0.0;
+                            });
+                          },
+                          style: TextButton.styleFrom(
+                            backgroundColor: Colors.white.withValues(alpha: 0.92),
+                            foregroundColor: GameColors.brandNavy,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'Reset View',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                summary,
+                style: const TextStyle(
+                  color: Color(0xFF334155),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StoreStatBar(
+                      label: 'Glide',
+                      value: glideScore,
+                      color: const Color(0xFF0EA5E9),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StoreStatBar(
+                      label: 'Speed',
+                      value: speedScore,
+                      color: const Color(0xFFF59E0B),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: _StoreStatBar(
+                      label: 'Agility',
+                      value: agilityScore,
+                      color: const Color(0xFF10B981),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _StoreStatBar(
+                      label: 'Magnet',
+                      value: magnetScore,
+                      color: GameColors.coinDeep,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                '${resolved.coinMagnetScale.toStringAsFixed(2)}x Coin Magnet · ${resolved.gravityScale.toStringAsFixed(2)}x Glide · ${resolved.speedScale.toStringAsFixed(2)}x Speed',
+                style: const TextStyle(
+                  color: Color(0xFF64748B),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (!unlocked)
+                ElevatedButton(
+                  onPressed: widget.onUnlock,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: canAfford
+                        ? const Color(0xFF0284C7)
+                        : const Color(0xFFF1F5F9),
+                    foregroundColor:
+                        canAfford ? Colors.white : const Color(0xFF64748B),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        canAfford
+                            ? 'Unlock · $price'
+                            : 'Need $deficit more (${widget.diamonds}/$price)',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      const DiamondIcon(size: 13),
+                    ],
+                  ),
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: widget.onEquip,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: widget.isEquipped
+                              ? GameColors.brandNavy
+                              : GameColors.accentSky,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          widget.isEquipped ? 'Equipped · Fly' : 'Equip Bird',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ElevatedButton(
+                      onPressed: isMaxUpgrade ? null : widget.onUpgrade,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isMaxUpgrade
+                            ? const Color(0xFFECFDF5)
+                            : (canUpgrade
+                                ? const Color(0xFF0284C7)
+                                : const Color(0xFFF1F5F9)),
+                        foregroundColor: isMaxUpgrade
+                            ? const Color(0xFF15803D)
+                            : (canUpgrade
+                                ? Colors.white
+                                : const Color(0xFF64748B)),
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: isMaxUpgrade
+                          ? const Text(
+                              'MAX Lv5',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Up +1 · $upgradeCost',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                const DiamondIcon(size: 12),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+

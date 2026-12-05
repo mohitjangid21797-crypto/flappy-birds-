@@ -16,6 +16,8 @@ import {
   getNextRankBadge,
   getRankBadgeFromGoldenCoins,
   getRankProgressPct,
+  GRAPHICS_QUALITIES,
+  GraphicsQuality,
   isBirdUnlocked,
   isHomeTurfMatch,
   isMapUnlocked,
@@ -39,6 +41,7 @@ interface HomeDashboardProps {
   highestLevel: number;
   bestScore: number;
   bestDistance: number;
+  totalDistance: number;
   totalPillars: number;
   diamonds: number;
   goldenCoins: number;
@@ -50,14 +53,18 @@ interface HomeDashboardProps {
   selectedBird: BirdSkin;
   selectedPremiumSkin: PremiumBirdSkin | null;
   sfxEnabled: boolean;
+  bgmEnabled: boolean;
   muted: boolean;
+  graphicsQuality: GraphicsQuality;
   difficulty: DifficultyLevel;
   onBack: () => void;
   onOpenBirds: () => void;
   onOpenAchievements: () => void;
   onOpenRankLadder: () => void;
   onToggleSfx: () => void;
+  onToggleBgm: () => void;
   onToggleMuted: () => void;
+  onSelectGraphicsQuality: (quality: GraphicsQuality) => void;
   onSelectDifficulty: (difficulty: DifficultyLevel) => void;
 }
 
@@ -67,12 +74,14 @@ function DashboardBirdCanvas({
   width = 58,
   height = 46,
   scale = 0.72,
+  animate = true,
 }: {
   skin: BirdSkin;
   premiumSkin?: PremiumBirdSkin | null;
   width?: number;
   height?: number;
   scale?: number;
+  animate?: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -84,20 +93,42 @@ function DashboardBirdCanvas({
     canvas.height = height * dpr;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    drawCool3DBird(ctx, {
-      x: width * 0.46,
-      y: height * 0.56,
-      angle: -0.08,
-      wingPhase: 0.6,
-      flapSquash: 0,
-      hatBounce: 0,
-      elapsedTime: 1,
-      skin: premiumSkin ? PREMIUM_BIRD_SKINS[premiumSkin] : BIRD_SKINS[skin],
-      scale,
-    });
-  }, [skin, premiumSkin, width, height, scale]);
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const shouldAnimate = animate && !prefersReduced;
+
+    let rafId = 0;
+    const start = performance.now();
+
+    const drawFrame = (now: number) => {
+      const t = shouldAnimate ? (now - start) / 1000 : 0.4;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      drawCool3DBird(ctx, {
+        x: width * 0.46,
+        y: height * 0.56 + (shouldAnimate ? Math.sin(t * 2.8) * 2.2 : 0),
+        angle: -0.08 + (shouldAnimate ? Math.sin(t * 2.1) * 0.05 : 0),
+        wingPhase: shouldAnimate ? t * 7.5 : 0.6,
+        flapSquash: 0,
+        hatBounce: shouldAnimate ? Math.max(0, Math.sin(t * 3.4) * 0.25) : 0,
+        elapsedTime: t + 1,
+        skin: premiumSkin ? PREMIUM_BIRD_SKINS[premiumSkin] : BIRD_SKINS[skin],
+        scale,
+        yaw3d: shouldAnimate ? Math.sin(t * 1.4) * 0.16 : 0.08,
+        pitch3d: shouldAnimate ? Math.cos(t * 1.7) * 0.08 : 0,
+      });
+      if (shouldAnimate) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    };
+
+    drawFrame(start);
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [skin, premiumSkin, width, height, scale, animate]);
 
   return (
     <canvas
@@ -109,11 +140,18 @@ function DashboardBirdCanvas({
   );
 }
 
+const QUALITY_LABELS: Record<GraphicsQuality, string> = {
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+};
+
 export function HomeDashboard({
   playerLevel,
   highestLevel,
   bestScore,
   bestDistance,
+  totalDistance,
   totalPillars,
   diamonds,
   goldenCoins,
@@ -125,14 +163,18 @@ export function HomeDashboard({
   selectedBird,
   selectedPremiumSkin,
   sfxEnabled,
+  bgmEnabled,
   muted,
+  graphicsQuality,
   difficulty,
   onBack,
   onOpenBirds,
   onOpenAchievements,
   onOpenRankLadder,
   onToggleSfx,
+  onToggleBgm,
   onToggleMuted,
+  onSelectGraphicsQuality,
   onSelectDifficulty,
 }: HomeDashboardProps) {
   const activeBirdId = selectedPremiumSkin ?? selectedBird;
@@ -180,9 +222,9 @@ export function HomeDashboard({
 
   return (
     <div className="animate-screen-in absolute inset-0 z-30 flex flex-col bg-[#EEF7FF] text-[#15325B] overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
-      {/* Compact Top Navigation Utility Bar (no redundant header bar) */}
+      {/* Compact Top Navigation Utility Bar (no redundant header bar or duplicate diamond badge) */}
       <div className="px-3.5 sm:px-4 pt-3 pb-1 shrink-0">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-2.5">
+        <div className="max-w-4xl mx-auto flex items-center justify-start gap-2.5">
           <button
             type="button"
             onClick={onBack}
@@ -191,13 +233,6 @@ export function HomeDashboard({
             <span>←</span>
             <span>Back</span>
           </button>
-
-          <div className="px-3 py-1.5 min-h-[40px] rounded-xl bg-white border border-[#0284C7]/35 shadow-[0_3px_10px_rgba(15,39,68,0.06)] flex items-center gap-1.5 tabular-nums shrink-0">
-            <DiamondIcon size={15} />
-            <span className="text-[#0369A1] text-xs sm:text-sm font-black">
-              {diamonds.toLocaleString()}
-            </span>
-          </div>
         </div>
       </div>
 
@@ -300,7 +335,7 @@ export function HomeDashboard({
             </div>
 
             {/* Profile Progression Stats */}
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
               <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
                 <div className="text-[10.5px] font-bold text-[#64748B]">
                   Highest Level
@@ -326,6 +361,14 @@ export function HomeDashboard({
                 </div>
               </div>
               <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+                <div className="text-[10.5px] font-bold text-[#64748B]">
+                  Total Distance
+                </div>
+                <div className="mt-0.5 text-base font-black text-[#15325B] tabular-nums">
+                  {totalDistance.toLocaleString()} m
+                </div>
+              </div>
+              <div className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
                 <div className="text-[10.5px] font-bold text-[#64748B]">
                   Total Pillars
                 </div>
@@ -433,6 +476,7 @@ export function HomeDashboard({
                         width={54}
                         height={42}
                         scale={0.62}
+                        animate={equipped}
                       />
                     </div>
                     <div className="mt-1 w-full text-center text-[11px] font-black text-[#15325B] truncate">
@@ -485,6 +529,7 @@ export function HomeDashboard({
                         width={54}
                         height={42}
                         scale={0.62}
+                        animate={equipped}
                       />
                     </div>
                     <div className="mt-1 w-full text-center text-[11px] font-black text-[#15325B] truncate">
@@ -622,17 +667,44 @@ export function HomeDashboard({
               <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
                 <div className="min-w-0">
                   <div className="text-xs font-black text-[#15325B]">
-                    Master Audio &amp; Music
+                    Background Music
                   </div>
                   <div className="text-[10.5px] font-semibold text-[#64748B]">
-                    Background music &amp; overall volume
+                    Melodic flight soundtrack
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={bgmEnabled}
+                  aria-label="Background Music"
+                  onClick={onToggleBgm}
+                  className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
+                    bgmEnabled ? 'bg-[#6366F1]' : 'bg-[#CBD5E1]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                      bgmEnabled ? 'translate-x-5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-[#15325B]">
+                    Master Audio
+                  </div>
+                  <div className="text-[10.5px] font-semibold text-[#64748B]">
+                    Global volume output ({muted ? 'Muted' : 'Active'})
                   </div>
                 </div>
                 <button
                   type="button"
                   role="switch"
                   aria-checked={!muted}
-                  aria-label="Master Audio & Music"
+                  aria-label="Master Audio"
                   onClick={onToggleMuted}
                   className={`relative w-12 h-7 rounded-full transition-colors cursor-pointer shrink-0 ${
                     !muted ? 'bg-[#10B981]' : 'bg-[#CBD5E1]'
@@ -644,6 +716,31 @@ export function HomeDashboard({
                     }`}
                   />
                 </button>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+                <div className="text-xs font-black text-[#15325B] mb-1.5">
+                  Graphics Quality
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#E2E8F0]/70">
+                  {GRAPHICS_QUALITIES.map((q) => {
+                    const active = graphicsQuality === q;
+                    return (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => onSelectGraphicsQuality(q)}
+                        className={`min-h-[38px] rounded-lg text-xs font-extrabold whitespace-nowrap cursor-pointer transition-colors ${
+                          active
+                            ? 'bg-[#15325B] text-white shadow-sm'
+                            : 'text-[#15325B] hover:bg-white/70'
+                        }`}
+                      >
+                        {QUALITY_LABELS[q]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="p-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
