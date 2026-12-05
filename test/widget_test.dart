@@ -633,8 +633,8 @@ void main() {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const AnimatedRankBadge3D(
-                        badge: RankBadge.platinum,
+                      AnimatedRankBadge3D(
+                        badge: RankBadge.values[3],
                         size: 46,
                       ),
                       const SizedBox(height: 8),
