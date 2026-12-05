@@ -30,6 +30,7 @@ class FlappyScenePainter extends CustomPainter {
     this.bokehAlpha = 0.0,
     this.sessionDuration = 0.0,
     this.graphicsQuality = GraphicsQuality.high,
+    this.invulnTimer = 0.0,
   }) : gameMap = gameMap ?? GameMap.skyPastel;
 
   final double elapsedTime;
@@ -54,6 +55,7 @@ class FlappyScenePainter extends CustomPainter {
   final double bokehAlpha;
   final double sessionDuration;
   final GraphicsQuality graphicsQuality;
+  final double invulnTimer;
 
   static final Starfield _starfield = Starfield();
 
@@ -2699,6 +2701,39 @@ class FlappyScenePainter extends CustomPainter {
   void _drawBird3D(Canvas canvas) {
     final ActiveBirdProfile profile =
         ActiveBirdProfile.resolve(birdSkin, premiumSkin);
+    final bool hasShield = invulnTimer > 0.0;
+    if (hasShield) {
+      final bool blink = math.sin(elapsedTime * 28.0) > 0;
+      final double pulse = 1.0 + 0.08 * math.sin(elapsedTime * 16.0);
+      final double radius = 30.0 * pulse;
+      final Offset center = Offset(birdX, birdY);
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..shader = RadialGradient(
+            colors: <Color>[
+              Colors.white.withValues(alpha: 0.0),
+              const Color(0xFFF43F5E).withValues(alpha: 0.16),
+              const Color(0xFF38BDF8).withValues(alpha: 0.42),
+            ],
+            stops: const <double>[0.0, 0.7, 1.0],
+          ).createShader(Rect.fromCircle(center: center, radius: radius)),
+      );
+      canvas.drawCircle(
+        center,
+        radius,
+        Paint()
+          ..color = (blink ? Colors.white : const Color(0xFFF43F5E))
+              .withValues(alpha: blink ? 0.8 : 0.72)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.0,
+      );
+      canvas.saveLayer(
+        Rect.fromCircle(center: center, radius: 52.0),
+        Paint()..color = Colors.white.withValues(alpha: blink ? 0.45 : 0.92),
+      );
+    }
     drawCool3DBird(
       canvas: canvas,
       center: Offset(birdX, birdY),
@@ -2709,6 +2744,9 @@ class FlappyScenePainter extends CustomPainter {
       elapsedTime: elapsedTime,
       skin: profile,
     );
+    if (hasShield) {
+      canvas.restore();
+    }
   }
 
   void _drawFloatingFeedbacks(Canvas canvas) {

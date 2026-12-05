@@ -33,6 +33,7 @@ import {
 } from '../game/types';
 import { CoinIcon } from './CoinIcon';
 import { DiamondIcon } from './DiamondIcon';
+import { HeartIcon } from './HeartIcon';
 import { RankBadgeIcon } from './RankBadgeModal';
 
 interface HomeDashboardProps {
@@ -42,6 +43,8 @@ interface HomeDashboardProps {
   bestDistance: number;
   totalDistance: number;
   totalPillars: number;
+  totalLifelinesUsed?: number;
+  lifelinesToReachLevel?: number;
   diamonds: number;
   goldenCoins: number;
   unlockedMaps: string[];
@@ -151,6 +154,8 @@ export function HomeDashboard({
   bestDistance,
   totalDistance,
   totalPillars,
+  totalLifelinesUsed = 0,
+  lifelinesToReachLevel = 0,
   diamonds,
   goldenCoins,
   unlockedMaps,
@@ -332,7 +337,7 @@ export function HomeDashboard({
             </div>
 
             {/* Profile Progression Stats */}
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
               <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
                 <div className="text-[10.5px] font-bold text-[#64748B]">
                   Highest Level
@@ -365,12 +370,31 @@ export function HomeDashboard({
                   {totalDistance.toLocaleString()} m
                 </div>
               </div>
-              <div className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+              <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
                 <div className="text-[10.5px] font-bold text-[#64748B]">
                   Total Pillars
                 </div>
                 <div className="mt-0.5 text-base font-black text-[#15325B] tabular-nums">
                   {totalPillars.toLocaleString()}
+                </div>
+              </div>
+              <div className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+                <div className="text-[10.5px] font-bold text-[#64748B] truncate">
+                  Lifelines to LV {playerLevel}
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-base font-black text-[#15325B] tabular-nums">
+                  <HeartIcon size={14} filled />
+                  <span>
+                    {(playerLevel > 1
+                      ? lifelinesToReachLevel
+                      : totalLifelinesUsed
+                    ).toLocaleString()}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[10px] font-bold text-[#64748B] tabular-nums truncate">
+                  {playerLevel > 1
+                    ? `${totalLifelinesUsed.toLocaleString()} total used`
+                    : 'Used toward LV 2'}
                 </div>
               </div>
             </div>

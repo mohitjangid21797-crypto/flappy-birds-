@@ -696,6 +696,15 @@ export const PHYSICS = {
   classicGoldenCoinPillars: 8,
 };
 
+export const MAX_LIFELINE_HEARTS = 3;
+
+export function getObstacleHeartDamage(kind: ObstacleKind): number {
+  if (kind === 'teslaCoil' || kind === 'skyDrone') {
+    return 2;
+  }
+  return 1;
+}
+
 export interface PipePair {
   x: number;
   baseGapCenterY: number;

@@ -7,6 +7,7 @@ import 'package:flappy_birds_game/game/daily_challenge.dart';
 import 'package:flappy_birds_game/game/diamond_icon.dart';
 import 'package:flappy_birds_game/game/game_config.dart';
 import 'package:flappy_birds_game/game/game_state.dart';
+import 'package:flappy_birds_game/game/heart_icon.dart';
 import 'package:flappy_birds_game/game/progress_storage.dart';
 import 'package:flappy_birds_game/game/sfx.dart';
 import 'package:flappy_birds_game/game/sfx_stub.dart';
@@ -220,6 +221,14 @@ void main() {
     expect(newly.any((a) => a.id == 'level_two_pilot'), isTrue);
     expect(newly.any((a) => a.id == 'sharpshooter_25'), isTrue);
     expect(newly.any((a) => a.id == 'golden_seeker'), isTrue);
+
+    expect(GamePhysics.maxLifelineHearts, 3);
+    expect(GamePhysics.obstacleHeartDamage(ObstacleKind.emeraldCylinder), 1);
+    expect(GamePhysics.obstacleHeartDamage(ObstacleKind.hoverPropellerGate), 1);
+    expect(GamePhysics.obstacleHeartDamage(ObstacleKind.beaconTower), 1);
+    expect(GamePhysics.obstacleHeartDamage(ObstacleKind.crystalSpire), 1);
+    expect(GamePhysics.obstacleHeartDamage(ObstacleKind.teslaCoil), 2);
+    expect(GamePhysics.obstacleHeartDamage(ObstacleKind.skyDrone), 2);
   });
 
   test('Difficulty levels adjust pipe speed and gap size', () {
@@ -368,6 +377,8 @@ void main() {
         diamonds: 90,
         totalDiamondsCollected: 120,
         goldenCoins: 46,
+        totalLifelinesUsed: 7,
+        lifelinesToReachLevel: 5,
         unlockedMaps: <String>[GameMap.skyPastel.id, GameMap.values[1].id],
         purchasedBirds: <String>[BirdSkin.skyCap.name, BirdSkin.auroraOwl.name],
         selectedMap: GameMap.values[1].id,
@@ -399,6 +410,8 @@ void main() {
       expect(restored.diamonds, 65);
       expect(restored.totalDiamondsCollected, 120);
       expect(restored.goldenCoins, 46);
+      expect(restored.totalLifelinesUsed, 7);
+      expect(restored.lifelinesToReachLevel, 5);
       expect(restored.selectedMap, GameMap.values[1].id);
       expect(restored.selectedBird, BirdSkin.auroraOwl.name);
       expect(restored.unlockedMaps, contains(GameMap.values[1].id));
@@ -431,6 +444,8 @@ void main() {
       expect(recovered.totalDistance, 740);
       expect(recovered.diamonds, 65);
       expect(recovered.goldenCoins, 46);
+      expect(recovered.totalLifelinesUsed, 7);
+      expect(recovered.lifelinesToReachLevel, 5);
       expect(recovered.sfxEnabled, isFalse);
       expect(recovered.bgmEnabled, isFalse);
       expect(recovered.graphicsQuality, 'low');
@@ -465,6 +480,11 @@ void main() {
     }
 
     expect(find.text('TAP FLYING BIRD'), findsWidgets);
+    expect(find.text('RANK'), findsOneWidget);
+    expect(find.text('Bronze'), findsOneWidget);
+    expect(find.text('LV 1'), findsOneWidget);
+    expect(find.text('COINS'), findsOneWidget);
+    expect(find.text('DIAMONDS'), findsOneWidget);
     expect(find.text('Coin Run'), findsOneWidget);
     expect(find.text('Classic'), findsOneWidget);
     expect(find.text('Speed Up'), findsOneWidget);
@@ -474,6 +494,35 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Maps'), findsNothing);
     expect(find.text('Leaderboard'), findsNothing);
+
+    // 2b. Verify interactive Free Fire-style Top HUD pills
+    await tester.tap(find.text('Bronze'));
+    await tester.pump();
+    expect(find.text('7-TIER RANK LADDER'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    expect(find.text('7-TIER RANK LADDER'), findsNothing);
+
+    await tester.tap(find.text('LV 1'));
+    await tester.pump();
+    expect(find.text('LEVEL PROGRESSION'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    expect(find.text('LEVEL PROGRESSION'), findsNothing);
+
+    await tester.tap(find.text('COINS'));
+    await tester.pump();
+    expect(find.text('GOLDEN COINS & RANK POWER'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pump();
+    expect(find.text('GOLDEN COINS & RANK POWER'), findsNothing);
+
+    await tester.tap(find.text('DIAMONDS'));
+    await pumpUiTransition();
+    expect(find.text('STORE'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    await pumpUiTransition();
+    expect(find.text('STORE'), findsNothing);
 
     // 3. Open unified Store screen from below Play
     await tester.tap(find.text('Store'));
@@ -503,6 +552,9 @@ void main() {
     expect(find.text('PLAYER HOME'), findsNothing);
     expect(find.text('LEADERBOARD & RANK MEDALS'), findsNothing);
     expect(find.text('Total Distance'), findsOneWidget);
+    expect(find.text('Lifelines to LV 1'), findsOneWidget);
+    expect(find.text('Used toward LV 2'), findsOneWidget);
+    expect(find.byType(HeartIcon), findsOneWidget);
     expect(find.text('Available Diamonds'), findsOneWidget);
     expect(find.text('Golden Coins'), findsOneWidget);
     expect(find.text('Birds Unlocked'), findsOneWidget);
@@ -551,6 +603,7 @@ void main() {
     await pumpUiTransition();
 
     // 5. Select Daily Challenge mode & start gameplay
+    expect(find.byType(HeartIcon), findsNothing);
     await tester.tap(find.text('Daily Challenge'));
     await tester.pump();
     expect(find.text('Daily Runs'), findsOneWidget);
@@ -560,5 +613,6 @@ void main() {
 
     expect(find.text('TAP FLYING BIRD'), findsNothing);
     expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+    expect(find.byType(HeartIcon), findsNWidgets(3));
   });
 }

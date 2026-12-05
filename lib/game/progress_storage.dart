@@ -19,6 +19,8 @@ class PlayerProgressSnapshot {
     required this.totalDiamondsCollected,
     required this.diamonds,
     required this.goldenCoins,
+    this.totalLifelinesUsed = 0,
+    this.lifelinesToReachLevel = 0,
     required this.unlockedMaps,
     required this.purchasedBirds,
     required this.birdUpgrades,
@@ -48,6 +50,8 @@ class PlayerProgressSnapshot {
   final int totalDiamondsCollected;
   final int diamonds;
   final int goldenCoins;
+  final int totalLifelinesUsed;
+  final int lifelinesToReachLevel;
   final List<String> unlockedMaps;
   final List<String> purchasedBirds;
   final Map<String, int> birdUpgrades;
@@ -78,6 +82,8 @@ class PlayerProgressSnapshot {
       totalDiamondsCollected: 0,
       diamonds: 0,
       goldenCoins: 0,
+      totalLifelinesUsed: 0,
+      lifelinesToReachLevel: 0,
       unlockedMaps: <String>[GameMap.skyPastel.id],
       purchasedBirds: <String>[BirdSkin.skyCap.name],
       birdUpgrades: const <String, int>{},
@@ -106,6 +112,8 @@ class PlayerProgressSnapshot {
     int? totalDiamondsCollected,
     int? diamonds,
     int? goldenCoins,
+    int? totalLifelinesUsed,
+    int? lifelinesToReachLevel,
     List<String>? unlockedMaps,
     List<String>? purchasedBirds,
     Map<String, int>? birdUpgrades,
@@ -134,6 +142,9 @@ class PlayerProgressSnapshot {
           totalDiamondsCollected ?? this.totalDiamondsCollected,
       diamonds: diamonds ?? this.diamonds,
       goldenCoins: goldenCoins ?? this.goldenCoins,
+      totalLifelinesUsed: totalLifelinesUsed ?? this.totalLifelinesUsed,
+      lifelinesToReachLevel:
+          lifelinesToReachLevel ?? this.lifelinesToReachLevel,
       unlockedMaps: unlockedMaps ?? this.unlockedMaps,
       purchasedBirds: purchasedBirds ?? this.purchasedBirds,
       birdUpgrades: birdUpgrades ?? this.birdUpgrades,
@@ -165,6 +176,8 @@ class PlayerProgressSnapshot {
         'totalDiamondsCollected': totalDiamondsCollected,
         'diamonds': diamonds,
         'goldenCoins': goldenCoins,
+        'totalLifelinesUsed': totalLifelinesUsed,
+        'lifelinesToReachLevel': lifelinesToReachLevel,
         'unlockedMaps': unlockedMaps,
         'purchasedBirds': purchasedBirds,
         'birdUpgrades': birdUpgrades,
@@ -313,6 +326,12 @@ class PlayerProgressSnapshot {
       _clampNonNegInt(raw['goldenCoins'], 0),
       _clampNonNegInt(raw['goldenHearts'], 0),
     );
+    final int lifelinesToReachLevel =
+        _clampNonNegInt(raw['lifelinesToReachLevel'], 0);
+    final int totalLifelinesUsed = math.max(
+      lifelinesToReachLevel,
+      _clampNonNegInt(raw['totalLifelinesUsed'], 0),
+    );
 
     String diffName = def.difficulty;
     if (raw['difficulty'] is String) {
@@ -369,6 +388,8 @@ class PlayerProgressSnapshot {
       totalDiamondsCollected: totalDiamonds,
       diamonds: diamonds,
       goldenCoins: goldenCoins,
+      totalLifelinesUsed: totalLifelinesUsed,
+      lifelinesToReachLevel: lifelinesToReachLevel,
       unlockedMaps: mapsSet.toList(),
       purchasedBirds: birdsSet.toList(),
       birdUpgrades: _parseUpgrades(raw['birdUpgrades']),
@@ -582,6 +603,21 @@ class ProgressStorageService {
     );
     final int goldenCoins =
         math.max(next.goldenCoins, prev?.goldenCoins ?? 0);
+    final int totalLifelinesUsed = math.max(
+      next.totalLifelinesUsed,
+      prev?.totalLifelinesUsed ?? 0,
+    );
+    final int prevLevel = prev?.currentLevel ?? 1;
+    final int rawLifelinesToLevel = currLv > prevLevel
+        ? next.lifelinesToReachLevel
+        : prevLevel > currLv
+            ? (prev?.lifelinesToReachLevel ?? 0)
+            : math.max(
+                next.lifelinesToReachLevel,
+                prev?.lifelinesToReachLevel ?? 0,
+              );
+    final int lifelinesToReachLevel =
+        math.min(totalLifelinesUsed, math.max(0, rawLifelinesToLevel));
 
     final Set<String> maps = <String>{
       GameMap.skyPastel.id,
@@ -617,6 +653,8 @@ class ProgressStorageService {
       totalPillars: totalPillars,
       totalDiamondsCollected: totalDiamonds,
       goldenCoins: goldenCoins,
+      totalLifelinesUsed: totalLifelinesUsed,
+      lifelinesToReachLevel: lifelinesToReachLevel,
       unlockedMaps: maps.toList(),
       purchasedBirds: birds.toList(),
       unlockedAchievements: achs.toList(),

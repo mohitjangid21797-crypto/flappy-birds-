@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CoinIcon } from './components/CoinIcon';
 import { DiamondIcon } from './components/DiamondIcon';
+import { HeartIcon } from './components/HeartIcon';
 import { HomeDashboard } from './components/HomeDashboard';
 import {
   OfflineIndicator,
   PWAInstallButton,
 } from './components/PWAInstallButton';
+import {
+  CoinRewardsModal,
+  LevelProgressModal,
+} from './components/LobbyModals';
 import {
   LevelUp3DShowcase,
   RankBadgeIcon,
@@ -41,6 +46,7 @@ import {
   saveGoldenCoins,
   saveGraphicsQuality,
   saveHighestLevel,
+  saveLifelinesToReachLevel,
   saveMode,
   saveMuted,
   savePurchasedBirds,
@@ -50,6 +56,7 @@ import {
   saveSfxEnabled,
   saveTotalDiamondsCollected,
   saveTotalDistance,
+  saveTotalLifelinesUsed,
   saveTotalPillars,
   saveUnlockedMaps,
   soundEngine,
@@ -88,6 +95,7 @@ import {
   GraphicsQuality,
   getMapConfig,
   getModeConfig,
+  getObstacleHeartDamage,
   getPipeBoundsAt,
   getRankBadgeFromGoldenCoins,
   getRankDifficultySummary,
@@ -96,6 +104,7 @@ import {
   isMapUnlocked,
   isPremiumSkinUnlocked,
   levelFromTotalPillars,
+  MAX_LIFELINE_HEARTS,
   ObstacleKind,
   PHYSICS,
   pillarsIntoCurrentLevel,
@@ -170,6 +179,7 @@ interface UiSnapshot {
   gameMap: GameMap;
   score: number;
   bestScore: number;
+  hearts: number;
   bestDistance: number;
   totalDistance: number;
   distanceMeters: number;
@@ -181,6 +191,8 @@ interface UiSnapshot {
   diamondsEarnedRun: number;
   totalPillars: number;
   pillarsClearedRun: number;
+  totalLifelinesUsed: number;
+  lifelinesToReachLevel: number;
   unlockedMaps: string[];
   purchasedBirds: string[];
   birdUpgrades: Record<string, number>;
@@ -268,8 +280,14 @@ export function App() {
   const [storeInitialTab, setStoreInitialTab] = useState<StoreTab>('maps');
   const [showHomeScreen, setShowHomeScreen] = useState(false);
   const [showRankLadder, setShowRankLadder] = useState(false);
+  const [showLevelModal, setShowLevelModal] = useState(false);
+  const [showCoinsModal, setShowCoinsModal] = useState(false);
   const [showAchievementsModal, setShowAchievementsModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [levelPopping, setLevelPopping] = useState(false);
+  const [rankPopping, setRankPopping] = useState(false);
+  const prevHudLevelRef = useRef<number | null>(null);
+  const prevHudRankIdRef = useRef<string | null>(null);
   const [dailyCountdown, setDailyCountdown] = useState(() =>
     getCountdownToReset()
   );
@@ -282,6 +300,12 @@ export function App() {
     initialSnap.current.totalDiamondsCollected
   );
   const initialTotalPillars = useRef<number>(initialSnap.current.totalPillars);
+  const initialTotalLifelinesUsed = useRef<number>(
+    initialSnap.current.totalLifelinesUsed
+  );
+  const initialLifelinesToReachLevel = useRef<number>(
+    initialSnap.current.lifelinesToReachLevel
+  );
   const initialBestDistance = useRef<number>(initialSnap.current.bestDistance);
   const initialTotalDistance = useRef<number>(initialSnap.current.totalDistance);
   const initialRestoredLevel = useRef<number>(
@@ -364,6 +388,7 @@ export function App() {
     gameMap: initialMap.current,
     score: 0,
     bestScore: initialSnap.current.bestScore,
+    hearts: MAX_LIFELINE_HEARTS,
     bestDistance: initialBestDistance.current,
     totalDistance: initialTotalDistance.current,
     distanceMeters: 0,
@@ -375,6 +400,8 @@ export function App() {
     diamondsEarnedRun: 0,
     totalPillars: initialTotalPillars.current,
     pillarsClearedRun: 0,
+    totalLifelinesUsed: initialTotalLifelinesUsed.current,
+    lifelinesToReachLevel: initialLifelinesToReachLevel.current,
     unlockedMaps: initialUnlockedMaps.current,
     purchasedBirds: initialPurchasedBirds.current,
     birdUpgrades: initialBirdUpgrades.current,
@@ -429,6 +456,8 @@ export function App() {
     scorePop: 0,
     score: 0,
     bestScore: initialSnap.current.bestScore,
+    hearts: MAX_LIFELINE_HEARTS,
+    invulnTimer: 0,
     currentLevel: initialRestoredLevel.current,
     highestLevel: initialRestoredLevel.current,
     coinsCollectedRun: 0,
@@ -443,6 +472,8 @@ export function App() {
     diamondsEarnedRun: 0,
     totalPillars: initialTotalPillars.current,
     pillarsClearedRun: 0,
+    totalLifelinesUsed: initialTotalLifelinesUsed.current,
+    lifelinesToReachLevel: initialLifelinesToReachLevel.current,
     unlockedMaps: initialUnlockedMaps.current,
     purchasedBirds: initialPurchasedBirds.current,
     birdUpgrades: initialBirdUpgrades.current,
@@ -524,6 +555,7 @@ export function App() {
       gameMap: s.gameMap,
       score: s.score,
       bestScore: s.bestScore,
+      hearts: s.hearts,
       bestDistance: s.bestDistance,
       totalDistance: s.totalDistance,
       distanceMeters: s.distanceMeters,
@@ -535,6 +567,8 @@ export function App() {
       diamondsEarnedRun: s.diamondsEarnedRun,
       totalPillars: s.totalPillars,
       pillarsClearedRun: s.pillarsClearedRun,
+      totalLifelinesUsed: s.totalLifelinesUsed,
+      lifelinesToReachLevel: s.lifelinesToReachLevel,
       unlockedMaps: s.unlockedMaps,
       purchasedBirds: s.purchasedBirds,
       birdUpgrades: s.birdUpgrades,
@@ -759,6 +793,8 @@ export function App() {
 
     s.phase = 'ready';
     s.score = 0;
+    s.hearts = MAX_LIFELINE_HEARTS;
+    s.invulnTimer = 0;
     s.distanceMeters = 0;
     s.runDistanceOffset = s.worldScroll;
     s.coinsCollectedRun = 0;
@@ -803,6 +839,8 @@ export function App() {
     setShowStoreScreen(false);
     setShowHomeScreen(false);
     setShowRankLadder(false);
+    setShowLevelModal(false);
+    setShowCoinsModal(false);
     setShowAchievementsModal(false);
     setShowSettingsModal(false);
     syncUi();
@@ -816,6 +854,8 @@ export function App() {
       showStoreScreen ||
       showHomeScreen ||
       showRankLadder ||
+      showLevelModal ||
+      showCoinsModal ||
       showAchievementsModal ||
       showSettingsModal
     ) {
@@ -848,6 +888,8 @@ export function App() {
       }
       s.phase = 'playing';
       s.score = 0;
+      s.hearts = MAX_LIFELINE_HEARTS;
+      s.invulnTimer = 0;
       s.distanceMeters = 0;
       s.runDistanceOffset = s.worldScroll;
       s.coinsCollectedRun = 0;
@@ -937,8 +979,10 @@ export function App() {
   }, [
     getActiveBirdCfg,
     showAchievementsModal,
+    showCoinsModal,
     showDailyBoard,
     showHomeScreen,
+    showLevelModal,
     showRankLadder,
     showSettingsModal,
     showStoreScreen,
@@ -961,6 +1005,8 @@ export function App() {
       s.bestDistance = snap.bestDistance;
       s.totalDistance = snap.totalDistance;
       s.totalPillars = snap.totalPillars;
+      s.totalLifelinesUsed = snap.totalLifelinesUsed;
+      s.lifelinesToReachLevel = snap.lifelinesToReachLevel;
       s.currentLevel = restoredLevel;
       s.highestLevel = Math.max(snap.highestLevel, restoredLevel);
       s.diamonds = snap.diamonds;
@@ -1094,6 +1140,12 @@ export function App() {
         } else if (e.code === 'Escape' && showRankLadder) {
           e.preventDefault();
           setShowRankLadder(false);
+        } else if (e.code === 'Escape' && showLevelModal) {
+          e.preventDefault();
+          setShowLevelModal(false);
+        } else if (e.code === 'Escape' && showCoinsModal) {
+          e.preventDefault();
+          setShowCoinsModal(false);
         } else if (e.code === 'Escape' && showAchievementsModal) {
           e.preventDefault();
           setShowAchievementsModal(false);
@@ -1122,8 +1174,10 @@ export function App() {
   }, [
     flap,
     showAchievementsModal,
+    showCoinsModal,
     showDailyBoard,
     showHomeScreen,
+    showLevelModal,
     showRankLadder,
     showSettingsModal,
     showStoreScreen,
@@ -1350,8 +1404,10 @@ export function App() {
         s.highestLevel = Math.max(s.highestLevel, newLevel);
 
         if (newLevel > prevLevel) {
+          s.lifelinesToReachLevel = s.totalLifelinesUsed;
           saveCurrentLevel(s.currentLevel);
           saveHighestLevel(s.highestLevel);
+          saveLifelinesToReachLevel(s.lifelinesToReachLevel);
           flushPlayerProgress();
           const birdX = getBirdX(s.width);
           s.bannerPrevLevel = prevLevel;
@@ -1433,6 +1489,85 @@ export function App() {
         soundEngine.play('die');
         syncUi();
       }
+    };
+
+    const applyObstacleDamage = (
+      damage: number,
+      hitPipe: PipePair | null,
+      hitGround: boolean
+    ) => {
+      const s = stateRef.current;
+      const groundTop = getGroundTop(s.height);
+      const birdX = getBirdX(s.width);
+      const skin = getActiveBirdCfg();
+      const hitR = PHYSICS.birdHitRadius * skin.hitRadiusScale;
+
+      const prevHearts = s.hearts;
+      const nextHearts = Math.max(0, prevHearts - damage);
+      const heartsLost = Math.max(0, prevHearts - nextHearts);
+      s.hearts = nextHearts;
+      if (heartsLost > 0) {
+        s.totalLifelinesUsed += heartsLost;
+        saveTotalLifelinesUsed(s.totalLifelinesUsed);
+      }
+      if (s.hearts <= 0) {
+        triggerCrash(hitGround);
+        return;
+      }
+
+      s.invulnTimer = 1.4;
+      soundEngine.play('hit');
+      s.flashAlpha = 0.45;
+      s.shakeTimer = 0.16;
+
+      for (let i = 0; i < 12; i++) {
+        const angle = (Math.PI * 2 * i) / 12 + Math.random() * 0.25;
+        const spd = 80 + Math.random() * 140;
+        s.particles.push({
+          x: birdX,
+          y: s.birdY,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd - 45,
+          size: 4.5 + Math.random() * 3,
+          life: 0.42 + Math.random() * 0.2,
+          maxLife: 0.62,
+          color: i % 2 === 0 ? '#F43F5E' : '#FFFFFF',
+        });
+      }
+
+      s.feedbacks.push({
+        x: birdX,
+        y: s.birdY - 36,
+        text: damage > 1 ? `-${damage} HEARTS!` : '-1 HEART',
+        color: '#E53E3E',
+        life: 1.25,
+        maxLife: 1.25,
+      });
+
+      if (hitGround) {
+        s.birdY = groundTop - hitR - 4;
+        s.birdVelocity = -360;
+      } else if (hitPipe) {
+        if (hitPipe.kind === 'skyDrone') {
+          const { gapCenterY } = getPipeBoundsAt(hitPipe, s.elapsedTime);
+          s.birdVelocity = s.birdY < gapCenterY ? -260 : 120;
+        } else {
+          const { topBottom, bottomTop, gapCenterY } = getPipeBoundsAt(
+            hitPipe,
+            s.elapsedTime
+          );
+          const safeMin = topBottom + hitR + 6;
+          const safeMax = bottomTop - hitR - 6;
+          if (safeMin <= safeMax) {
+            s.birdY = Math.max(safeMin, Math.min(safeMax, s.birdY));
+          } else {
+            s.birdY = gapCenterY;
+          }
+          s.birdY = Math.max(hitR + 8, Math.min(groundTop - hitR - 8, s.birdY));
+          s.birdVelocity = -180;
+        }
+      }
+      syncUi();
     };
 
     const frame = (now: number) => {
@@ -1549,6 +1684,9 @@ export function App() {
               syncUi();
             }
           } else {
+            if (s.invulnTimer > 0) {
+              s.invulnTimer = Math.max(0, s.invulnTimer - dt);
+            }
             let effectiveGravity = baseGravity;
             if (s.levelUpGraceTimer > 0) {
               s.levelUpGraceTimer = Math.max(0, s.levelUpGraceTimer - dt);
@@ -1795,8 +1933,13 @@ export function App() {
             }
 
             if (s.birdY + hitR >= groundTop) {
-              triggerCrash(true);
-            } else {
+              if (s.invulnTimer > 0) {
+                s.birdY = groundTop - hitR - 2;
+                s.birdVelocity = -280;
+              } else {
+                applyObstacleDamage(1, null, true);
+              }
+            } else if (s.invulnTimer <= 0) {
               let hitPipe: PipePair | null = null;
               const r = hitR;
               for (const pipe of s.pipes) {
@@ -1933,7 +2076,11 @@ export function App() {
               }
 
               if (hitPipe) {
-                triggerCrash(false);
+                applyObstacleDamage(
+                  getObstacleHeartDamage(hitPipe.kind),
+                  hitPipe,
+                  false
+                );
               }
             }
           }
@@ -2007,6 +2154,7 @@ export function App() {
             bokehAlpha: s.bokehAlpha,
             sessionDuration: s.elapsedTime,
             graphicsQuality: s.graphicsQuality,
+            invulnTimer: s.invulnTimer,
           });
         }
       }
@@ -2051,6 +2199,34 @@ export function App() {
     Math.round((pillarsIntoLvl / pillarsSpanLvl) * 100)
   );
   const rankTitle = rankTitleForLevel(ui.playerLevel);
+
+  useEffect(() => {
+    if (!splashDone) return;
+    if (
+      prevHudLevelRef.current !== null &&
+      ui.playerLevel > prevHudLevelRef.current
+    ) {
+      setLevelPopping(true);
+      const timer = window.setTimeout(() => setLevelPopping(false), 650);
+      prevHudLevelRef.current = ui.playerLevel;
+      return () => window.clearTimeout(timer);
+    }
+    prevHudLevelRef.current = ui.playerLevel;
+  }, [splashDone, ui.playerLevel]);
+
+  useEffect(() => {
+    if (!splashDone) return;
+    if (
+      prevHudRankIdRef.current !== null &&
+      currentRankBadge.id !== prevHudRankIdRef.current
+    ) {
+      setRankPopping(true);
+      const timer = window.setTimeout(() => setRankPopping(false), 650);
+      prevHudRankIdRef.current = currentRankBadge.id;
+      return () => window.clearTimeout(timer);
+    }
+    prevHudRankIdRef.current = currentRankBadge.id;
+  }, [splashDone, currentRankBadge.id]);
 
   return (
     <div
@@ -2182,26 +2358,40 @@ export function App() {
             </div>
           </div>
 
-          {/* Row 2 (Below HUD): Diamond Balance + Stage Info & Mobile Mute/Pause */}
+          {/* Row 2 (Below HUD): 3-Heart Lifelines + Diamond Balance + Stage Info & Mobile Mute/Pause */}
           <div className="flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_2px_8px_rgba(15,39,68,0.1)] min-w-0 max-w-full">
-              <span className="inline-flex items-center gap-1 text-[#0284C7] text-[11px] font-black shrink-0 tabular-nums">
-                <DiamondIcon size={12} />
-                <span>{ui.diamonds.toLocaleString()}</span>
-              </span>
-              <span
-                style={{ color: currentRankCategory.darkColor }}
-                className="sm:hidden text-[10px] font-black shrink-0"
+            <div className="flex items-center gap-1.5 min-w-0 max-w-full">
+              <div
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl backdrop-blur-sm border shadow-[0_2px_8px_rgba(15,39,68,0.1)] shrink-0 ${
+                  ui.hearts <= 1
+                    ? 'bg-[#FFF1F2]/95 border-[#E11D48]/60'
+                    : 'bg-white/92 border-[#1E3A5F]/15'
+                }`}
+                aria-label={`Lifelines: ${ui.hearts} of ${MAX_LIFELINE_HEARTS}`}
               >
-                · {currentRankBadge.label}
-              </span>
-              <span className="md:hidden text-[10px] font-bold text-[#475569] truncate">
-                · #{activeMapCfg.stageNumber} {activeMapCfg.label}
-                {activeModeCfg.accelerates
-                  ? ` · ${ui.speedMultiplier.toFixed(1)}x`
-                  : ''}
-                {isHomeMatch ? ' · ★' : ''}
-              </span>
+                {Array.from({ length: MAX_LIFELINE_HEARTS }).map((_, idx) => (
+                  <HeartIcon key={idx} size={13} filled={idx < ui.hearts} />
+                ))}
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/92 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_2px_8px_rgba(15,39,68,0.1)] min-w-0 max-w-full">
+                <span className="inline-flex items-center gap-1 text-[#0284C7] text-[11px] font-black shrink-0 tabular-nums">
+                  <DiamondIcon size={12} />
+                  <span>{ui.diamonds.toLocaleString()}</span>
+                </span>
+                <span
+                  style={{ color: currentRankCategory.darkColor }}
+                  className="sm:hidden text-[10px] font-black shrink-0"
+                >
+                  · {currentRankBadge.label}
+                </span>
+                <span className="md:hidden text-[10px] font-bold text-[#475569] truncate">
+                  · #{activeMapCfg.stageNumber} {activeMapCfg.label}
+                  {activeModeCfg.accelerates
+                    ? ` · ${ui.speedMultiplier.toFixed(1)}x`
+                    : ''}
+                  {isHomeMatch ? ' · ★' : ''}
+                </span>
+              </div>
             </div>
 
             <div className="pointer-events-auto flex md:hidden items-center gap-1.5 shrink-0">
@@ -2294,209 +2484,338 @@ export function App() {
           </div>
         )}
 
-      {/* Top-Right Tactile HUD Controls (Ready & Game Over screens) */}
-      {ui.phase !== 'playing' &&
-        ui.phase !== 'dying' &&
-        ui.phase !== 'paused' && (
-          <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
-            {ui.phase === 'ready' && <PWAInstallButton />}
+      {/* Top-Right Mute Control on Game Over screen */}
+      {ui.phase === 'gameOver' && (
+        <div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(0.75rem,env(safe-area-inset-right))] sm:top-4 sm:right-4 z-20 flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={toggleMute}
+            title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+            aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+            className={`w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
+              mutePopping ? 'scale-[1.12]' : 'scale-100'
+            }`}
+          >
+            {ui.muted ? (
+              <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
+                <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+              </svg>
+            )}
+          </button>
+        </div>
+      )}
 
-            <button
-              type="button"
-              onClick={toggleMute}
-              title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
-              aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
-              className={`w-11 h-11 rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_10px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
-                mutePopping ? 'scale-[1.12]' : 'scale-100'
-              }`}
-            >
-              {ui.muted ? (
-                <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
-                  <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
-                </svg>
-              ) : (
-                <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor">
-                  <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
-                </svg>
-              )}
-            </button>
-          </div>
-        )}
-
-      {/* Clean Main Home Screen: Logo + Mode Selector + Prominent PLAY + Store & Home */}
+      {/* Clean Main Home Screen: Free Fire Top HUD + Logo + Mode Selector + Prominent PLAY + Store & Home */}
       {ui.phase === 'ready' && (
-        <>
-          <div className="pointer-events-none absolute top-[max(3.6rem,calc(env(safe-area-inset-top)+2.8rem))] sm:top-[64px] inset-x-3 flex flex-col items-center text-center z-10">
-            <div className="flex items-center justify-center gap-2.5 sm:gap-3">
-              <img
-                src="/app-logo.png"
-                alt="Tap Flying Bird logo"
-                referrerPolicy="no-referrer"
-                className="w-11 h-11 sm:w-14 sm:h-14 rounded-2xl border-2 border-white shadow-[0_6px_16px_rgba(14,37,68,0.24)] object-cover shrink-0"
-              />
-              <h1 className="font-display arcade-stroke text-[26px] sm:text-[42px] font-black leading-none tracking-wide text-[#E53E3E] whitespace-nowrap">
-                TAP FLYING BIRD
-              </h1>
-            </div>
-          </div>
+        <div
+          className="pointer-events-none absolute inset-0 z-10 overflow-y-auto pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.85rem,env(safe-area-inset-bottom))] sm:pt-3.5 md:pb-[78px]"
+          style={{
+            paddingLeft: 'max(0.625rem, env(safe-area-inset-left))',
+            paddingRight: 'max(0.625rem, env(safe-area-inset-right))',
+          }}
+        >
+          <div className="min-h-full flex flex-col items-center justify-between gap-2.5 sm:gap-3">
+            {/* Top Stack: Player Information Bar cleanly above Tap Flying Bird Logo */}
+            <div className="pointer-events-none w-full flex flex-col items-center gap-2.5 sm:gap-3.5 shrink-0">
+              <header className="pointer-events-none w-full max-w-[960px] flex flex-wrap items-center justify-between gap-1.5 sm:gap-2.5">
+                {/* Top Left: Player Rank & Dimensional Level */}
+                <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 min-w-0">
+                  {/* Metallic 3D Rank Badge Button */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setShowRankLadder(true);
+                    }}
+                    aria-label={`Player Rank: ${currentRankBadge.label}. View rank progression`}
+                    style={{
+                      background: `linear-gradient(180deg, #FFFFFF 0%, ${currentRankCategory.badgeBgColor} 100%)`,
+                      borderColor: currentRankCategory.primaryColor,
+                      boxShadow: `0 3px 0 ${currentRankCategory.darkColor}40, 0 6px 14px rgba(15,39,68,0.14)`,
+                    }}
+                    className={`group min-h-[36px] sm:min-h-[44px] px-1.5 sm:px-3 py-1 rounded-xl border-[1.5px] flex items-center gap-1 sm:gap-2 hover:brightness-[1.02] active:translate-y-0.5 transition-all cursor-pointer shrink-0 ${
+                      rankPopping ? 'animate-hud-pop' : ''
+                    }`}
+                  >
+                    <div className="drop-shadow-[0_2px_3px_rgba(15,39,68,0.22)] shrink-0">
+                      <RankBadgeIcon badge={currentRankBadge} size={20} />
+                    </div>
+                    <div className="text-left leading-none min-w-0">
+                      <div className="hidden min-[380px]:block text-[8px] sm:text-[9px] font-black tracking-wider uppercase text-[#64748B]">
+                        Rank
+                      </div>
+                      <div
+                        style={{ color: currentRankCategory.darkColor }}
+                        className="text-[11px] sm:text-[13px] font-black tracking-tight whitespace-nowrap sm:mt-0.5"
+                      >
+                        {currentRankBadge.label}
+                      </div>
+                    </div>
+                  </button>
 
-          <div className="absolute bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.5rem))] sm:bottom-[88px] inset-x-3 sm:inset-x-4 flex flex-col items-center gap-2.5 z-10">
-            <div className="w-full max-w-[420px] sm:max-w-[500px] rounded-[22px] bg-white/95 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_12px_32px_rgba(15,39,68,0.18)] p-3 sm:p-3.5 flex flex-col gap-2.5">
-              {/* Compact Status Strip: 3D Rank Badge + Level + Golden Coins + Diamonds */}
-              <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#F8FAFC] border border-[#1E3A5F]/10">
+                  {/* Dimensional Gaming Level Indicator */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setShowLevelModal(true);
+                    }}
+                    aria-label={`Player Level ${ui.playerLevel}. View level progress`}
+                    className={`min-h-[36px] sm:min-h-[44px] px-1.5 sm:px-3 py-1 rounded-xl bg-gradient-to-b from-[#1E3A8A] via-[#172D6B] to-[#0F172A] border border-[#38BDF8]/55 shadow-[0_3px_0_#0A1124,0_6px_14px_rgba(15,39,68,0.22)] flex items-center gap-1.5 sm:gap-2 hover:brightness-110 active:translate-y-0.5 transition-all cursor-pointer shrink-0 ${
+                      levelPopping ? 'animate-hud-pop' : ''
+                    }`}
+                  >
+                    <div className="w-5 h-5 sm:w-7 sm:h-7 rounded-lg bg-gradient-to-b from-[#FEF08A] via-[#F59E0B] to-[#B45309] border border-[#78350F] shadow-inner flex flex-col items-center justify-center shrink-0">
+                      <span className="hidden sm:block text-[7px] font-black leading-none text-[#451A03] tracking-wider">
+                        LV
+                      </span>
+                      <span className="text-[10.5px] sm:text-[12px] font-black leading-none text-white drop-shadow-[0_1px_1px_rgba(69,26,3,0.8)] tabular-nums">
+                        {ui.playerLevel}
+                      </span>
+                    </div>
+                    <div className="text-left leading-none min-w-[38px] sm:min-w-[68px]">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[10px] sm:text-xs font-black text-white whitespace-nowrap tabular-nums">
+                          LV {ui.playerLevel}
+                        </span>
+                        <span className="hidden sm:inline text-[9.5px] font-extrabold text-[#BAE6FD] tabular-nums">
+                          {levelProgressPct}%
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1 sm:h-1.5 w-full rounded-full bg-white/15 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#38BDF8] to-[#FDE047] transition-all duration-300"
+                          style={{ width: `${Math.max(8, levelProgressPct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </button>
+                </div>
+
+                {/* Top Right: Gold Coins, Diamonds & Utility Controls */}
+                <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 min-w-0 ml-auto">
+                  {/* Gold Coins Pill */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setShowCoinsModal(true);
+                    }}
+                    aria-label={`Golden Coins: ${ui.goldenCoins}. View coin rewards`}
+                    className="min-h-[36px] sm:min-h-[44px] px-1.5 sm:px-3 py-1 rounded-xl bg-gradient-to-b from-[#FFFBEB] via-[#FEF3C7] to-[#FDE68A] border-[1.5px] border-[#F59E0B] shadow-[0_3px_0_#D97706,0_6px_14px_rgba(180,83,9,0.18)] flex items-center gap-1 sm:gap-1.5 hover:brightness-[1.03] active:translate-y-0.5 transition-all cursor-pointer shrink-0"
+                  >
+                    <CoinIcon size={15} />
+                    <div className="text-left leading-none">
+                      <div className="hidden sm:block text-[8.5px] font-black tracking-wider uppercase text-[#B45309]">
+                        Coins
+                      </div>
+                      <div className="text-[11px] sm:text-[13px] font-black text-[#78350F] tabular-nums whitespace-nowrap">
+                        <AnimatedCounter value={ui.goldenCoins} format />
+                      </div>
+                    </div>
+                  </button>
+
+                  {/* Diamonds Pill (Opens Store) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setStoreInitialTab('maps');
+                      setShowStoreScreen(true);
+                    }}
+                    aria-label={`Diamonds: ${ui.diamonds}. Open Store`}
+                    className="min-h-[36px] sm:min-h-[44px] px-1.5 sm:px-3 py-1 rounded-xl bg-gradient-to-b from-[#F0F9FF] via-[#E0F2FE] to-[#BAE6FD] border-[1.5px] border-[#0284C7] shadow-[0_3px_0_#0369A1,0_6px_14px_rgba(2,132,199,0.2)] flex items-center gap-1 sm:gap-1.5 hover:brightness-[1.03] active:translate-y-0.5 transition-all cursor-pointer shrink-0"
+                  >
+                    <DiamondIcon size={15} />
+                    <div className="text-left leading-none">
+                      <div className="hidden sm:block text-[8.5px] font-black tracking-wider uppercase text-[#0369A1]">
+                        Diamonds
+                      </div>
+                      <div className="text-[11px] sm:text-[13px] font-black text-[#0C4A6E] tabular-nums whitespace-nowrap">
+                        <AnimatedCounter value={ui.diamonds} format />
+                      </div>
+                    </div>
+                    <span
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-[#0284C7] text-white text-[10px] sm:text-[11px] font-black leading-none flex items-center justify-center shadow-sm shrink-0"
+                    >
+                      +
+                    </span>
+                  </button>
+
+                  <PWAInstallButton />
+
+                  <button
+                    type="button"
+                    onClick={toggleMute}
+                    title={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+                    aria-label={ui.muted ? 'Unmute Sound' : 'Mute Sound'}
+                    className={`w-[36px] h-[36px] sm:w-[44px] sm:h-[44px] rounded-xl bg-white/95 border border-[#1E3A5F]/15 shadow-[0_3px_0_#CBD5E1,0_6px_12px_rgba(15,39,68,0.12)] flex items-center justify-center text-[#15325B] hover:bg-white transition-transform duration-150 ease-out active:scale-90 cursor-pointer shrink-0 ${
+                      mutePopping ? 'scale-[1.12]' : 'scale-100'
+                    }`}
+                  >
+                    {ui.muted ? (
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor">
+                        <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+                      </svg>
+                    ) : (
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5" fill="currentColor">
+                        <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </header>
+
+              {/* Tap Flying Bird Logo cleanly below Top HUD */}
+              <div className="pointer-events-none flex flex-col items-center text-center shrink-0">
+                <div className="flex items-center justify-center gap-2 sm:gap-3">
+                  <img
+                    src="/app-logo.png"
+                    alt="Tap Flying Bird logo"
+                    referrerPolicy="no-referrer"
+                    className="w-10 h-10 sm:w-14 sm:h-14 rounded-2xl border-2 border-white shadow-[0_6px_16px_rgba(14,37,68,0.24)] object-cover shrink-0"
+                  />
+                  <h1 className="font-display outlined-title text-[22px] min-[380px]:text-[26px] sm:text-[42px] font-black leading-none tracking-wide whitespace-nowrap">
+                    TAP FLYING BIRD
+                  </h1>
+                </div>
+              </div>
+            </div>
+
+            <div className="pointer-events-auto w-full max-w-[420px] sm:max-w-[500px] shrink-0 flex flex-col items-center gap-2">
+              <div className="w-full rounded-[22px] bg-white/95 backdrop-blur-sm border border-[#1E3A5F]/15 shadow-[0_12px_32px_rgba(15,39,68,0.18)] p-2.5 sm:p-3.5 flex flex-col gap-2 sm:gap-2.5">
+                {/* Game Mode Selection */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#1E3A5F]/10">
+                  {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
+                    const active = ui.mode === modeKey;
+                    return (
+                      <button
+                        key={modeKey}
+                        type="button"
+                        onClick={() => {
+                          soundEngine.play('swoosh');
+                          stateRef.current.mode = modeKey;
+                          saveMode(modeKey);
+                          syncUi();
+                        }}
+                        className={`px-2 py-1.5 sm:py-2 min-h-[38px] sm:min-h-[40px] rounded-lg text-[11.5px] sm:text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? modeKey === 'dailyChallenge'
+                              ? 'bg-[#F59E0B] text-white shadow-sm'
+                              : 'bg-[#0EA5E9] text-white shadow-sm'
+                            : 'text-[#15325B] hover:bg-white/70'
+                        }`}
+                      >
+                        {GAME_MODES[modeKey].label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {ui.mode === 'dailyChallenge' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setDailyCountdown(getCountdownToReset());
+                      setShowDailyBoard(true);
+                    }}
+                    className="w-full px-3.5 py-2 min-h-[38px] sm:min-h-[40px] rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/60 text-[#92400E] text-xs font-extrabold hover:bg-[#FEF3C7] active:scale-[0.99] transition-transform cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <span className="truncate">
+                      Daily Course · {dailyCourse.title}
+                    </span>
+                    {ui.dailyStorage.bestScore > 0 && (
+                      <span className="px-1.5 py-0.5 rounded bg-[#F59E0B] text-[10px] font-black text-white tabular-nums shrink-0">
+                        Best {ui.dailyStorage.bestScore}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                {/* Prominent 3D PLAY Button */}
                 <button
                   type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setShowRankLadder(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 min-w-0 cursor-pointer hover:opacity-85 transition-opacity"
+                  onClick={flap}
+                  className="relative animate-play-3d w-full shrink-0 min-h-[54px] sm:min-h-[58px] rounded-2xl border-b-[5px] border-[#0369A1] active:border-b-[2px] active:translate-y-[3px] bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:from-[#0EA5E9] hover:to-[#0369A1] text-white font-display text-lg sm:text-xl font-black tracking-widest transition-[background-color,transform] duration-100 cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <RankBadgeIcon badge={currentRankBadge} size={20} />
                   <span
-                    style={{ color: currentRankCategory.darkColor }}
-                    className="text-[11px] font-black truncate"
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
                   >
-                    {currentRankBadge.label}
+                    <span className="play-3d-sheen absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent" />
                   </span>
-                  <span className="px-1.5 py-0.5 rounded bg-[#15325B] text-white text-[10px] font-black tabular-nums shrink-0">
-                    LV {ui.playerLevel}
-                  </span>
+                  <svg viewBox="0 0 24 24" className="w-6 h-6 shrink-0 relative" fill="currentColor">
+                    <path d="M8 5v14l11-7z" />
+                  </svg>
+                  <span className="relative leading-none">PLAY</span>
                 </button>
-                <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
-                  <span className="inline-flex items-center gap-1 text-xs font-black text-[#B45309]">
-                    <CoinIcon size={13} />
-                    <span>{ui.goldenCoins.toLocaleString()}</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-xs font-black text-[#0369A1]">
-                    <DiamondIcon size={13} />
-                    <span>{ui.diamonds.toLocaleString()}</span>
-                  </span>
+
+                {/* Strictly Two Navigation Buttons below PLAY: Store & Home */}
+                <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setStoreInitialTab('maps');
+                      setShowStoreScreen(true);
+                    }}
+                    className="min-h-[46px] sm:min-h-[48px] px-3 sm:px-3.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 shadow-[0_2px_0_#CBD5E1] flex items-center justify-center gap-2 text-sm font-black text-[#15325B] active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-5 h-5 text-[#0284C7] shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                      <line x1="3" y1="6" x2="21" y2="6" />
+                      <path d="M16 10a4 4 0 0 1-8 0" />
+                    </svg>
+                    <span>Store</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.play('swoosh');
+                      setShowHomeScreen(true);
+                    }}
+                    className="min-h-[46px] sm:min-h-[48px] px-3 sm:px-3.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 shadow-[0_2px_0_#CBD5E1] flex items-center justify-center gap-2 text-sm font-black text-[#15325B] active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      className="w-5 h-5 text-[#0284C7] shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M3 10.5L12 3l9 7.5" />
+                      <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+                    </svg>
+                    <span>Home</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Game Mode Selection */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-xl bg-[#F1F5F9] border border-[#1E3A5F]/10">
-                {(Object.keys(GAME_MODES) as GameMode[]).map((modeKey) => {
-                  const active = ui.mode === modeKey;
-                  return (
-                    <button
-                      key={modeKey}
-                      type="button"
-                      onClick={() => {
-                        soundEngine.play('swoosh');
-                        stateRef.current.mode = modeKey;
-                        saveMode(modeKey);
-                        syncUi();
-                      }}
-                      className={`px-2 py-2 min-h-[40px] rounded-lg text-[11.5px] sm:text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
-                        active
-                          ? modeKey === 'dailyChallenge'
-                            ? 'bg-[#F59E0B] text-white shadow-sm'
-                            : 'bg-[#0EA5E9] text-white shadow-sm'
-                          : 'text-[#15325B] hover:bg-white/70'
-                      }`}
-                    >
-                      {GAME_MODES[modeKey].label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {ui.mode === 'dailyChallenge' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setDailyCountdown(getCountdownToReset());
-                    setShowDailyBoard(true);
-                  }}
-                  className="w-full px-3.5 py-2 min-h-[40px] rounded-xl bg-[#FFFBEB] border border-[#F59E0B]/60 text-[#92400E] text-xs font-extrabold hover:bg-[#FEF3C7] active:scale-[0.99] transition-transform cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <span>Daily Course · {dailyCourse.title}</span>
-                  {ui.dailyStorage.bestScore > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-[#F59E0B] text-[10px] font-black text-white tabular-nums">
-                      Best {ui.dailyStorage.bestScore}
-                    </span>
-                  )}
-                </button>
-              )}
-
-              {/* Prominent 3D PLAY Button */}
-              <button
-                type="button"
-                onClick={flap}
-                className="relative overflow-hidden animate-play-3d w-full min-h-[56px] rounded-2xl bg-gradient-to-b from-[#38BDF8] to-[#0284C7] hover:from-[#0EA5E9] hover:to-[#0369A1] text-white font-display text-lg sm:text-xl font-black tracking-widest active:translate-y-0.5 transition-all cursor-pointer flex items-center justify-center gap-2"
-              >
-                <span
-                  aria-hidden="true"
-                  className="play-3d-sheen pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/35 to-transparent"
-                />
-                <svg viewBox="0 0 24 24" className="w-6 h-6 relative" fill="currentColor">
-                  <path d="M8 5v14l11-7z" />
-                </svg>
-                <span className="relative">PLAY</span>
-              </button>
-
-              {/* Strictly Two Navigation Buttons below PLAY: Store & Home */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setStoreInitialTab('maps');
-                    setShowStoreScreen(true);
-                  }}
-                  className="min-h-[48px] px-3.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 shadow-[0_2px_0_#CBD5E1] flex items-center justify-center gap-2 text-sm font-black text-[#15325B] active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-5 h-5 text-[#0284C7] shrink-0"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
-                    <line x1="3" y1="6" x2="21" y2="6" />
-                    <path d="M16 10a4 4 0 0 1-8 0" />
-                  </svg>
-                  <span>Store</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    soundEngine.play('swoosh');
-                    setShowHomeScreen(true);
-                  }}
-                  className="min-h-[48px] px-3.5 rounded-xl bg-[#F8FAFC] hover:bg-[#F1F5F9] border border-[#1E3A5F]/15 shadow-[0_2px_0_#CBD5E1] flex items-center justify-center gap-2 text-sm font-black text-[#15325B] active:translate-y-0.5 transition-all cursor-pointer whitespace-nowrap"
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    className="w-5 h-5 text-[#0284C7] shrink-0"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <path d="M3 10.5L12 3l9 7.5" />
-                    <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
-                  </svg>
-                  <span>Home</span>
-                </button>
-              </div>
+              <p className="pointer-events-none text-[10.5px] sm:text-[11px] font-bold text-[#15325B]/85 text-center max-w-full truncate px-2">
+                {isHomeMatch
+                  ? `★ Home Turf Match · ${activeBirdCfg.label} · Tap Play, Sky, or Space`
+                  : `#${activeMapCfg.stageNumber} ${activeMapCfg.label} · ${activeBirdCfg.label} · Tap Play, Sky, or Space`}
+              </p>
             </div>
-
-            <p className="pointer-events-none text-[10.5px] sm:text-[11px] font-bold text-[#15325B]/85 text-center max-w-[420px] sm:max-w-[500px] truncate px-2">
-              {isHomeMatch
-                ? `★ Home Turf Match · ${activeBirdCfg.label} · Tap Play, Sky, or Space`
-                : `#${activeMapCfg.stageNumber} ${activeMapCfg.label} · ${activeBirdCfg.label} · Tap Play, Sky, or Space`}
-            </p>
           </div>
-        </>
+        </div>
       )}
 
       {/* Paused Modal */}
@@ -2563,10 +2882,20 @@ export function App() {
                   ? `${activeModeCfg.label} · ${dailyCourse.title} · ${activeBirdCfg.label}`
                   : `${activeModeCfg.label} · ${activeDifficultyCfg.label} · ${activeBirdCfg.label}`}
               </span>
-              <span className="inline-flex items-center gap-1 text-[#0284C7] font-black shrink-0 tabular-nums">
-                <DiamondIcon size={13} />
-                <span>{ui.diamonds.toLocaleString()}</span>
-              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#FFF1F2] border border-[#E11D48]/30 text-[#BE123C] text-[10px] font-black tabular-nums"
+                  title="Lifelines remaining"
+                >
+                  {Array.from({ length: MAX_LIFELINE_HEARTS }).map((_, idx) => (
+                    <HeartIcon key={idx} size={10} filled={idx < ui.hearts} />
+                  ))}
+                </span>
+                <span className="inline-flex items-center gap-1 text-[#0284C7] font-black tabular-nums">
+                  <DiamondIcon size={13} />
+                  <span>{ui.diamonds.toLocaleString()}</span>
+                </span>
+              </div>
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3">
@@ -2944,6 +3273,8 @@ export function App() {
           bestDistance={ui.bestDistance}
           totalDistance={ui.totalDistance}
           totalPillars={ui.totalPillars}
+          totalLifelinesUsed={ui.totalLifelinesUsed}
+          lifelinesToReachLevel={ui.lifelinesToReachLevel}
           diamonds={ui.diamonds}
           goldenCoins={ui.goldenCoins}
           unlockedMaps={ui.unlockedMaps}
@@ -3242,6 +3573,34 @@ export function App() {
         <RankLadderModal
           goldenCoins={ui.goldenCoins}
           onClose={() => setShowRankLadder(false)}
+        />
+      )}
+
+      {showLevelModal && (
+        <LevelProgressModal
+          playerLevel={ui.playerLevel}
+          highestLevel={ui.highestLevel}
+          totalPillars={ui.totalPillars}
+          totalLifelinesUsed={ui.totalLifelinesUsed}
+          lifelinesToReachLevel={ui.lifelinesToReachLevel}
+          bestScore={ui.bestScore}
+          onOpenAchievements={() => {
+            soundEngine.play('swoosh');
+            setShowAchievementsModal(true);
+          }}
+          onClose={() => setShowLevelModal(false)}
+        />
+      )}
+
+      {showCoinsModal && (
+        <CoinRewardsModal
+          goldenCoins={ui.goldenCoins}
+          bestScore={ui.bestScore}
+          onOpenRankLadder={() => {
+            soundEngine.play('swoosh');
+            setShowRankLadder(true);
+          }}
+          onClose={() => setShowCoinsModal(false)}
         />
       )}
 

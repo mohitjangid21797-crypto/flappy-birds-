@@ -9,6 +9,7 @@ import 'daily_challenge.dart';
 import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
+import 'heart_icon.dart';
 import 'home_dashboard_screen.dart';
 import 'pixel_sprites.dart';
 import 'progress_storage.dart';
@@ -64,6 +65,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   double _runDistanceOffset = 0.0;
   int _pillarsClearedRun = 0;
   int _diamondsEarnedRun = 0;
+  int _totalLifelinesUsed = 0;
+  int _lifelinesToReachLevel = 0;
   List<String> _purchasedBirds = <String>[BirdSkin.skyCap.name];
   List<String> _unlockedMaps = <String>[GameMap.skyPastel.id];
   List<String> _unlockedAchievements = <String>[];
@@ -114,6 +117,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
   int _score = 0;
   int _bestScore = 0;
+  int _hearts = GamePhysics.maxLifelineHearts;
+  double _invulnTimer = 0.0;
   int _goldenCoins = 0;
   int _goldenCoinsEarnedRun = 0;
   int _coinsCollectedRun = 0;
@@ -152,6 +157,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
   bool _showHomeScreen = false;
   bool _showDailyBoard = false;
   bool _showRankLadder = false;
+  bool _showLevelModal = false;
+  bool _showCoinsModal = false;
   bool _showAchievementsModal = false;
   bool _showSettingsModal = false;
 
@@ -209,6 +216,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       totalDiamondsCollected: _totalDiamondsCollected,
       diamonds: _diamonds,
       goldenCoins: _goldenCoins,
+      totalLifelinesUsed: _totalLifelinesUsed,
+      lifelinesToReachLevel: _lifelinesToReachLevel,
       unlockedMaps: _unlockedMaps,
       purchasedBirds: _purchasedBirds,
       birdUpgrades: _birdUpgrades,
@@ -239,6 +248,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _totalPillars = saved.totalPillars;
     _totalDiamondsCollected = saved.totalDiamondsCollected;
     _goldenCoins = saved.goldenCoins;
+    _totalLifelinesUsed = saved.totalLifelinesUsed;
+    _lifelinesToReachLevel = saved.lifelinesToReachLevel;
   }
 
   @override
@@ -260,6 +271,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     _diamonds = snap.diamonds;
     _totalDiamondsCollected = snap.totalDiamondsCollected;
     _goldenCoins = snap.goldenCoins;
+    _totalLifelinesUsed = snap.totalLifelinesUsed;
+    _lifelinesToReachLevel = snap.lifelinesToReachLevel;
     _unlockedMaps = List<String>.from(snap.unlockedMaps);
     _purchasedBirds = List<String>.from(snap.purchasedBirds);
     _birdUpgrades = Map<String, int>.from(snap.birdUpgrades);
@@ -495,6 +508,10 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         return;
       }
 
+      if (_invulnTimer > 0) {
+        _invulnTimer = math.max(0.0, _invulnTimer - dt);
+      }
+
       double effectiveGravity = _effectiveGravity;
       if (_levelUpGraceTimer > 0) {
         _levelUpGraceTimer = math.max(0.0, _levelUpGraceTimer - dt);
@@ -667,13 +684,24 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       }
 
       if (_birdY + _effectiveHitRadius >= _groundTop) {
-        _triggerCrash(hitGround: true);
+        if (_invulnTimer > 0) {
+          _birdY = _groundTop - _effectiveHitRadius - 2.0;
+          _birdVelocity = -280.0;
+        } else {
+          _applyObstacleDamage(damage: 1, hitGround: true);
+        }
         return;
       }
 
-      final PipePair? hitPipe = _checkPipeCollision();
-      if (hitPipe != null) {
-        _triggerCrash(hitGround: false);
+      if (_invulnTimer <= 0) {
+        final PipePair? hitPipe = _checkPipeCollision();
+        if (hitPipe != null) {
+          _applyObstacleDamage(
+            damage: GamePhysics.obstacleHeartDamage(hitPipe.kind),
+            hitPipe: hitPipe,
+            hitGround: false,
+          );
+        }
       }
       return;
     }
@@ -870,6 +898,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
 
       final int newLevel = _playerLevel;
       if (newLevel > prevLevel) {
+        _lifelinesToReachLevel = _totalLifelinesUsed;
         _bannerPrevLevel = prevLevel;
         _bannerLevel = newLevel;
         _bannerAchievementText = null;
@@ -1336,10 +1365,91 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
     }
   }
 
+  void _applyObstacleDamage({
+    required int damage,
+    PipePair? hitPipe,
+    required bool hitGround,
+  }) {
+    final int prevHearts = _hearts;
+    final int nextHearts = math.max(0, prevHearts - damage);
+    final int heartsLost = math.max(0, prevHearts - nextHearts);
+    _hearts = nextHearts;
+    if (heartsLost > 0) {
+      _totalLifelinesUsed += heartsLost;
+      _persistProgress(immediate: true);
+    }
+    if (_hearts <= 0) {
+      _triggerCrash(hitGround: hitGround);
+      return;
+    }
+
+    _invulnTimer = 1.4;
+    _sfx.play(GameSfx.hit);
+    _flashAlpha = 0.45;
+    _shakeTimer = 0.16;
+
+    for (int i = 0; i < 12; i++) {
+      final double angle =
+          (math.pi * 2 * i) / 12 + _rng.nextDouble() * 0.25;
+      final double spd = 80 + _rng.nextDouble() * 140;
+      _particles.add(
+        FlapParticle(
+          x: _birdX,
+          y: _birdY,
+          vx: math.cos(angle) * spd,
+          vy: math.sin(angle) * spd - 45,
+          size: 4.5 + _rng.nextDouble() * 3,
+          life: 0.42 + _rng.nextDouble() * 0.2,
+          maxLife: 0.62,
+          color: i.isEven ? const Color(0xFFF43F5E) : Colors.white,
+        ),
+      );
+    }
+
+    _feedbacks.add(
+      FloatingFeedback(
+        x: _birdX,
+        y: _birdY - 36,
+        text: damage > 1 ? '-$damage HEARTS!' : '-1 HEART',
+        color: GameColors.scoreRed,
+        life: 1.25,
+        maxLife: 1.25,
+      ),
+    );
+
+    if (hitGround) {
+      _birdY = _groundTop - _effectiveHitRadius - 4.0;
+      _birdVelocity = -360.0;
+    } else if (hitPipe != null) {
+      if (hitPipe.kind == ObstacleKind.skyDrone) {
+        final double droneY = hitPipe.currentGapCenterY(_elapsedTime);
+        _birdVelocity = _birdY < droneY ? -260.0 : 120.0;
+      } else {
+        final double topBottom = hitPipe.topPipeBottomAt(_elapsedTime);
+        final double bottomTop = hitPipe.bottomPipeTopAt(_elapsedTime);
+        final double gapCenterY = hitPipe.currentGapCenterY(_elapsedTime);
+        final double safeMin = topBottom + _effectiveHitRadius + 6.0;
+        final double safeMax = bottomTop - _effectiveHitRadius - 6.0;
+        if (safeMin <= safeMax) {
+          _birdY = _birdY.clamp(safeMin, safeMax);
+        } else {
+          _birdY = gapCenterY;
+        }
+        _birdY = _birdY.clamp(
+          _effectiveHitRadius + 8.0,
+          _groundTop - _effectiveHitRadius - 8.0,
+        );
+        _birdVelocity = -180.0;
+      }
+    }
+  }
+
   void _flap() {
     if (_showHomeScreen ||
         _showDailyBoard ||
         _showRankLadder ||
+        _showLevelModal ||
+        _showCoinsModal ||
         _showAchievementsModal ||
         _showSettingsModal) {
       return;
@@ -1368,6 +1478,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         }
         _phase = GamePhase.playing;
         _score = 0;
+        _hearts = GamePhysics.maxLifelineHearts;
+        _invulnTimer = 0.0;
         _distanceMeters = 0;
         _runDistanceOffset = _worldScroll;
         _coinsCollectedRun = 0;
@@ -1468,10 +1580,14 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       _showHomeScreen = false;
       _showDailyBoard = false;
       _showRankLadder = false;
+      _showLevelModal = false;
+      _showCoinsModal = false;
       _showAchievementsModal = false;
       _showSettingsModal = false;
       _phase = GamePhase.ready;
       _score = 0;
+      _hearts = GamePhysics.maxLifelineHearts;
+      _invulnTimer = 0.0;
       _distanceMeters = 0;
       _runDistanceOffset = _worldScroll;
       _coinsCollectedRun = 0;
@@ -1671,6 +1787,14 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         setState(() => _showAchievementsModal = false);
         return KeyEventResult.handled;
       }
+      if (_showLevelModal) {
+        setState(() => _showLevelModal = false);
+        return KeyEventResult.handled;
+      }
+      if (_showCoinsModal) {
+        setState(() => _showCoinsModal = false);
+        return KeyEventResult.handled;
+      }
       if (_showRankLadder) {
         setState(() => _showRankLadder = false);
         return KeyEventResult.handled;
@@ -1740,6 +1864,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       bokehAlpha: _bokehAlpha,
                       sessionDuration: _elapsedTime,
                       graphicsQuality: _graphicsQuality,
+                      invulnTimer: _invulnTimer,
                     ),
                   ),
                 ),
@@ -2090,7 +2215,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                   ],
                                 ),
                                 const SizedBox(height: 6),
-                                // Row 2 (Below HUD): Diamond balance + stage info (left) & compact controls (right)
+                                // Row 2 (Below HUD): 3-Heart Lifelines + Diamond balance + stage info (left) & compact controls (right)
                                 Row(
                                   crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
@@ -2098,88 +2223,161 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                       child: Align(
                                         alignment: Alignment.centerLeft,
                                         child: IgnorePointer(
-                                          child: Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 4,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: Colors.white
-                                                  .withValues(alpha: 0.90),
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              border: Border.all(
-                                                color: GameColors.panelBorder
-                                                    .withValues(alpha: 0.14),
-                                              ),
-                                            ),
-                                            child: Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                const DiamondIcon(size: 12),
-                                                const SizedBox(width: 4),
-                                                TweenAnimationBuilder<double>(
-                                                  duration: MediaQuery
-                                                          .disableAnimationsOf(
-                                                              context)
-                                                      ? Duration.zero
-                                                      : const Duration(
-                                                          milliseconds: 240),
-                                                  curve: Curves.easeOutCubic,
-                                                  tween: Tween<double>(
-                                                    end: _diamonds.toDouble(),
-                                                  ),
-                                                  builder: (
-                                                    BuildContext context,
-                                                    double value,
-                                                    Widget? child,
-                                                  ) {
-                                                    return Text(
-                                                      '${value.round()}',
-                                                      style: const TextStyle(
-                                                        color:
-                                                            Color(0xFF0369A1),
-                                                        fontSize: 11,
-                                                        fontWeight:
-                                                            FontWeight.w900,
-                                                      ),
-                                                    );
-                                                  },
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 4,
                                                 ),
-                                                if (veryNarrow) ...[
-                                                  const SizedBox(width: 6),
-                                                  Text(
-                                                    _currentRankBadge
-                                                        .shortLabel,
-                                                    style: TextStyle(
-                                                      color: _currentRankBadge
-                                                          .category.darkColor,
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.w900,
-                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: (_hearts <= 1
+                                                          ? const Color(
+                                                              0xFFFFF1F2)
+                                                          : Colors.white)
+                                                      .withValues(alpha: 0.94),
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                  border: Border.all(
+                                                    color: _hearts <= 1
+                                                        ? const Color(
+                                                                0xFFE11D48)
+                                                            .withValues(
+                                                                alpha: 0.55)
+                                                        : GameColors.panelBorder
+                                                            .withValues(
+                                                                alpha: 0.14),
                                                   ),
-                                                ],
-                                                if (compact) ...[
-                                                  const SizedBox(width: 6),
-                                                  Flexible(
-                                                    child: Text(
-                                                      '#${_selectedMap.stageNumber} ${_selectedMap.label}${_mode.accelerates ? ' · ${_speedMultiplier.toStringAsFixed(1)}x' : ''}',
-                                                      maxLines: 1,
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
-                                                      style: const TextStyle(
-                                                        color:
-                                                            Color(0xFF475569),
-                                                        fontSize: 10,
-                                                        fontWeight:
-                                                            FontWeight.w700,
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    for (int i = 0;
+                                                        i <
+                                                            GamePhysics
+                                                                .maxLifelineHearts;
+                                                        i++) ...[
+                                                      if (i > 0)
+                                                        const SizedBox(
+                                                            width: 3),
+                                                      HeartIcon(
+                                                        size: 13,
+                                                        filled: i < _hearts,
                                                       ),
+                                                    ],
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 4,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white
+                                                        .withValues(
+                                                            alpha: 0.90),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            10),
+                                                    border: Border.all(
+                                                      color: GameColors
+                                                          .panelBorder
+                                                          .withValues(
+                                                              alpha: 0.14),
                                                     ),
                                                   ),
-                                                ],
-                                              ],
-                                            ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      const DiamondIcon(
+                                                          size: 12),
+                                                      const SizedBox(width: 4),
+                                                      TweenAnimationBuilder<
+                                                          double>(
+                                                        duration: MediaQuery
+                                                                .disableAnimationsOf(
+                                                                    context)
+                                                            ? Duration.zero
+                                                            : const Duration(
+                                                                milliseconds:
+                                                                    240),
+                                                        curve: Curves
+                                                            .easeOutCubic,
+                                                        tween: Tween<double>(
+                                                          end: _diamonds
+                                                              .toDouble(),
+                                                        ),
+                                                        builder: (
+                                                          BuildContext context,
+                                                          double value,
+                                                          Widget? child,
+                                                        ) {
+                                                          return Text(
+                                                            '${value.round()}',
+                                                            style:
+                                                                const TextStyle(
+                                                              color: Color(
+                                                                  0xFF0369A1),
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w900,
+                                                            ),
+                                                          );
+                                                        },
+                                                      ),
+                                                      if (veryNarrow) ...[
+                                                        const SizedBox(
+                                                            width: 6),
+                                                        Text(
+                                                          _currentRankBadge
+                                                              .shortLabel,
+                                                          style: TextStyle(
+                                                            color:
+                                                                _currentRankBadge
+                                                                    .category
+                                                                    .darkColor,
+                                                            fontSize: 10,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                      if (compact) ...[
+                                                        const SizedBox(
+                                                            width: 6),
+                                                        Flexible(
+                                                          child: Text(
+                                                            '#${_selectedMap.stageNumber} ${_selectedMap.label}${_mode.accelerates ? ' · ${_speedMultiplier.toStringAsFixed(1)}x' : ''}',
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style:
+                                                                const TextStyle(
+                                                              color: Color(
+                                                                  0xFF475569),
+                                                              fontSize: 10,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ),
@@ -2331,9 +2529,7 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                     ),
                   ),
 
-                if (_phase != GamePhase.playing &&
-                    _phase != GamePhase.dying &&
-                    _phase != GamePhase.paused)
+                if (_phase == GamePhase.gameOver)
                   Positioned(
                     top: 12,
                     right: 12,
@@ -2374,6 +2570,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                 ),
                 if (_showDailyBoard) _buildDailyBoardOverlay(),
                 if (_showRankLadder) _buildRankLadderOverlay(),
+                if (_showLevelModal) _buildLevelProgressOverlay(),
+                if (_showCoinsModal) _buildCoinsRewardsOverlay(),
                 if (_showAchievementsModal) _buildAchievementsOverlay(),
                 if (_showSettingsModal) _buildSettingsOverlay(),
               ],
@@ -2392,6 +2590,8 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
       bestDistance: _bestDistance,
       totalDistance: _totalDistance,
       totalPillars: _totalPillars,
+      totalLifelinesUsed: _totalLifelinesUsed,
+      lifelinesToReachLevel: _lifelinesToReachLevel,
       diamonds: _diamonds,
       goldenCoins: _goldenCoins,
       unlockedMaps: _unlockedMaps,
@@ -2443,447 +2643,819 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
         .length;
 
     return SafeArea(
-      child: Stack(
-        children: [
-          // 1. Game Logo / Branding at the top
-          Positioned(
-            top: compact ? 56 : math.max(24.0, _groundTop * 0.07),
-            left: 12,
-            right: 12,
-            child: IgnorePointer(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: compact ? 44 : 54,
-                      height: compact ? 44 : 54,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(compact ? 12 : 14),
-                        border: Border.all(
-                          color: Colors.white,
-                          width: 2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x380E2544),
-                            blurRadius: 12,
-                            offset: Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(compact ? 10 : 12),
-                        child: Image.asset(
-                          'assets/images/app_logo.png',
-                          width: compact ? 40 : 50,
-                          height: compact ? 40 : 50,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              const ColoredBox(
-                            color: GameColors.skyTop,
-                            child: Icon(
-                              Icons.flutter_dash,
-                              color: Colors.white,
-                              size: 26,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    _OutlinedText(
-                      text: 'TAP FLYING BIRD',
-                      fontSize: compact ? 27 : 40,
-                      strokeWidth: compact ? 6 : 7,
-                      fillColor: GameColors.scoreRed,
-                      strokeColor: Colors.white,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints box) {
+          final bool shortViewport = box.maxHeight < 620;
+          final bool tight = compact || shortViewport;
+          final double bottomOffset = compact
+              ? 12.0
+              : math.min(GamePhysics.groundHeight + 10.0, box.maxHeight * 0.14);
+          final double levelProgress =
+              CoinProgression.progressInCurrentLevel(_totalPillars);
 
-          // 2-4. Clean Bottom Action Dock: Mode Selector + PLAY + Store & Home
-          Positioned(
-            bottom: GamePhysics.groundHeight + 10,
-            left: 12,
-            right: 12,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: compact ? 420 : 500,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: EdgeInsets.all(compact ? 12 : 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.95),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(
-                          color: GameColors.panelBorder.withValues(alpha: 0.14),
-                          width: 1.2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x280F2744),
-                            blurRadius: 28,
-                            offset: Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: Column(
+          final Widget topHudBar = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 960),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  // Top Left: Metallic 3D Rank Badge + Dimensional Level
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // 1. Live Player Status Strip (3D Rank + Level + Coins + Diamonds)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 7,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(13),
-                              border: Border.all(
-                                color: GameColors.panelBorder
-                                    .withValues(alpha: 0.12),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
+                          TweenAnimationBuilder<double>(
+                            key: ValueKey<String>(_currentRankBadge.id),
+                            tween: Tween<double>(begin: 0.94, end: 1.0),
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutBack,
+                            builder: (BuildContext context, double scale,
+                                Widget? child) {
+                              return Transform.scale(scale: scale, child: child);
+                            },
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                onTap: () {
+                                  _sfx.play(GameSfx.swoosh);
+                                  setState(() => _showRankLadder = true);
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    minHeight: compact ? 38 : 42,
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 8 : 11,
+                                    vertical: 5,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: _currentRankBadge
-                                        .category.badgeBgColor,
-                                    borderRadius: BorderRadius.circular(8),
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Colors.white,
+                                        _currentRankBadge.category.badgeBgColor,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
                                       color: _currentRankBadge
-                                          .category.primaryColor
-                                          .withValues(alpha: 0.55),
+                                          .category.primaryColor,
+                                      width: 1.5,
                                     ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: _currentRankBadge
+                                            .category.darkColor
+                                            .withValues(alpha: 0.25),
+                                        offset: const Offset(0, 3),
+                                      ),
+                                      const BoxShadow(
+                                        color: Color(0x220F2744),
+                                        blurRadius: 10,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       SizedBox(
-                                        width: 15,
-                                        height: 15,
+                                        width: compact ? 20 : 24,
+                                        height: compact ? 20 : 24,
                                         child: CustomPaint(
                                           painter: RankBadgePainter(
                                             badge: _currentRankBadge,
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        _currentRankBadge.label,
-                                        style: TextStyle(
-                                          color: _currentRankBadge
-                                              .category.darkColor,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: GameColors.brandNavy,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    'LV $_playerLevel',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFFBEB),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: const Color(0xFFF59E0B)
-                                          .withValues(alpha: 0.35),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const CoinIcon(size: 13),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '$_goldenCoins',
-                                        style: const TextStyle(
-                                          color: Color(0xFF92400E),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE0F2FE),
-                                    borderRadius: BorderRadius.circular(8),
-                                    border: Border.all(
-                                      color: const Color(0xFF0284C7)
-                                          .withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      const DiamondIcon(size: 13),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        '$_diamonds',
-                                        style: const TextStyle(
-                                          color: Color(0xFF0369A1),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-
-                          // 2. Game Mode Selection
-                          _ModeSelector(
-                            selected: _mode,
-                            compact: compact,
-                            onSelected: (GameMode mode) {
-                              _sfx.play(GameSfx.swoosh);
-                              setState(() {
-                                _mode = mode;
-                              });
-                              _persistProgress(immediate: true);
-                              _focusNode.requestFocus();
-                            },
-                          ),
-                          if (_mode == GameMode.dailyChallenge) ...[
-                            const SizedBox(height: 8),
-                            Material(
-                              color: const Color(0xFFFFFBEB),
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                onTap: () {
-                                  _sfx.play(GameSfx.swoosh);
-                                  setState(() {
-                                    _showDailyBoard = true;
-                                  });
-                                },
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  width: double.infinity,
-                                  constraints:
-                                      const BoxConstraints(minHeight: 40),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
-                                      color: GameColors.accentGold
-                                          .withValues(alpha: 0.6),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Text(
-                                        'Daily Runs',
-                                        style: TextStyle(
-                                          color: Color(0xFF92400E),
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      if (_dailyStorage.bestScore > 0) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: GameColors.accentGold,
-                                            borderRadius:
-                                                BorderRadius.circular(6),
-                                          ),
-                                          child: Text(
-                                            'Best ${_dailyStorage.bestScore}',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 10,
+                                      const SizedBox(width: 6),
+                                      Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'RANK',
+                                            style: TextStyle(
+                                              color: Color(0xFF64748B),
+                                              fontSize: 8.5,
                                               fontWeight: FontWeight.w900,
+                                              letterSpacing: 0.8,
+                                              height: 1.0,
                                             ),
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            _currentRankBadge.label,
+                                            style: TextStyle(
+                                              color: _currentRankBadge
+                                                  .category.darkColor,
+                                              fontSize: compact ? 11.5 : 13,
+                                              fontWeight: FontWeight.w900,
+                                              height: 1.05,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ],
                                   ),
                                 ),
                               ),
                             ),
-                          ],
-                          const SizedBox(height: 10),
-
-                          // 3. Prominent Animated 3D PLAY Button
+                          ),
+                          SizedBox(width: compact ? 6 : 8),
+                          TweenAnimationBuilder<double>(
+                            key: ValueKey<int>(_playerLevel),
+                            tween: Tween<double>(begin: 0.94, end: 1.0),
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutBack,
+                            builder: (BuildContext context, double scale,
+                                Widget? child) {
+                              return Transform.scale(scale: scale, child: child);
+                            },
+                            child: Material(
+                              color: Colors.transparent,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                onTap: () {
+                                  _sfx.play(GameSfx.swoosh);
+                                  setState(() => _showLevelModal = true);
+                                },
+                                borderRadius: BorderRadius.circular(12),
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    minHeight: compact ? 38 : 42,
+                                  ),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 8 : 11,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topCenter,
+                                      end: Alignment.bottomCenter,
+                                      colors: [
+                                        Color(0xFF1E3A8A),
+                                        Color(0xFF0F172A),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(
+                                      color: const Color(0xFF38BDF8)
+                                          .withValues(alpha: 0.6),
+                                      width: 1.3,
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0xFF0A1124),
+                                        offset: Offset(0, 3),
+                                      ),
+                                      BoxShadow(
+                                        color: Color(0x2E0F2744),
+                                        blurRadius: 10,
+                                        offset: Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: compact ? 22 : 25,
+                                        height: compact ? 22 : 25,
+                                        decoration: BoxDecoration(
+                                          gradient: const LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Color(0xFFFEF08A),
+                                              Color(0xFFF59E0B),
+                                              Color(0xFFB45309),
+                                            ],
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(7),
+                                          border: Border.all(
+                                            color: const Color(0xFF78350F),
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          '$_playerLevel',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w900,
+                                            shadows: [
+                                              Shadow(
+                                                color: Color(0xB3451A03),
+                                                offset: Offset(0, 1),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      SizedBox(
+                                        width: compact ? 44 : 60,
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Text(
+                                                  'LV $_playerLevel',
+                                                  style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize:
+                                                        compact ? 10.5 : 11.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    height: 1.0,
+                                                  ),
+                                                ),
+                                                if (!compact)
+                                                  Text(
+                                                    '${(levelProgress * 100).round()}%',
+                                                    style: const TextStyle(
+                                                      color: Color(0xFFBAE6FD),
+                                                      fontSize: 9,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      height: 1.0,
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(4),
+                                              child: LinearProgressIndicator(
+                                                value: math.max(
+                                                  0.08,
+                                                  levelProgress,
+                                                ),
+                                                minHeight: 4.5,
+                                                backgroundColor: Colors.white
+                                                    .withValues(alpha: 0.16),
+                                                valueColor:
+                                                    const AlwaysStoppedAnimation<
+                                                        Color>(
+                                                  Color(0xFF38BDF8),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Top Right: Gold Coins + Diamonds (+ Store shortcut) + Mute
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Gold Coins Pill
                           Material(
-                            color: GameColors.accentSky,
-                            borderRadius: BorderRadius.circular(16),
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
                             child: InkWell(
-                              onTap: _flap,
-                              borderRadius: BorderRadius.circular(16),
+                              onTap: () {
+                                _sfx.play(GameSfx.swoosh);
+                                setState(() => _showCoinsModal = true);
+                              },
+                              borderRadius: BorderRadius.circular(12),
                               child: Container(
-                                height: 56,
+                                constraints: BoxConstraints(
+                                  minHeight: compact ? 38 : 42,
+                                ),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: compact ? 8 : 11,
+                                  vertical: 5,
+                                ),
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
                                     begin: Alignment.topCenter,
                                     end: Alignment.bottomCenter,
                                     colors: [
-                                      Color(0xFF38BDF8),
-                                      Color(0xFF0284C7),
+                                      Color(0xFFFFFBEB),
+                                      Color(0xFFFEF3C7),
+                                      Color(0xFFFDE68A),
                                     ],
                                   ),
-                                  borderRadius: BorderRadius.circular(16),
-                                  boxShadow: [
-                                    const BoxShadow(
-                                      color: Color(0xFF0369A1),
-                                      offset: Offset(0, 5),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFFF59E0B),
+                                    width: 1.5,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0xFFD97706),
+                                      offset: Offset(0, 3),
                                     ),
                                     BoxShadow(
-                                      color: const Color(0xFF38BDF8).withValues(
-                                        alpha: 0.22 + playPulse * 0.22,
-                                      ),
-                                      blurRadius: 14 + playPulse * 8,
-                                      offset: const Offset(0, 4),
+                                      color: Color(0x28B45309),
+                                      blurRadius: 10,
+                                      offset: Offset(0, 4),
                                     ),
                                   ],
                                 ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(16),
-                                  child: Stack(
-                                    alignment: Alignment.center,
-                                    children: [
-                                      if (!reduceMotion)
-                                        Positioned.fill(
-                                          child: IgnorePointer(
-                                            child: DecoratedBox(
-                                              decoration: BoxDecoration(
-                                                gradient: LinearGradient(
-                                                  begin: Alignment(
-                                                      playSheenX - 0.55, -0.8),
-                                                  end: Alignment(
-                                                      playSheenX + 0.55, 0.8),
-                                                  colors: [
-                                                    Colors.white
-                                                        .withValues(alpha: 0.0),
-                                                    Colors.white.withValues(
-                                                        alpha: 0.22),
-                                                    Colors.white
-                                                        .withValues(alpha: 0.0),
-                                                  ],
-                                                  stops: const [0.0, 0.5, 1.0],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      const Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.play_arrow_rounded,
-                                            color: Colors.white,
-                                            size: 28,
-                                          ),
-                                          SizedBox(width: 4),
-                                          Text(
-                                            'PLAY',
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CoinIcon(size: compact ? 16 : 18),
+                                    const SizedBox(width: 5),
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (!compact)
+                                          const Text(
+                                            'COINS',
                                             style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 18,
+                                              color: Color(0xFFB45309),
+                                              fontSize: 8.5,
                                               fontWeight: FontWeight.w900,
-                                              letterSpacing: 1.5,
+                                              letterSpacing: 0.7,
+                                              height: 1.0,
                                             ),
                                           ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
+                                        TweenAnimationBuilder<double>(
+                                          tween: Tween<double>(
+                                            begin: _goldenCoins.toDouble(),
+                                            end: _goldenCoins.toDouble(),
+                                          ),
+                                          duration:
+                                              const Duration(milliseconds: 260),
+                                          curve: Curves.easeOutCubic,
+                                          builder: (BuildContext context,
+                                              double val, Widget? _) {
+                                            return Text(
+                                              '${val.round()}',
+                                              style: TextStyle(
+                                                color: const Color(0xFF78350F),
+                                                fontSize:
+                                                    compact ? 12 : 13,
+                                                fontWeight: FontWeight.w900,
+                                                height: 1.1,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 10),
-
-                          // 4. Two Equal Navigation Buttons: Store & Home
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Material(
-                                  color: const Color(0xFFF8FAFC),
-                                  borderRadius: BorderRadius.circular(13),
-                                  child: InkWell(
-                                    onTap: () => _openStoreScreen(
-                                      initialTab: StoreTab.maps,
+                          SizedBox(width: compact ? 6 : 8),
+                          // Diamonds Pill (Opens Store)
+                          Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              onTap: () =>
+                                  _openStoreScreen(initialTab: StoreTab.maps),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  minHeight: compact ? 38 : 42,
+                                ),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: compact ? 8 : 11,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Color(0xFFF0F9FF),
+                                      Color(0xFFE0F2FE),
+                                      Color(0xFFBAE6FD),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: const Color(0xFF0284C7),
+                                    width: 1.5,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0xFF0369A1),
+                                      offset: Offset(0, 3),
                                     ),
-                                    borderRadius: BorderRadius.circular(13),
-                                    child: Container(
-                                      constraints:
-                                          const BoxConstraints(minHeight: 48),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 10,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(13),
-                                        border: Border.all(
-                                          color: GameColors.panelBorder
-                                              .withValues(alpha: 0.15),
-                                          width: 1.2,
-                                        ),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0xFFCBD5E1),
-                                            offset: Offset(0, 2),
+                                    BoxShadow(
+                                      color: Color(0x2E0284C7),
+                                      blurRadius: 10,
+                                      offset: Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    DiamondIcon(size: compact ? 16 : 18),
+                                    const SizedBox(width: 5),
+                                    Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        if (!compact)
+                                          const Text(
+                                            'DIAMONDS',
+                                            style: TextStyle(
+                                              color: Color(0xFF0369A1),
+                                              fontSize: 8.5,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 0.7,
+                                              height: 1.0,
+                                            ),
                                           ),
-                                        ],
+                                        TweenAnimationBuilder<double>(
+                                          tween: Tween<double>(
+                                            begin: _diamonds.toDouble(),
+                                            end: _diamonds.toDouble(),
+                                          ),
+                                          duration:
+                                              const Duration(milliseconds: 260),
+                                          curve: Curves.easeOutCubic,
+                                          builder: (BuildContext context,
+                                              double val, Widget? _) {
+                                            return Text(
+                                              '${val.round()}',
+                                              style: TextStyle(
+                                                color: const Color(0xFF0C4A6E),
+                                                fontSize:
+                                                    compact ? 12 : 13,
+                                                fontWeight: FontWeight.w900,
+                                                height: 1.1,
+                                              ),
+                                            );
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Container(
+                                      width: 16,
+                                      height: 16,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF0284C7),
+                                        shape: BoxShape.circle,
                                       ),
+                                      alignment: Alignment.center,
+                                      child: const Text(
+                                        '+',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w900,
+                                          height: 1.0,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: compact ? 6 : 8),
+                          _HudIconButton(
+                            tooltip: _sfx.muted ? 'Unmute Sound' : 'Mute Sound',
+                            icon: _sfx.muted
+                                ? Icons.volume_off_rounded
+                                : Icons.volume_up_rounded,
+                            onPressed: _toggleMute,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          final Widget logoBlock = IgnorePointer(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: compact ? 42 : 54,
+                    height: compact ? 42 : 54,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(compact ? 11 : 14),
+                      border: Border.all(
+                        color: Colors.white,
+                        width: 2,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x380E2544),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(compact ? 9 : 12),
+                      child: Image.asset(
+                        'assets/images/app_logo.png',
+                        width: compact ? 38 : 50,
+                        height: compact ? 38 : 50,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const ColoredBox(
+                          color: GameColors.skyTop,
+                          child: Icon(
+                            Icons.flutter_dash,
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  _OutlinedText(
+                    text: 'TAP FLYING BIRD',
+                    fontSize: compact ? 26 : 40,
+                    strokeWidth: compact ? 5.5 : 7,
+                    fillColor: GameColors.scoreRed,
+                    strokeColor: Colors.white,
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          final Widget actionDock = Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: compact ? 420 : 500,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: EdgeInsets.all(tight ? 10 : 14),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: GameColors.panelBorder.withValues(alpha: 0.14),
+                        width: 1.2,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x280F2744),
+                          blurRadius: 28,
+                          offset: Offset(0, 10),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 1. Game Mode Selection
+                        _ModeSelector(
+                          selected: _mode,
+                          compact: compact,
+                          onSelected: (GameMode mode) {
+                            _sfx.play(GameSfx.swoosh);
+                            setState(() {
+                              _mode = mode;
+                            });
+                            _persistProgress(immediate: true);
+                            _focusNode.requestFocus();
+                          },
+                        ),
+                        if (_mode == GameMode.dailyChallenge) ...[
+                          SizedBox(height: tight ? 6 : 8),
+                          Material(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(
+                              onTap: () {
+                                _sfx.play(GameSfx.swoosh);
+                                setState(() {
+                                  _showDailyBoard = true;
+                                });
+                              },
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: double.infinity,
+                                constraints:
+                                    const BoxConstraints(minHeight: 38),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: GameColors.accentGold
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Text(
+                                      'Daily Runs',
+                                      style: TextStyle(
+                                        color: Color(0xFF92400E),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    if (_dailyStorage.bestScore > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: GameColors.accentGold,
+                                          borderRadius:
+                                              BorderRadius.circular(6),
+                                        ),
+                                        child: Text(
+                                          'Best ${_dailyStorage.bestScore}',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        SizedBox(height: tight ? 8 : 10),
+
+                        // 3. Full-width Prominent Animated 3D PLAY Button
+                        Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                          child: InkWell(
+                            onTap: _flap,
+                            borderRadius: BorderRadius.circular(16),
+                            child: Container(
+                              width: double.infinity,
+                              height: tight ? 52 : 56,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xFF38BDF8),
+                                    Color(0xFF0284C7),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  const BoxShadow(
+                                    color: Color(0xFF0369A1),
+                                    offset: Offset(0, 5),
+                                  ),
+                                  BoxShadow(
+                                    color: const Color(0xFF38BDF8).withValues(
+                                      alpha: 0.22 + playPulse * 0.22,
+                                    ),
+                                    blurRadius: 14 + playPulse * 8,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    if (!reduceMotion)
+                                      Positioned.fill(
+                                        child: IgnorePointer(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              gradient: LinearGradient(
+                                                begin: Alignment(
+                                                    playSheenX - 0.55, -0.8),
+                                                end: Alignment(
+                                                    playSheenX + 0.55, 0.8),
+                                                colors: [
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.22),
+                                                  Colors.white
+                                                      .withValues(alpha: 0.0),
+                                                ],
+                                                stops: const [0.0, 0.5, 1.0],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.play_arrow_rounded,
+                                          color: Colors.white,
+                                          size: 28,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          'PLAY',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 1.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: tight ? 8 : 10),
+
+                        // 4. Two Equal Navigation Buttons: Store & Home
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Material(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(13),
+                                child: InkWell(
+                                  onTap: () => _openStoreScreen(
+                                    initialTab: StoreTab.maps,
+                                  ),
+                                  borderRadius: BorderRadius.circular(13),
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      minHeight: tight ? 44 : 48,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(13),
+                                      border: Border.all(
+                                        color: GameColors.panelBorder
+                                            .withValues(alpha: 0.15),
+                                        width: 1.2,
+                                      ),
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0xFFCBD5E1),
+                                          offset: Offset(0, 2),
+                                        ),
+                                      ],
+                                    ),
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
                                       child: Row(
                                         mainAxisAlignment:
                                             MainAxisAlignment.center,
@@ -2917,91 +3489,137 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Material(
-                                  color: const Color(0xFFF8FAFC),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Material(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(13),
+                                child: InkWell(
+                                  onTap: () {
+                                    _sfx.play(GameSfx.swoosh);
+                                    setState(() {
+                                      _showHomeScreen = true;
+                                    });
+                                  },
                                   borderRadius: BorderRadius.circular(13),
-                                  child: InkWell(
-                                    onTap: () {
-                                      _sfx.play(GameSfx.swoosh);
-                                      setState(() {
-                                        _showHomeScreen = true;
-                                      });
-                                    },
-                                    borderRadius: BorderRadius.circular(13),
-                                    child: Container(
-                                      constraints:
-                                          const BoxConstraints(minHeight: 48),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 10,
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      minHeight: tight ? 44 : 48,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(13),
+                                      border: Border.all(
+                                        color: GameColors.panelBorder
+                                            .withValues(alpha: 0.15),
+                                        width: 1.2,
                                       ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(13),
-                                        border: Border.all(
-                                          color: GameColors.panelBorder
-                                              .withValues(alpha: 0.15),
-                                          width: 1.2,
+                                      boxShadow: const [
+                                        BoxShadow(
+                                          color: Color(0xFFCBD5E1),
+                                          offset: Offset(0, 2),
                                         ),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Color(0xFFCBD5E1),
-                                            offset: Offset(0, 2),
+                                      ],
+                                    ),
+                                    child: const Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          Icons.home_rounded,
+                                          size: 20,
+                                          color: Color(0xFF0284C7),
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Home',
+                                          style: TextStyle(
+                                            color: GameColors.brandNavy,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w900,
                                           ),
-                                        ],
-                                      ),
-                                      child: const Row(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.home_rounded,
-                                            size: 20,
-                                            color: Color(0xFF0284C7),
-                                          ),
-                                          SizedBox(width: 6),
-                                          Text(
-                                            'Home',
-                                            style: TextStyle(
-                                              color: GameColors.brandNavy,
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    IgnorePointer(
-                      child: Text(
-                        _mode == GameMode.dailyChallenge
-                            ? '${_dailyCourse.title} (${_dailyCourse.pipeSpeed.round()} px/s · ${_dailyCourse.pipeGap.round()}px gap) · Tap Play, Sky, or Space'
-                            : '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_activeBirdProfile.label} · Tap Play, Sky, or Space',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: GameColors.brandNavy.withValues(alpha: 0.88),
-                          fontSize: compact ? 10.5 : 11.5,
-                          fontWeight: FontWeight.w700,
+                            ),
+                          ],
                         ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  IgnorePointer(
+                    child: Text(
+                      _mode == GameMode.dailyChallenge
+                          ? '${_dailyCourse.title} (${_dailyCourse.pipeSpeed.round()} px/s · ${_dailyCourse.pipeGap.round()}px gap) · Tap Play, Sky, or Space'
+                          : '#${_selectedMap.stageNumber} ${_selectedMap.label} · ${_activeBirdProfile.label} · Tap Play, Sky, or Space',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: GameColors.brandNavy.withValues(alpha: 0.88),
+                        fontSize: compact ? 10.5 : 11.5,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
+                  ),
+                ],
+              ),
+            ),
+          );
+
+          if (box.maxHeight < 480) {
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                10,
+                compact ? 8 : 12,
+                10,
+                bottomOffset,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  topHudBar,
+                  SizedBox(height: tight ? 10 : 14),
+                  logoBlock,
+                  const SizedBox(height: 10),
+                  actionDock,
+                ],
+              ),
+            );
+          }
+
+          return Stack(
+            children: [
+              Positioned(
+                top: compact ? 8 : 12,
+                left: compact ? 10 : 16,
+                right: compact ? 10 : 16,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    topHudBar,
+                    SizedBox(height: tight ? 10 : 16),
+                    logoBlock,
                   ],
                 ),
               ),
-            ),
-          ),
-        ],
+              Positioned(
+                bottom: bottomOffset,
+                left: 12,
+                right: 12,
+                child: actionDock,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -3185,6 +3803,32 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                       ),
                     ),
                     const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF1F2),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color:
+                              const Color(0xFFE11D48).withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (int i = 0;
+                              i < GamePhysics.maxLifelineHearts;
+                              i++) ...[
+                            if (i > 0) const SizedBox(width: 2),
+                            HeartIcon(size: 10, filled: i < _hearts),
+                          ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -4172,6 +4816,550 @@ class _FlappyGameScreenState extends State<FlappyGameScreen>
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLevelProgressOverlay() {
+    final int lv = _playerLevel;
+    final String rankTitle = CoinProgression.rankTitleForLevel(lv);
+    final int into = CoinProgression.pillarsIntoCurrentLevel(_totalPillars);
+    final int span = CoinProgression.pillarsSpanForCurrentLevel(_totalPillars);
+    final int remaining =
+        CoinProgression.pillarsRemainingToNextLevel(_totalPillars);
+    final double progress =
+        CoinProgression.progressInCurrentLevel(_totalPillars);
+    final int pct = (progress * 100).round().clamp(0, 100);
+    final int shownLifelines =
+        lv > 1 ? _lifelinesToReachLevel : _totalLifelinesUsed;
+
+    return GestureDetector(
+      onTap: () => setState(() => _showLevelModal = false),
+      child: Container(
+        color: GameColors.brandNavy.withValues(alpha: 0.48),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(16),
+        child: SafeArea(
+          child: GestureDetector(
+            onTap: () {},
+            child: SingleChildScrollView(
+              child: _Modern3DCard(
+                width: 390,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xFF1E3A8A),
+                                Color(0xFF0F172A),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFF59E0B),
+                              width: 2,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Text(
+                                'LV',
+                                style: TextStyle(
+                                  color: Color(0xFFFDE047),
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.0,
+                                ),
+                              ),
+                              Text(
+                                '$lv',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'LEVEL PROGRESSION',
+                                style: TextStyle(
+                                  color: Color(0xFF0284C7),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                              Text(
+                                rankTitle,
+                                style: const TextStyle(
+                                  color: GameColors.brandNavy,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              Text(
+                                '$remaining more pillars to reach LV ${lv + 1}',
+                                style: const TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _showLevelModal = false);
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: const Color(0xFFF1F5F9),
+                            foregroundColor: GameColors.brandNavy,
+                          ),
+                          child: const Text(
+                            'Close',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0F9FF),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color:
+                              const Color(0xFF38BDF8).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                'LV $lv → LV ${lv + 1}',
+                                style: const TextStyle(
+                                  color: Color(0xFF0369A1),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              Text(
+                                '$into / $span Pillars ($pct%)',
+                                style: const TextStyle(
+                                  color: Color(0xFF0369A1),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 8,
+                              backgroundColor: Colors.white,
+                              valueColor: const AlwaysStoppedAnimation<Color>(
+                                Color(0xFF0284C7),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Clearing sky pillars advances your Player Level, boosts cruise speed, and increases rare Diamond drop intensity.',
+                            style: TextStyle(
+                              color: Color(0xFF475569),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: GameColors.panelBorder
+                                    .withValues(alpha: 0.12),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'TOTAL PILLARS',
+                                  style: TextStyle(
+                                    color: Color(0xFF64748B),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$_totalPillars',
+                                  style: const TextStyle(
+                                    color: GameColors.brandNavy,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF1F2),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFF43F5E)
+                                    .withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'LIFELINES TO LV $lv',
+                                  style: const TextStyle(
+                                    color: Color(0xFFBE123C),
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    const HeartIcon(size: 13, filled: true),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      '$shownLifelines',
+                                      style: const TextStyle(
+                                        color: Color(0xFF9F1239),
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Material(
+                      color: const Color(0xFFE0F2FE),
+                      borderRadius: BorderRadius.circular(12),
+                      child: InkWell(
+                        onTap: () {
+                          _sfx.play(GameSfx.swoosh);
+                          setState(() {
+                            _showLevelModal = false;
+                            _showAchievementsModal = true;
+                          });
+                        },
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          height: 42,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: const Color(0xFF38BDF8),
+                            ),
+                          ),
+                          child: const Text(
+                            'View Career Achievements →',
+                            style: TextStyle(
+                              color: Color(0xFF0369A1),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCoinsRewardsOverlay() {
+    final RankBadge current = _currentRankBadge;
+    final RankBadge? next = RankBadge.nextAfter(current);
+    final double progress = RankBadge.progressInRank(_goldenCoins);
+    final int pct = (progress * 100).round().clamp(0, 100);
+
+    return GestureDetector(
+      onTap: () => setState(() => _showCoinsModal = false),
+      child: Container(
+        color: GameColors.brandNavy.withValues(alpha: 0.48),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.all(16),
+        child: SafeArea(
+          child: GestureDetector(
+            onTap: () {},
+            child: SingleChildScrollView(
+              child: _Modern3DCard(
+                width: 390,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0xFFFEF3C7),
+                                Color(0xFFFDE68A),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFF59E0B),
+                              width: 2,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: const CoinIcon(size: 28),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'GOLDEN COINS & RANK POWER',
+                                style: TextStyle(
+                                  color: Color(0xFFD97706),
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.0,
+                                ),
+                              ),
+                              Text(
+                                '$_goldenCoins Golden Coins',
+                                style: const TextStyle(
+                                  color: GameColors.brandNavy,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              Text(
+                                next != null
+                                    ? '${next.requiredGoldenCoins - _goldenCoins} more for ${next.label}'
+                                    : 'Maximum Grandmaster tier unlocked!',
+                                style: const TextStyle(
+                                  color: Color(0xFF64748B),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () {
+                            setState(() => _showCoinsModal = false);
+                          },
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            backgroundColor: const Color(0xFFF1F5F9),
+                            foregroundColor: GameColors.brandNavy,
+                          ),
+                          child: const Text(
+                            'Close',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: current.category.badgeBgColor,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: current.category.primaryColor
+                              .withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: CustomPaint(
+                                  painter: RankBadgePainter(badge: current),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Current Rank: ${current.label}',
+                                      style: TextStyle(
+                                        color: current.category.darkColor,
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    Text(
+                                      current.difficultySummary,
+                                      style: const TextStyle(
+                                        color: Color(0xFF475569),
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Text(
+                                '$pct%',
+                                style: const TextStyle(
+                                  color: Color(0xFF92400E),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: progress,
+                              minHeight: 7,
+                              backgroundColor: Colors.white,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                current.category.primaryColor,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color:
+                              const Color(0xFFF59E0B).withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: const Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CoinIcon(size: 15),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Golden Coins spawn every 2 pillars in Coin Run, Speed Up & Daily Challenge, and every 8 pillars in Classic. Collect them to advance automatically across all 7 ranks.',
+                              style: TextStyle(
+                                color: Color(0xFF78350F),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    _TactileButton(
+                      label: 'Inspect 7-Tier Rank Progression →',
+                      color: const Color(0xFFF59E0B),
+                      shadowColor: const Color(0xFFB45309),
+                      onPressed: () {
+                        _sfx.play(GameSfx.swoosh);
+                        setState(() {
+                          _showCoinsModal = false;
+                          _showRankLadder = true;
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),

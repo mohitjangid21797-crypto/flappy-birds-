@@ -11,6 +11,7 @@ import {
 import {
   MAP_TIERS,
   MAP_TIER_ORDER,
+  MAX_LIFELINE_HEARTS,
   RANK_BADGES,
   coinCollectRadiusForLevel,
   diamondBobAmplitudeForLevel,
@@ -21,6 +22,7 @@ import {
   diamondVerticalOffsetForLevel,
   distanceMetersFromScroll,
   getNextRankBadge,
+  getObstacleHeartDamage,
   getRankBadgeFromGoldenCoins,
   getRankProgressPct,
   levelFromTotalPillars,
@@ -335,4 +337,67 @@ test('Map categories use stage-range labels rather than tier titles like Bronze 
     assert.match(cfg.label, /^Stages /);
     assert.doesNotMatch(cfg.label, /Bronze Map|Silver Map|Gold Map|Diamond Map|Platinum Map/i);
   }
+});
+
+test('3-Heart lifeline allows surviving hits until hearts reach 0 with 2-damage hazards', () => {
+  assert.equal(MAX_LIFELINE_HEARTS, 3);
+  assert.equal(getObstacleHeartDamage('emeraldCylinder'), 1);
+  assert.equal(getObstacleHeartDamage('hoverPropellerGate'), 1);
+  assert.equal(getObstacleHeartDamage('beaconTower'), 1);
+  assert.equal(getObstacleHeartDamage('crystalSpire'), 1);
+  assert.equal(getObstacleHeartDamage('teslaCoil'), 2);
+  assert.equal(getObstacleHeartDamage('skyDrone'), 2);
+
+  let hearts = MAX_LIFELINE_HEARTS;
+  hearts = Math.max(0, hearts - getObstacleHeartDamage('emeraldCylinder'));
+  assert.equal(hearts, 2);
+  hearts = Math.max(0, hearts - getObstacleHeartDamage('teslaCoil'));
+  assert.equal(hearts, 0);
+});
+
+test('totalLifelinesUsed and lifelinesToReachLevel persist across level-ups, restarts, and backup recovery', () => {
+  const { adapter, raw } = createMemoryStorage();
+  const s1 = new ProgressStorageService(adapter);
+
+  const init = s1.load('2026-12-04');
+  assert.equal(init.totalLifelinesUsed, 0);
+  assert.equal(init.lifelinesToReachLevel, 0);
+
+  // Lose 4 hearts across runs before reaching Level 2 (50 pillars)
+  s1.update(() => ({ totalLifelinesUsed: 4 }));
+  s1.update(() => ({
+    totalPillars: 50,
+    currentLevel: 2,
+    highestLevel: 2,
+    lifelinesToReachLevel: 4,
+  }));
+
+  // Lose 2 more hearts while progressing at Level 2 (should keep lifelinesToReachLevel=4 until Level 3)
+  const lv2 = s1.update(() => ({ totalLifelinesUsed: 6 }));
+  assert.equal(lv2.totalLifelinesUsed, 6);
+  assert.equal(lv2.lifelinesToReachLevel, 4);
+
+  // Reach Level 3 after 1 more lost heart
+  s1.update(() => ({
+    totalPillars: 125,
+    currentLevel: 3,
+    highestLevel: 3,
+    totalLifelinesUsed: 7,
+    lifelinesToReachLevel: 7,
+  }));
+
+  const s2 = new ProgressStorageService(
+    createMemoryStorage(Object.fromEntries(raw)).adapter
+  );
+  const restored = s2.load('2026-12-04');
+  assert.equal(restored.currentLevel, 3);
+  assert.equal(restored.totalLifelinesUsed, 7);
+  assert.equal(restored.lifelinesToReachLevel, 7);
+  assert.equal(raw.get(LEGACY_KEYS.totalLifelinesUsed), '7');
+  assert.equal(raw.get(LEGACY_KEYS.lifelinesToReachLevel), '7');
+
+  raw.set(UNIFIED_SAVE_KEY, '{corrupt');
+  const recovered = new ProgressStorageService(adapter).load('2026-12-04');
+  assert.equal(recovered.totalLifelinesUsed, 7);
+  assert.equal(recovered.lifelinesToReachLevel, 7);
 });

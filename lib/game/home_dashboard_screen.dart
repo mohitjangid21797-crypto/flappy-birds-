@@ -6,6 +6,7 @@ import 'coin_icon.dart';
 import 'diamond_icon.dart';
 import 'game_config.dart';
 import 'game_state.dart';
+import 'heart_icon.dart';
 import 'pixel_sprites.dart';
 
 class HomeDashboardView extends StatelessWidget {
@@ -17,6 +18,8 @@ class HomeDashboardView extends StatelessWidget {
     required this.bestDistance,
     required this.totalDistance,
     required this.totalPillars,
+    this.totalLifelinesUsed = 0,
+    this.lifelinesToReachLevel = 0,
     required this.diamonds,
     required this.goldenCoins,
     required this.unlockedMaps,
@@ -47,6 +50,8 @@ class HomeDashboardView extends StatelessWidget {
   final int bestDistance;
   final int totalDistance;
   final int totalPillars;
+  final int totalLifelinesUsed;
+  final int lifelinesToReachLevel;
   final int diamonds;
   final int goldenCoins;
   final List<String> unlockedMaps;
@@ -120,6 +125,17 @@ class HomeDashboardView extends StatelessWidget {
     final int unlockedAchievementsCount = AchievementDef.all
         .where((AchievementDef a) => unlockedAchievements.contains(a.id))
         .length;
+    final int shownLifelines =
+        playerLevel > 1 ? lifelinesToReachLevel : totalLifelinesUsed;
+    final String lifelineCaption = playerLevel > 1
+        ? '$totalLifelinesUsed total used'
+        : 'Used toward LV 2';
+    final Widget lifelineStatCell = _StatCell(
+      label: 'Lifelines to LV $playerLevel',
+      value: '$shownLifelines',
+      leading: const HeartIcon(size: 14, filled: true),
+      subtitle: lifelineCaption,
+    );
 
     return ColoredBox(
       color: const Color(0xFFEEF7FF),
@@ -276,40 +292,56 @@ class HomeDashboardView extends StatelessWidget {
                                   ],
                                   const SizedBox(height: 14),
                                   if (wide)
-                                    Row(
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       children: [
-                                        Expanded(
-                                          child: _StatCell(
-                                            label: 'Highest Level',
-                                            value: 'LV $highestLevel',
-                                          ),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'Highest Level',
+                                                value: 'LV $highestLevel',
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'High Score',
+                                                value: '$bestScore',
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: _StatCell(
+                                                label: 'Best Distance',
+                                                value: '$bestDistance m',
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: _StatCell(
-                                            label: 'High Score',
-                                            value: '$bestScore',
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: _StatCell(
-                                            label: 'Best Distance',
-                                            value: '$bestDistance m',
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: _StatCell(
-                                            label: 'Total Distance',
-                                            value: '$totalDistance m',
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: _StatCell(
-                                            label: 'Total Pillars',
-                                            value: '$totalPillars',
+                                        const SizedBox(height: 8),
+                                        IntrinsicHeight(
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Expanded(
+                                                child: _StatCell(
+                                                  label: 'Total Distance',
+                                                  value: '$totalDistance m',
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: _StatCell(
+                                                  label: 'Total Pillars',
+                                                  value: '$totalPillars',
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: lifelineStatCell),
+                                            ],
                                           ),
                                         ),
                                       ],
@@ -355,9 +387,21 @@ class HomeDashboardView extends StatelessWidget {
                                           ],
                                         ),
                                         const SizedBox(height: 8),
-                                        _StatCell(
-                                          label: 'Total Pillars',
-                                          value: '$totalPillars',
+                                        IntrinsicHeight(
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.stretch,
+                                            children: [
+                                              Expanded(
+                                                child: _StatCell(
+                                                  label: 'Total Pillars',
+                                                  value: '$totalPillars',
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: lifelineStatCell),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -1269,10 +1313,17 @@ class _DashboardSectionCard extends StatelessWidget {
 }
 
 class _StatCell extends StatelessWidget {
-  const _StatCell({required this.label, required this.value});
+  const _StatCell({
+    required this.label,
+    required this.value,
+    this.leading,
+    this.subtitle,
+  });
 
   final String label;
   final String value;
+  final Widget? leading;
+  final String? subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -1300,16 +1351,50 @@ class _StatCell extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: GameColors.brandNavy,
-              fontSize: 15.5,
-              fontWeight: FontWeight.w900,
+          if (leading == null)
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: GameColors.brandNavy,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+              ),
+            )
+          else
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                leading!,
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: GameColors.brandNavy,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
         ],
       ),
     );

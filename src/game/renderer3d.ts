@@ -48,6 +48,7 @@ export interface SceneRenderState {
   bokehAlpha?: number;
   sessionDuration?: number;
   graphicsQuality?: GraphicsQuality;
+  invulnTimer?: number;
 }
 
 export function renderFlappyScene(
@@ -137,6 +138,33 @@ export function renderFlappyScene(
     s.birdSkin,
     s.premiumSkin ?? null
   );
+  const invuln = s.invulnTimer ?? 0;
+  if (invuln > 0) {
+    ctx.save();
+    const blink = Math.sin(s.elapsedTime * 28) > 0;
+    ctx.globalAlpha = blink ? 0.45 : 0.92;
+    const shieldPulse = 1 + 0.08 * Math.sin(s.elapsedTime * 16);
+    const shieldGrad = ctx.createRadialGradient(
+      s.birdX,
+      s.birdY,
+      10,
+      s.birdX,
+      s.birdY,
+      30 * shieldPulse
+    );
+    shieldGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    shieldGrad.addColorStop(0.7, 'rgba(244, 63, 94, 0.16)');
+    shieldGrad.addColorStop(1, 'rgba(56, 189, 248, 0.42)');
+    ctx.fillStyle = shieldGrad;
+    ctx.beginPath();
+    ctx.arc(s.birdX, s.birdY, 30 * shieldPulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = blink
+      ? 'rgba(255, 255, 255, 0.8)'
+      : 'rgba(244, 63, 94, 0.72)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   drawCool3DBird(ctx, {
     x: s.birdX,
     y: s.birdY,
@@ -148,6 +176,9 @@ export function renderFlappyScene(
     skin: activeBirdCfg,
     scale: 1,
   });
+  if (invuln > 0) {
+    ctx.restore();
+  }
 
   drawFloatingFeedbacks(ctx, s.feedbacks);
 

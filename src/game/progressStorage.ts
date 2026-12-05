@@ -36,6 +36,8 @@ export interface PlayerProgressSnapshot {
   totalDiamondsCollected: number;
   diamonds: number;
   goldenCoins: number;
+  totalLifelinesUsed: number;
+  lifelinesToReachLevel: number;
   unlockedMaps: string[];
   purchasedBirds: string[];
   birdUpgrades: Record<string, number>;
@@ -86,6 +88,8 @@ export const LEGACY_KEYS = {
   unlockedMaps: 'flappy_unlocked_maps',
   achievements: 'flappy_achievements',
   birdUpgrades: 'flappy_bird_upgrades',
+  totalLifelinesUsed: 'flappy_total_lifelines_used',
+  lifelinesToReachLevel: 'flappy_lifelines_to_reach_level',
   daily: 'flappy_daily_leaderboard_v1',
 } as const;
 
@@ -135,6 +139,8 @@ export function createDefaultProgressSnapshot(
     totalDiamondsCollected: 0,
     diamonds: 0,
     goldenCoins: 0,
+    totalLifelinesUsed: 0,
+    lifelinesToReachLevel: 0,
     unlockedMaps: ['skyPastel'],
     purchasedBirds: ['skyCap'],
     birdUpgrades: {},
@@ -314,6 +320,11 @@ export function sanitizeProgressSnapshot(
     clampNonNegInt(raw.goldenCoins, 0),
     clampNonNegInt(raw.goldenHearts, 0)
   );
+  const lifelinesToReachLevel = clampNonNegInt(raw.lifelinesToReachLevel, 0);
+  const totalLifelinesUsed = Math.max(
+    lifelinesToReachLevel,
+    clampNonNegInt(raw.totalLifelinesUsed, 0)
+  );
 
   const difficulty: DifficultyLevel = VALID_DIFFICULTIES.has(
     raw.difficulty as DifficultyLevel
@@ -349,6 +360,8 @@ export function sanitizeProgressSnapshot(
     totalDiamondsCollected,
     diamonds,
     goldenCoins,
+    totalLifelinesUsed,
+    lifelinesToReachLevel,
     unlockedMaps: Array.from(unlockedMapsSet),
     purchasedBirds: Array.from(purchasedBirdsSet),
     birdUpgrades: parseUpgrades(raw.birdUpgrades),
@@ -419,6 +432,18 @@ export function mergeProgressSnapshots(
     candidate.highestLevel,
     currentLevel
   );
+  const totalLifelinesUsed = Math.max(
+    existing.totalLifelinesUsed,
+    candidate.totalLifelinesUsed
+  );
+  const lifelinesToReachLevel = Math.min(
+    totalLifelinesUsed,
+    candidate.currentLevel > existing.currentLevel
+      ? candidate.lifelinesToReachLevel
+      : existing.currentLevel > candidate.currentLevel
+        ? existing.lifelinesToReachLevel
+        : Math.max(existing.lifelinesToReachLevel, candidate.lifelinesToReachLevel)
+  );
 
   let dailyStorage = candidate.dailyStorage;
   if (existing.dailyStorage.dateKey === candidate.dailyStorage.dateKey) {
@@ -461,6 +486,8 @@ export function mergeProgressSnapshots(
     ),
     diamonds: candidate.diamonds,
     goldenCoins: Math.max(existing.goldenCoins, candidate.goldenCoins),
+    totalLifelinesUsed,
+    lifelinesToReachLevel,
     unlockedMaps,
     purchasedBirds,
     birdUpgrades,
@@ -578,6 +605,14 @@ export class ProgressStorageService {
     const legacyBgmEnabled = this.safeRead(LEGACY_KEYS.bgmEnabled);
     const legacyGraphicsQuality = this.safeRead(LEGACY_KEYS.graphicsQuality);
     const legacyDaily = parseJsonSafe<unknown>(this.safeRead(LEGACY_KEYS.daily));
+    const legacyTotalLifelines = clampNonNegInt(
+      this.safeRead(LEGACY_KEYS.totalLifelinesUsed),
+      0
+    );
+    const legacyLifelinesToLevel = clampNonNegInt(
+      this.safeRead(LEGACY_KEYS.lifelinesToReachLevel),
+      0
+    );
 
     const hasLegacyProgress =
       legacyBestScore > 0 ||
@@ -585,6 +620,8 @@ export class ProgressStorageService {
       legacyTotalPillars > 0 ||
       legacyDiamonds > 0 ||
       legacyGoldenCoins > 0 ||
+      legacyTotalLifelines > 0 ||
+      legacyLifelinesToLevel > 0 ||
       legacyMaps.length > 0 ||
       legacyBirds.length > 0 ||
       legacyAchs.length > 0 ||
@@ -610,6 +647,8 @@ export class ProgressStorageService {
             diamonds: legacyDiamonds > 0 ? legacyDiamonds : sanitizedPrimary.diamonds,
             totalDiamondsCollected: Math.max(legacyTotalDiamonds, legacyDiamonds),
             goldenCoins: legacyGoldenCoins,
+            totalLifelinesUsed: legacyTotalLifelines,
+            lifelinesToReachLevel: legacyLifelinesToLevel,
             unlockedMaps: legacyMaps,
             purchasedBirds: legacyBirds,
             birdUpgrades: legacyUpgrades,
@@ -663,6 +702,8 @@ export class ProgressStorageService {
           diamonds: legacyDiamonds,
           totalDiamondsCollected: Math.max(legacyTotalDiamonds, legacyDiamonds),
           goldenCoins: legacyGoldenCoins,
+          totalLifelinesUsed: legacyTotalLifelines,
+          lifelinesToReachLevel: legacyLifelinesToLevel,
           unlockedMaps: legacyMaps,
           purchasedBirds: legacyBirds,
           birdUpgrades: legacyUpgrades,
@@ -809,6 +850,14 @@ export class ProgressStorageService {
     );
     this.safeWrite(LEGACY_KEYS.goldenCoins, String(snapshot.goldenCoins));
     this.safeWrite(LEGACY_KEYS.goldenHearts, String(snapshot.goldenCoins));
+    this.safeWrite(
+      LEGACY_KEYS.totalLifelinesUsed,
+      String(snapshot.totalLifelinesUsed)
+    );
+    this.safeWrite(
+      LEGACY_KEYS.lifelinesToReachLevel,
+      String(snapshot.lifelinesToReachLevel)
+    );
     this.safeWrite(
       LEGACY_KEYS.unlockedMaps,
       JSON.stringify(snapshot.unlockedMaps)

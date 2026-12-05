@@ -2257,4 +2257,12 @@ class GamePhysics {
   static const double obstacle3dDepth = 12.0;
   static const int goldenCoinSpawnInterval = 2;
   static const int classicGoldenCoinPillars = 8;
+  static const int maxLifelineHearts = 3;
+
+  static int obstacleHeartDamage(ObstacleKind kind) {
+    if (kind == ObstacleKind.teslaCoil || kind == ObstacleKind.skyDrone) {
+      return 2;
+    }
+    return 1;
+  }
 }

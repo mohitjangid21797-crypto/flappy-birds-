@@ -947,3 +947,32 @@ export function saveAchievements(ids: readonly string[]): void {
     { immediate: true }
   );
 }
+
+export function loadTotalLifelinesUsed(): number {
+  return progressStorage.load().totalLifelinesUsed;
+}
+
+export function saveTotalLifelinesUsed(count: number): void {
+  progressStorage.update(
+    (prev) => ({
+      totalLifelinesUsed: Math.max(
+        prev.totalLifelinesUsed,
+        Math.max(0, Math.floor(count))
+      ),
+    }),
+    { immediate: true }
+  );
+}
+
+export function loadLifelinesToReachLevel(): number {
+  return progressStorage.load().lifelinesToReachLevel;
+}
+
+export function saveLifelinesToReachLevel(count: number): void {
+  progressStorage.update(
+    () => ({
+      lifelinesToReachLevel: Math.max(0, Math.floor(count)),
+    }),
+    { immediate: true }
+  );
+}
